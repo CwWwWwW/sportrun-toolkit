@@ -95,6 +95,11 @@ def main():
     if changed:
         CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
         print('已更新', CFG_PATH)
+        try:
+            from . import opsec
+            opsec.audit_event('keys_refresh', {'changed': True, 'datakey_changed': bool(datakey), 'linekey_changed': bool(linekey)})
+        except Exception:
+            pass
     else:
         print('key 未变化，无需更新')
     return 0

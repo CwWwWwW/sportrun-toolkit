@@ -44,6 +44,11 @@ def main():
     print('openid/userid:', privacy.mask_text(str(old)), '->', privacy.mask_text(str((cfg['openid'], cfg['userid']))))
     print(privacy.clear_clipboard())
     print('已更新', CFG_PATH)
+    try:
+        from . import opsec
+        opsec.audit_event('credentials_refresh', {'openid_changed': old[0] != cfg.get('openid'), 'userid_changed': old[1] != cfg.get('userid')})
+    except Exception:
+        pass
     return 0
 
 

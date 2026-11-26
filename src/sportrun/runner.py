@@ -361,6 +361,10 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
     if ok:
         mark_done('health', {'detailId': detail_id, 'mileage': mileage, 'ts': time.time()})
     log('=== 完成 ===' if ok else '=== 失败 ===')
+    try:
+        opsec.audit_event('run_health' if ok else 'run_health_failed', {'campus': campus, 'ok': ok, 'detailId': detail_id, 'mileage': mileage, 'duration': round(time.time() - t0)})
+    except Exception:
+        pass
     return ok
 
 

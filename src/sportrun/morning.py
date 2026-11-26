@@ -135,6 +135,11 @@ def main():
         if status == 2:
             break
     A.log('=== 晨跑结束 status=%s detail=%s ===' % (status, detail))
+    try:
+        from . import opsec
+        opsec.audit_event('run_morning' if status == 0 else 'run_morning_failed', {'status': status, 'detail': str(detail)[:200]})
+    except Exception:
+        pass
     return 0 if status == 0 else 1
 
 
