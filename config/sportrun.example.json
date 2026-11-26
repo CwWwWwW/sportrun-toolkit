@@ -21,5 +21,9 @@
       "latitude": "31.280848",
       "longitude": "121.656922"
     }
-  }
+  },
+  "campus_default": "shangchuan",
+  "pace": "6:00",
+  "km": 1.52,
+  "stealth": true
 }

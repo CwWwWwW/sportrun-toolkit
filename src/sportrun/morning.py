@@ -88,11 +88,12 @@ def attempt_run(pace_s_per_km=330, target_km=1.52):
     return 0 if ok else 2, ('stopRun: %s %s' % (res2.get('retcode'), res2.get('retmsg')))
 
 
-def main():
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
     mode = 'watch'
-    if '--test' in sys.argv:
+    if '--test' in args:
         mode = 'test'
-    elif '--now' in sys.argv:
+    elif '--now' in args:
         mode = 'now'
     A.log('=== SportRun 晨跑混合流程 mode=%s ===' % mode)
     if mode == 'test':

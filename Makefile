@@ -1,10 +1,13 @@
 PY ?= python
 export PYTHONPATH := src
 
-.PHONY: setup check api run morning verify privacy opsec bootstrap test lint docs tasks
+.PHONY: setup auto check api run morning verify privacy opsec bootstrap test lint docs tasks
 
 setup:
 	$(PY) -m pip install -e ".[dev,tools]"
+
+auto:
+	$(PY) -m sportrun.cli
 
 check:
 	$(PY) -m sportrun.cli run --check

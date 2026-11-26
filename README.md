@@ -12,12 +12,22 @@
 - **凭据/key 自动恢复**：从本机小程序包重新提取签名 key；通过调试协议重新拿 openid/userid
 - **一键重建**：缺环境/缺 key/缺工具时 sportrun bootstrap 自动补齐，点击类动作交给用户
 
-## 快速开始
+## 快速开始（日常只需一条命令）
 
     # 安装（可编辑模式）
     python -m pip install -e ".[dev,tools]"
 
-    # 环境体检
+    # 首次：配置向导（只问校区/配速/里程，回车即默认）
+    sportrun init
+
+    # 日常：一条命令自动判断窗口并执行（晨跑/健康跑/等待）
+    sportrun
+
+    # 状态 / 引导
+    sportrun status
+    sportrun guide
+
+    # 进阶（可选，功能全部保留）
     sportrun run --check          # 时间窗/学期进度/跑道配置
     sportrun api --smoke          # 34 个只读接口自检
 
@@ -57,6 +67,7 @@
 | [一键重建](docs/README_一键重建.md) | 新机器从零重建 |
 | [架构说明](docs/ARCHITECTURE.md) | 目录结构、数据流、模块职责 |
 | [实验数据模板](docs/实验数据模板.json) | 批量接口测试数据格式 |
+| [使用引导](docs/USAGE.md) | 一键命令、首次配置、日常流程、排障 |
 | [隐私与痕迹](docs/PRIVACY_AND_TRACES.md) | 本机痕迹最小化、请求一致性、服务端不可消除痕迹说明 |
 | [OPSEC 矩阵](docs/OPSEC_MATRIX.md) | 每个阶段的痕迹清单、处置方式、不可消除项 |
 

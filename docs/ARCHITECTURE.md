@@ -15,7 +15,8 @@
     ├── .github/workflows/ci.yml     # CI：ruff + pytest（离线，不触网）
     ├── .editorconfig  .gitignore
     ├── src/sportrun/                # 核心包（pip 安装 / python -m sportrun.cli）
-    │   ├── cli.py                   # 统一命令行入口
+    │   ├── cli.py                   # 统一命令行入口（默认一键自动）
+    │   ├── autoflow.py              # 一键自动：窗口判断/等待/向导/状态/引导
     │   ├── config.py                # 配置加载（config/ 下合并 example + 真实配置）
     │   ├── api.py                   # 83 接口注册表驱动客户端（签名/无签名/查询/上传）
     │   ├── runner.py                # 健康跑自动提交（时间窗/配速/打卡/stopRun）
@@ -37,6 +38,7 @@
     │   ├── api_probe_result.json    # 只读接口实测结果
     │   └── data/sportrun_endpoints.json  # 最终接口注册表（签名 key/字段/默认参数/危险标记）
     ├── docs/
+    │   ├── USAGE.md
     │   ├── README_方案说明.md
     │   ├── docs/README_一键重建.md
     │   ├── 接口清单.md

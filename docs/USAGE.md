@@ -1,0 +1,97 @@
+# 使用引导（USAGE）
+
+> 日常只需要一个命令：
+
+    sportrun
+
+> 它会自动判断时间窗、自动执行、自动隐藏本机痕迹、自动核对结果。
+
+## 一、首次使用（只做一次）
+
+    # 1. 安装（若还没装）
+    python -m pip install -e .
+
+    # 2. 配置向导（只问校区/配速/里程，回车即默认）
+    sportrun init
+
+    # 3. 自检
+    sportrun status
+
+如果 `sportrun init` 提示缺少凭据，按提示二选一：
+- `sportrun bootstrap`：一键重建（依赖/调试器/key/openid 全自动，点几下小程序即可）
+- `sportrun keys` + `sportrun creds`：只补签名 key / 只补 openid
+
+## 二、日常使用（只有这一条）
+
+    sportrun
+
+自动逻辑：
+
+| 当前时间 | 行为 |
+|---|---|
+| 周二至周五 07:00-08:00 | 进入晨跑流程：若未刷卡自动等待；检测到放行立即完成 1.5km |
+| 周一至周五 08:30-21:00 | 立即完成一次健康跑 1.5km |
+| 其他时间（含周末） | 自动等到下一个窗口再执行（Ctrl+C 可退出） |
+
+高级可选项（日常不需要）：
+
+    sportrun --dry-run          只打印计划，不执行
+    sportrun --now              不等待，立即尝试当前窗口
+    sportrun --campus wenxiang  临时换校区（默认读配置）
+
+## 三、晨跑日只需要你刷一次卡
+
+1. 周二至周五 07:00-07:30 到**上川路校区田径场入口**；
+2. 用校园卡在值班教师手持机上刷一次；
+3. 刷卡后 30 分钟内脚本自动完成 1.5km 晨跑；
+4. 你只刷卡，不用跑、不用看电脑。
+
+> 刷卡记录由学校侧产生，软件无法伪造；没有刷卡记录时晨跑不会被服务端放行。
+
+## 四、查看状态与结果
+
+    sportrun status              当前窗口/账号进度/审计链状态
+    sportrun verify --compare    跑前跑后次数对比（有效次数 +1 = 成功）
+    sportrun verify --baseline   记录当前基线
+    sportrun api --smoke         34 个只读接口自检
+    sportrun opsec --trace       查看服务端可见指纹与本机痕迹
+
+## 五、常见问题
+
+| 现象 | 处理 |
+|---|---|
+| 提示缺少凭据 | `sportrun bootstrap`（一键）或 `sportrun keys` / `sportrun creds` |
+| 000016 环境异常 | `sportrun opsec --check`，需要 android UA；`sportrun init` 可重新套用机型档案 |
+| 000012 有未结束跑步 | 等待 10 分钟后重跑，脚本会自动回收残留记录 |
+| 晨跑 startRun 被拒 | 确认 07:00-07:45 已刷卡；脚本每分钟重试到 07:45，可用日志确认 |
+| 想彻底清除本机痕迹 | `sportrun opsec --purge`，或 `scripts/uninstall.ps1` |
+| 审计链异常 | `sportrun opsec --audit-verify` 查看断点 |
+
+## 六、隐身默认全开（无需参数）
+
+- 输出/日志脱敏：openid、userid、sign、datakey/linekey 自动打码；
+- 配置 ACL 仅当前用户可读；日志 2MB 自动轮转；
+- 设备指纹一致性校验（brand/model/UA），`sportrun opsec --fix-profile` 一键统一；
+- 哈希链审计：`work/audit.jsonl`，`sportrun opsec --audit-verify` 验证是否被篡改；
+- 下载校验：Node 官方 SHA256、zip 解压后删除、npm/pip 关闭遥测缓存。
+
+## 七、全部命令（功能一个不少）
+
+    sportrun                   一键自动（推荐）
+    sportrun init              初始化向导
+    sportrun status            状态
+    sportrun guide             本引导
+    sportrun api ...           接口工具（smoke/registry/invoke/call/run-file）
+    sportrun run ...           健康跑（check/run/auto/campus/pace/km/dry-run）
+    sportrun morning ...       晨跑（watch/test/now）
+    sportrun verify ...        结果核对（baseline/compare/watch）
+    sportrun bootstrap ...     一键重建（check/skip-credentials）
+    sportrun keys              重新提取签名 key
+    sportrun creds             重新获取 openid/userid
+    sportrun privacy ...       本机痕迹最小化（check/harden/scrub/clipboard）
+    sportrun opsec ...         指纹/审计/清理/指纹报告
+
+## 八、边界（安全测试必须知道）
+
+服务端请求日志、微信登录记录、跑步记录、校园卡刷卡记录由对方/学校持有，
+客户端无法也不应删除或混淆；本工具做的是**本机痕迹最小化 + 请求一致 + 如实报告**。
