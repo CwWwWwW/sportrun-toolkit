@@ -1,0 +1,176 @@
+{
+ "/f/api/getMessageList": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getMessageList2": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "消息列表查询成功！"
+ },
+ "/f/api/getSysMessage": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "查询成功！"
+ },
+ "/f/api/getExerciseStatus": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getHisAllTrajectory": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getAllTrajectory": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getExerciseDetail": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/runRank": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getRunCheckList": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getPersonalVenuedata": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "执行成功！"
+ },
+ "/f/api/queryHealth": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/runScore": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/ruleSet": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "规则设置成功！"
+ },
+ "/f/api/runSet": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "查询成功！"
+ },
+ "/f/api/termExerciseRule": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "查询成功！"
+ },
+ "/f/api/queryPrescription": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getRunAiRule": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/problemFAQ": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/problemList": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "查询成功！"
+ },
+ "/f/api/runtermRecord": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/hisRuntermRecord": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getAudioModifiedList": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "未查询到申请记录"
+ },
+ "/f/api/getUpdateUserWeChat": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "学号姓名错误，请输入正确的学号姓名"
+ },
+ "/f/api/queryStudentInfo": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "执行成功！"
+ },
+ "/f/api/findSchool": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getOtherUrl": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "暂无数据！"
+ },
+ "/f/api/getImageList": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ },
+ "/f/api/getupdateEvidence": {
+  "ok": true,
+  "mode": "body",
+  "retcode": "000000",
+  "retmsg": "暂无数据！"
+ },
+ "/f/api/getMessageDetail": {
+  "ok": false,
+  "mode": null,
+  "retcode": null,
+  "retmsg": null
+ }
+}

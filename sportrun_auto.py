@@ -1,0 +1,412 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+SportRun（思博特）PC 端模拟跑步机 —— 通过直连 SportRun 后端 API 完成"健康跑"打卡。
+仅用于本机环境，依赖已经获取的微信 openid/userid（从微信小程序会话中提取）。
+
+特性：
+  --check        查看当前时间窗、学期进度、校区跑道配置
+  --run          立即执行一次健康跑模拟（若不在时间窗内会提示）
+  --auto         等待进入当天健康跑时间窗后自动执行一次
+  --campus NAME  wenxiang(文翔路, 默认) / shangchuan(上川路)
+  --pace MM:SS   模拟配速（默认 6:00 /km，须在男生 3:00-8:00 区间）
+  --km N         模拟里程（默认 1.52 km，须 >=1.5）
+  --dry-run      只打印将要发送的数据，不真正调用 start/stop
+"""
+import argparse, hashlib, json, os, random, sys, time
+from datetime import datetime, date
+from pathlib import Path
+
+import requests
+
+# ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
+WORK = Path(__file__).resolve().parent
+_CFG_PATH = WORK / 'sportrun_config.json'
+try:
+    _CFG = json.loads(_CFG_PATH.read_text(encoding='utf-8'))
+except Exception:
+    _CFG = {}
+API = _CFG.get('api', 'https://go.sportoa.com')
+DATAKEY = _CFG.get('datakey', '')
+OPENID = _CFG.get('openid', '')
+USERID = _CFG.get('userid', '')
+SCHOOL_ID = _CFG.get('schoolId', 'SH001005')
+UA = _CFG.get('ua') or ('Mozilla/5.0 (Linux; Android 13; M2012K11AC Build/TKQ1.220829.002; wv) '
+      'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 '
+      'Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 '
+      'Weixin NetType/WIFI Language/zh_CN ABI/arm64 MiniProgramEnv/android')
+PROXIES = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
+
+
+def _request(method, url, **kw):
+    """直连优先，失败再尝试本机 Clash 代理，避免依赖代理常开。"""
+    last = None
+    for proxies in (None, PROXIES):
+        try:
+            if proxies:
+                kw['proxies'] = proxies
+            return requests.request(method, url, timeout=kw.pop('timeout', 30), **kw)
+        except Exception as e:
+            last = e
+    raise last
+HEADERS = {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}
+CAMPUS = {
+    'wenxiang':  {'areaNo': 'SH00100501', 'name': '文翔路校区', 'probe': (31.048057, 121.196976)},
+    'shangchuan': {'areaNo': 'SH00100502', 'name': '上川路校区', 'probe': (31.280848, 121.656922)},
+}
+try:
+    for _k, _v in (_CFG.get('campus') or {}).items():
+        if _k in CAMPUS:
+            CAMPUS[_k]['areaNo'] = _v.get('areaNo', CAMPUS[_k]['areaNo'])
+            CAMPUS[_k]['probe'] = (float(_v.get('latitude', CAMPUS[_k]['probe'][0])),
+                                   float(_v.get('longitude', CAMPUS[_k]['probe'][1])))
+except Exception:
+    pass
+LOG = WORK / 'sportrun_auto.log'
+STATE = WORK / 'sportrun_state.json'
+
+
+def load_state():
+    try:
+        return json.loads(STATE.read_text(encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def save_state(obj):
+    try:
+        STATE.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding='utf-8')
+    except Exception:
+        pass
+
+
+def today_state():
+    st = load_state()
+    return st if st.get('date') == date.today().isoformat() else {}
+
+
+def mark_done(kind, info):
+    st = today_state() or {'date': date.today().isoformat()}
+    st[kind] = info
+    save_state(st)
+
+
+def log(msg):
+    line = '%s %s' % (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), msg)
+    print(line, flush=True)
+    try:
+        with LOG.open('a', encoding='utf-8') as f:
+            f.write(line + '\n')
+    except Exception:
+        pass
+
+
+def md5(s):
+    return hashlib.md5(s.encode('utf-8')).hexdigest()
+
+
+def sort_key(d, key):
+    items = []
+    for k in sorted(d):
+        v = d[k]
+        if v is None or str(v) == '' or str(v) == '0':
+            continue
+        items.append('%s=%s' % (k, v))
+    return '&'.join(items) + '&key=' + key
+
+
+def post(path, data, ua=True):
+    hdr = dict(HEADERS) if ua else {'Content-Type': 'application/x-www-form-urlencoded'}
+    r = _request('POST', API + path, data=data, headers=hdr, timeout=30)
+    r.raise_for_status()
+    try:
+        return r.json()
+    except Exception:
+        return {'raw': r.text[:500], 'retcode': 'PARSE_ERR'}
+
+
+# ---------------- 业务 API ----------------
+def get_home():
+    base = {'userid': USERID, 'openid': OPENID, 'brand': 'Xiaomi'}
+    d = dict(base)
+    d['sign'] = md5(sort_key(base, DATAKEY))
+    d['model'] = 'M2012K11AC'
+    return post('/f/api/getHome', d)
+
+
+def get_personal():
+    r = _request('POST', API + '/f/api/getPersonaldata?openid=%s&userid=%s' % (OPENID, USERID),
+                       headers={'User-Agent': UA}, timeout=30)
+    return r.json()
+
+
+def get_time_status():
+    ts = int(time.time())
+    url = '/f/api/getTimeStatus?mobileTime=%d&userid=%s&openid=%s&schoolId=%s&runType=1' % (
+        ts, USERID, OPENID, SCHOOL_ID)
+    r = _request('POST', API + url, headers={'User-Agent': UA}, timeout=30)
+    return r.json()
+
+
+def get_run_line(campus, apply_count=20):
+    c = CAMPUS[campus]
+    lat, lng = c['probe']
+    d = {'openid': OPENID, 'longitude': str(lng), 'latitude': str(lat),
+         'extendType': '0', 'applyCount': str(apply_count), 'areaNo': c['areaNo'],
+         'mileage': '0', 'swipeStatus': '0'}
+    return post('/f/api/getRunLine', d)
+
+
+def start_run(campus, line, lat, lng, run_type=1):
+    base = {'openid': OPENID, 'runType': str(run_type), 'longitude': str(lng), 'latitude': str(lat)}
+    d = dict(base)
+    d['sign'] = md5(sort_key(base, DATAKEY))
+    d.update({'lineId': str(line.get('lineId', 0)), 'userid': USERID, 'batchNo': '',
+              'areaNo': CAMPUS[campus]['areaNo'], 'brand': 'Xiaomi', 'model': 'M2012K11AC',
+              'runEvidence': '', 'runSimilarity': ''})
+    return post('/f/api/startRun', d)
+
+
+def punch_card(detail_id, device_id, lat, lng):
+    base = {'openid': OPENID, 'detailId': str(detail_id), 'deviceId': str(device_id)}
+    d = dict(base)
+    d['sign'] = md5(sort_key(base, DATAKEY))
+    d['longitude'] = str(lng)
+    d['latitude'] = str(lat)
+    return post('/f/api/runPunchCard', d)
+
+
+def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swipe_status=0):
+    base = {'openid': OPENID, 'detailId': str(detail_id), 'longitude': '', 'latitude': '',
+            'endTime': str(end_time), 'mileage': str(mileage), 'runType': str(run_type)}
+    d = dict(base)
+    d['sign'] = md5(sort_key(base, DATAKEY))
+    d.update({
+        'brand': 'Xiaomi', 'model': 'M2012K11AC', 'extentStatus': 1,
+        'checkType': 0, 'checkUpload': 2, 'continueCount': 0, 'positionCount': 0,
+        'seqNo': int(seq_no), 'fenceSum': 0, 'remarks': '999999',
+        'suspendTime': 0, 'suspendCount': 0, 'swipeStatus': int(swipe_status),
+        'metersArray': json.dumps(meters_array, ensure_ascii=False),
+        'shakeSum': int(random.randint(6, 16)),  # App 存的是最近 5s 的步数，而非全程总和
+    })
+    return post('/f/api/stopRun', d)
+
+
+# ---------------- 模拟数据 ----------------
+def build_meters_array(duration_s, total_m, t0=None):
+    """按 App 端逻辑生成每 30 秒一条的 metersArray。"""
+    segs = max(1, int(round(duration_s / 30.0)))
+    base_m = total_m / segs
+    base_seq = duration_s / segs
+    arr = []
+    if t0 is None:
+        t0 = datetime.now()
+    for i in range(segs):
+        m = base_m * random.uniform(0.94, 1.06)
+        if i == segs - 1:
+            m = total_m - sum(x['meters'] for x in arr)
+        times = base_seq
+        seq = int(round(base_seq))
+        speed = m / times
+        stamp = datetime.fromtimestamp(t0.timestamp() + (i + 1) * times)
+        arr.append({
+            'meters': round(m, 2),
+            'seqNo': seq,
+            'fencenum': 0,
+            'times': round(times, 2),
+            'shakeCount': random.randint(8, 16),   # App 每 5s 重置的步频计数
+            'swingStrongCount': random.randint(1, 4),
+            'speed': round(speed, 2),
+            'dateTime': stamp.strftime('%Y/%-m/%-d %H:%M:%S') if False else stamp.strftime('%Y/%m/%d %H:%M:%S'),
+        })
+    return arr, sum(x['meters'] for x in arr), sum(x['seqNo'] for x in arr), sum(x['times'] for x in arr)
+
+
+def in_health_window(ts=None):
+    ts = ts or time.time()
+    dt = datetime.fromtimestamp(ts)
+    return dt.weekday() <= 4 and (dt.hour * 60 + dt.minute) >= 8 * 60 + 30 and (dt.hour * 60 + dt.minute) < 21 * 60
+
+
+def fmt_windows(ts):
+    return '健康跑 周一至周五 08:30-21:00；晨跑 周二至周五 07:00-08:00（需现场刷卡，无法模拟）'
+
+
+# ---------------- 主流程 ----------------
+def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
+    log('=== 开始 SportRun 健康跑模拟 ===')
+    st = today_state()
+    if st.get('health'):
+        log('今天已完成过健康跑（detailId=%s），跳过。' % (st.get('health') or {}).get('detailId'))
+        return True
+    home = get_home()
+    log('getHome: %s %s validCount=%s runScore=%s' % (
+        home.get('retcode'), home.get('retmsg'), (home.get('userInfo') or {}).get('validCount'),
+        home.get('runScore')))
+    apply_count = home.get('applyCount', 20)
+
+    line = get_run_line(campus, apply_count)
+    log('getRunLine[%s]: %s %s lineId=%s start=(%s,%s) searchDiam=%s' % (
+        campus, line.get('retcode'), line.get('retmsg'), line.get('lineId'),
+        line.get('latitude'), line.get('longitude'), line.get('searchDiam')))
+    if line.get('retcode') != '000000':
+        log('!! 获取跑道失败，终止'); return False
+
+    start_lat = float(line['latitude']); start_lng = float(line['longitude'])
+    if dry:
+        log('[dry-run] 将 startRun @ (%s,%s) lineId=%s areaNo=%s' % (
+            start_lat, start_lng, line['lineId'], CAMPUS[campus]['areaNo']))
+        log('[dry-run] 打卡点: %s' % [(x['deviceId'], x['latitude'], x['longitude']) for x in line.get('lineArray', [])])
+        return True
+
+    if not in_health_window():
+        msg = '当前不在健康跑时间窗（%s）。' % fmt_windows(time.time())
+        log(msg)
+        if not wait:
+            return False
+        while not in_health_window():
+            time.sleep(60)
+        log('已进入健康跑时间窗，继续执行')
+
+    res = start_run(campus, line, start_lat, start_lng)
+    log('startRun: %s %s' % (res.get('retcode'), res.get('retmsg')))
+    if res.get('retcode') == '000012':
+        did = res.get('detailId')
+        log('存在未结束的跑步记录 detailId=%s，尝试强制结束...' % did)
+        if did:
+            try:
+                rr = stop_run(did, int(time.time()), 0.0, [], 0)
+                log('强制结束返回: %s %s' % (rr.get('retcode'), rr.get('retmsg')))
+            except Exception as e:
+                log('强制结束异常: %s' % e)
+            res = start_run(campus, line, start_lat, start_lng)
+            log('startRun(retry): %s %s' % (res.get('retcode'), res.get('retmsg')))
+    if res.get('retcode') == '000010':
+        log('服务器时间窗拒绝，终止'); return False
+    if res.get('retcode') != '000000':
+        log('startRun 失败，响应: %s' % json.dumps(res, ensure_ascii=False)[:800]); return False
+
+    detail_id = res['detailId']
+    start_ts = time.time()
+    min_time = float(res.get('minTime') or 0)
+    max_time = float(res.get('maxTime') or 0)
+    mileage_target = float(res.get('mileageTarget') or 1.5)
+    duration = max(pace_s_per_km * target_km, min_time + 5 if min_time else 0)
+    if max_time:
+        duration = min(duration, max_time - 5)
+    duration = max(duration, mileage_target * 180.0 + 5)  # 不慢于 3min/km
+    log('detailId=%s minTime=%s maxTime=%s mileageTarget=%s 计划时长=%.0fs' % (
+        detail_id, res.get('minTime'), res.get('maxTime'), res.get('mileageTarget'), duration))
+
+    cards = [c for c in (res.get('lineArray') or []) if str(c.get('deviceType')) != '3']
+    log('打卡点 %d 个: %s' % (len(cards), [c.get('deviceId') for c in cards]))
+
+    # 在模拟时长内依次"跑到"各打卡点并调用 runPunchCard
+    plan = []
+    n = max(1, len(cards))
+    for i, c in enumerate(cards):
+        at = duration * (i + 1) / (n + 1.0)
+        plan.append((at, c))
+    punched = set()
+    t_run0 = time.time()
+    for at, c in plan:
+        wait_s = at - (time.time() - t_run0)
+        if wait_s > 0:
+            time.sleep(min(wait_s, 60))
+            while time.time() - t_run0 < at:
+                time.sleep(min(5, max(0.2, at - (time.time() - t_run0))))
+        r = punch_card(detail_id, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
+        log('runPunchCard[%s] -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
+        if r.get('retcode') == '000000':
+            punched.add(str(c.get('deviceId')))
+
+    # 补足剩余时间
+    remain = duration - (time.time() - t_run0)
+    if remain > 0:
+        time.sleep(remain)
+
+    ma, total_m, seq_sum, times_sum = build_meters_array(duration, target_km * 1000.0, datetime.fromtimestamp(start_ts))
+    mileage = round(total_m / 1000.0, 2)
+    log('模拟轨迹: 总距离 %.1fm 里程=%.2fkm 时长=%.0fs 平均配速 %.2f min/km seqNo=%d' % (
+        total_m, mileage, times_sum, (times_sum / 60.0) / (total_m / 1000.0), seq_sum))
+    end_ts = int(start_ts + times_sum)
+    res2 = stop_run(detail_id, end_ts, mileage, ma, seq_sum)
+    log('stopRun: %s %s' % (res2.get('retcode'), res2.get('retmsg')))
+    log('stopRun 响应: %s' % json.dumps(res2, ensure_ascii=False)[:1000])
+
+    # 校验结果
+    home2 = get_home()
+    log('getHome(after): %s %s runScore=%s' % (home2.get('retcode'), home2.get('retmsg'), home2.get('runScore')))
+    try:
+        personal = get_personal()
+        log('getPersonaldata(after): %s' % json.dumps(personal, ensure_ascii=False)[:500])
+    except Exception as e:
+        log('getPersonaldata 失败: %s' % e)
+    ok = res2.get('retcode') == '000000'
+    artifact = {'date': date.today().isoformat(), 'time': datetime.now().isoformat(),
+                'campus': campus, 'detailId': detail_id, 'start_ts': start_ts,
+                'duration': duration, 'mileage': mileage, 'stop_resp': res2,
+                'run_resp': {k: res.get(k) for k in ('retcode', 'retmsg', 'detailId', 'minTime', 'maxTime', 'mileageTarget', 'polygonStatus') if k in res}}
+    try:
+        (WORK / ('sportrun_run_%s.json' % date.today().isoformat())).write_text(
+            json.dumps(artifact, ensure_ascii=False, indent=1), encoding='utf-8')
+    except Exception:
+        pass
+    if ok:
+        mark_done('health', {'detailId': detail_id, 'mileage': mileage, 'ts': time.time()})
+    log('=== 完成 ===' if ok else '=== 失败 ===')
+    return ok
+
+
+def cmd_check(campus):
+    print('=' * 60)
+    print('SportRun 账号:', OPENID, USERID)
+    h = get_home()
+    print('getHome:', h.get('retcode'), h.get('retmsg'))
+    for k in ['realName', 'studentNo', 'schoolId', 'runTarget', 'morningRunTarget', 'runScore',
+              'sportScore', 'applyCount', 'dayStartRunStatus', 'runType', 'checkType']:
+        if k in h:
+            print('  %s = %s' % (k, h[k]))
+    print('学期目标 / 规则:')
+    print('  ', (h.get('schoolTarget') or '').replace('\n', ' | ')[:400])
+    ts = get_time_status()
+    print('getTimeStatus:', ts.get('retcode'), ts.get('retmsg1'), 'timeStatus=', ts.get('timeStatus'))
+    print('  timeList:', json.dumps(ts.get('timeList'), ensure_ascii=False))
+    print('  swipeStatus:', ts.get('swipeStatus'), 'timeStartRunStatus1:', ts.get('timeStartRunStatus1'),
+          'timeStartRunStatus5:', ts.get('timeStartRunStatus5'))
+    print('  当前是否在健康跑时间窗:', in_health_window())
+    p = get_personal()
+    print('getPersonaldata:', json.dumps(p, ensure_ascii=False)[:300])
+    line = get_run_line(campus)
+    print('getRunLine[%s]: %s %s' % (campus, line.get('retcode'), line.get('retmsg')))
+    if line.get('retcode') == '000000':
+        print('  lineId=%s start=(%s,%s) 打卡点=%s' % (
+            line.get('lineId'), line.get('latitude'), line.get('longitude'),
+            [(c.get('deviceId'), c.get('latitude'), c.get('longitude')) for c in line.get('lineArray', [])]))
+    print('=' * 60)
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--check', action='store_true')
+    ap.add_argument('--run', action='store_true')
+    ap.add_argument('--auto', action='store_true')
+    ap.add_argument('--campus', default='wenxiang', choices=list(CAMPUS.keys()))
+    ap.add_argument('--pace', default='6:00', help='min/km, 例如 6:00')
+    ap.add_argument('--km', type=float, default=1.52)
+    ap.add_argument('--dry-run', action='store_true')
+    args = ap.parse_args()
+    if args.pace:
+        try:
+            mm, ss = args.pace.split(':')
+            pace_s = int(mm) * 60 + int(ss)
+        except Exception:
+            pace_s = 360
+    else:
+        pace_s = 360
+    if args.check or not (args.run or args.auto):
+        cmd_check(args.campus)
+    if args.run:
+        sys.exit(0 if do_run(args.campus, pace_s, args.km, args.dry_run, wait=False) else 1)
+    if args.auto:
+        sys.exit(0 if do_run(args.campus, pace_s, args.km, args.dry_run, wait=True) else 1)

@@ -1,0 +1,25 @@
+# 运行时凭据（真实 openid/userid/datakey）
+sportrun_config.json
+
+# 运行时产物
+work/
+backup/
+*.log
+sportrun_state.json
+sportrun_run_*.json
+sportrun_task.log
+sportrun_morning_task.log
+api_run_result.json
+oneshot_out.txt
+
+# 反编译/解包产物（版权内容，不提交）
+app_src_v58/
+app_src_module_run/
+
+# Python
+__pycache__/
+*.pyc
+
+# 系统/临时
+Thumbs.db
+.DS_Store
