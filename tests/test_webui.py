@@ -58,6 +58,8 @@ def test_page_shows_everything_unhidden(web):
     assert '服务端能看到什么' in page
     assert 'Accept-Encoding' in page and 'metersArray' in page
     assert '未发送' in page
+    assert '代理（proxies）有什么用' in page
+    assert '出口 IP' in page
 
 
 def test_csrf_still_required(web):

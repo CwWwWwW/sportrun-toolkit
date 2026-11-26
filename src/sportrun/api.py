@@ -103,7 +103,13 @@ class SportRunAPI:
                 kwargs['data'] = data or {}
             else:
                 kwargs['data'] = data or {}
-        proxies_list = [self.cfg['proxies']] if self.cfg.get('proxies') else [None, LOCAL_PROXY]
+        cfg_proxies = self.cfg.get('proxies')
+        if isinstance(cfg_proxies, str) and cfg_proxies.strip():
+            try:
+                cfg_proxies = json.loads(cfg_proxies)
+            except Exception:
+                cfg_proxies = None
+        proxies_list = [cfg_proxies] if cfg_proxies else [None, LOCAL_PROXY]
         last = None
         for proxies in proxies_list:
             try:

@@ -43,9 +43,11 @@ PROXIES = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
 
 
 def _request(method, url, **kw):
-    """直连优先，失败再尝试本机 Clash 代理，避免依赖代理常开。"""
+    """代理策略：配置了 proxies 就只走它（保证出口 IP 固定）；否则直连优先、失败再用本机 Clash。"""
     last = None
-    for proxies in (None, PROXIES):
+    cfg_proxies = _CFG.get('proxies')
+    candidates = [cfg_proxies] if cfg_proxies else [None, PROXIES]
+    for proxies in candidates:
         try:
             if proxies:
                 kw['proxies'] = proxies

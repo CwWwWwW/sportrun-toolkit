@@ -239,6 +239,14 @@ GUIDE = '''<ol class="guide">
 </ol>'''
 
 
+def _proxy_help():
+    try:
+        from .proxy_help import render as _render_proxy_help
+        return _render_proxy_help()
+    except Exception as e:
+        return '<p class="muted">代理说明渲染失败: %s</p>' % html.escape(str(e))
+
+
 def _server_view(cfg):
     try:
         from .server_view import render_server_view
@@ -261,6 +269,7 @@ def render_page(csrf, message=''):
             ('{{profiles}}', render_profile_table()),
             ('{{recent}}', render_recent()),
             ('{{server_view}}', _server_view(cfg)),
+            ('{{proxy_help}}', _proxy_help()),
             ('{{guide}}', GUIDE),
             ('{{identity}}', html.escape('%s / %s' % (cfg.get('openid', '未设置'), cfg.get('userid', '未设置')))),
             ('{{time}}', datetime.now().strftime('%Y-%m-%d %H:%M:%S')),
@@ -319,6 +328,7 @@ button.ghost{background:#334155;color:var(--text)}button.danger{background:var(-
 <div class="card"><h2>保存</h2><div class="row"><button type="submit">保存全部修改</button>
 <span class="muted" style="line-height:2.2">保存后自动收紧配置 ACL 并记录审计链事件</span></div></div>
 </form>
+<section class="card"><h2>代理（proxies）有什么用</h2>{{proxy_help}}</section>
 <section class="card"><h2>设备机型档案（共 10 个，一键一致）</h2>{{profiles}}
 <p class="muted">选择档案后点“套用”，会同时设置 brand / model / UA；不要频繁更换，固定一套更真实。</p></section>
 <section class="card"><h2>其他配置项（未隐藏）</h2>{{extra}}</section>
@@ -412,7 +422,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     val = form.get(key, '').strip()
                     if key == 'proxies' and val:
-                        json.loads(val)
+                        val = json.loads(val)
                     if key == 'ua' and val and 'MiniProgramEnv/android' not in val:
                         return '保存失败：UA 必须包含 MiniProgramEnv/android'
                     set_nested(cfg, key, val)
