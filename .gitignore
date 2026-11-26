@@ -1,6 +1,3 @@
-# 运行时凭据（真实 openid/userid/datakey）
-sportrun_config.json
-
 # 运行时产物
 work/
 backup/
@@ -23,3 +20,4 @@ __pycache__/
 # 系统/临时
 Thumbs.db
 .DS_Store
+# 注意：sportrun_config.json 内含测试账号 openid/userid 与签名 key，按项目要求保留在仓库中（仅限私密仓库）

@@ -1,0 +1,24 @@
+{
+  "api": "https://go.sportoa.com",
+  "datakey": "f8c2a6e0d4b1f9c3a7e5d0b6f2a8c4e1",
+  "linekey": "5d9b3f7a1c6e0d4b8f2a5c9e1d7b3f6a",
+  "openid": "ori0t5WURq9DdHgFN84uJ1t4fWwk",
+  "userid": "20251117164316930964",
+  "brand": "Xiaomi",
+  "model": "M2012K11AC",
+  "schoolId": "SH001005",
+  "ua": "Mozilla/5.0 (Linux; Android 13; M2012K11AC Build/TKQ1.220829.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64 MiniProgramEnv/android",
+  "proxies": null,
+  "campus": {
+    "wenxiang": {
+      "areaNo": "SH00100501",
+      "latitude": "31.048057",
+      "longitude": "121.196976"
+    },
+    "shangchuan": {
+      "areaNo": "SH00100502",
+      "latitude": "31.280848",
+      "longitude": "121.656922"
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "说明": "实验数据模板：config 覆盖账号/环境，calls 批量调用接口（params 支持 $openid/$userid/$now/$campus.shangchuan.latitude 等占位符）",
+  "config": {
+    "openid": "$REPLACE_WITH_OPENID",
+    "userid": "$REPLACE_WITH_USERID",
+    "datakey": "f8c2a6e0d4b1f9c3a7e5d0b6f2a8c4e1",
+    "linekey": "5d9b3f7a1c6e0d4b8f2a5c9e1d7b3f6a",
+    "schoolId": "SH001005",
+    "ua": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 MiniProgramEnv/android",
+    "campus": {
+      "shangchuan": {
+        "areaNo": "SH00100502",
+        "latitude": "31.280848",
+        "longitude": "121.656922"
+      }
+    }
+  },
+  "calls": [
+    {
+      "name": "getHome",
+      "invoke": "getHome"
+    },
+    {
+      "name": "getPersonaldata",
+      "invoke": "getPersonaldata"
+    },
+    {
+      "name": "getTimeStatus",
+      "invoke": "getTimeStatus"
+    },
+    {
+      "name": "getRunLine_shangchuan",
+      "invoke": "getRunLine"
+    },
+    {
+      "name": "getHome_raw",
+      "path": "/f/api/getHome",
+      "params": {
+        "userid": "$userid",
+        "openid": "$openid",
+        "brand": "Xiaomi",
+        "model": "M2012K11AC"
+      },
+      "sign_fields": [
+        "userid",
+        "openid",
+        "brand"
+      ]
+    }
+  ]
+}

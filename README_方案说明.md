@@ -73,3 +73,33 @@ PC 微信里直接运行该小程序不可行：小程序代码检测 platform�
 - 抓取 openid/userid：tools/cdp_tryctx.js（通过 CDP 在 appservice 上下文执行 JS，覆写 wx 环境、调用 App.onLaunch）；
 - 包分析：tools/wxapkg_tool.py（V1MMWX 解密/解包）、app_src_v58/（主包）、app_src_module_run/（跑步分包）；
 - 早期尝试记录：改包绕过客户端检测（会被完整性校验覆盖，不可行），见 tools/patch_test1.py、tools/patch_samesize.py。
+## 六、API 工具包（sportrun_api.py）
+
+已把小程序里全部 83 个 `/f/api` 接口整理成注册表 `sportrun_endpoints.json`，并封装成统一调用工具：
+
+    # 只读接口自检（当前 15 个已验证接口）
+    python sportrun_api.py --smoke
+
+    # 查看接口注册表（签名 key / 字段 / 参数 / 危险标记）
+    python sportrun_api.py --registry
+
+    # 按接口名调用（自动套用默认参数、自动签名）
+    python sportrun_api.py --invoke getHome
+    python sportrun_api.py --invoke getRunLine
+    python sportrun_api.py --invoke getTimeStatus
+
+    # 通用调用：任意 /f/api 路径 + 自定义参数/签名字段
+    python sportrun_api.py --call /f/api/getSysMessage --params '{"openid":"...","userid":"..."}'
+
+    # 批量实验数据（给别人交接时用）
+    python sportrun_api.py --run-file 实验数据模板.json
+
+- 凭据与 key 在 `sportrun_config.json`（按项目要求保留在私密仓库中，含 openid/userid/datakey/linekey）；
+- 接口签名规则：datakey 签名 = MD5(参数按 key 排序拼接 + &key=datakey)；getSchoolRunLine 使用另一把 linekey；
+- `--run-file` 的格式见 `实验数据模板.json`：config 段可覆盖账号/UA/代理，calls 段可批量调用任意接口。
+
+## 七、仓库说明
+
+- 私密仓库，包含测试账号凭据与签名 key，请勿公开或转公开；
+- 不包含反编译/解包的小程序源码（`app_src_*`）和运行时缓存，避免版权与体积问题；
+- 计划任务脚本：`run_sportrun.cmd`（健康跑，周一至五 09:05 兜底）、`run_sportrun_morning.cmd`（晨跑值守，周二至五 06:58）。

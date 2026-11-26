@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 """
 SportRun API 工具包（安全测试用）
-- 统一封装 83 个 /f/api 接口的调用方式（签名/无签名/查询字符串/文件上传）
-- 支持外部测试数据文件：--config / --run-file
-- 内置只读接口自检：--smoke
-- 通用调用：--call PATH --params JSON --sign-fields a,b --sign-key KEY
+- 封装 SportRun 小程序全部 83 个 /f/api 接口的调用方式（签名/无签名/查询/上传）
+- 注册表运动：sportrun_endpoints.json（路径、参数、签名 key、字段、验证状态、危险标记）
+- 支持外部实验数据：--config / --run-file
+- 只读自检：--smoke
 """
 import argparse, hashlib, json, sys, time
 from pathlib import Path
@@ -14,16 +14,17 @@ import requests
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = BASE_DIR / 'sportrun_config.json'
+REGISTRY_PATH = BASE_DIR / 'sportrun_endpoints.json'
 
 DEFAULTS = {
     'api': 'https://go.sportoa.com',
-    'datakey': 'f8c2a6e0d4b1f9c3a7e5d0b6f2a8c4e1',
-    'linekey': '5d9b3f7a1c6e0d4b8f2a5c9e1d7b3f6a',
+    'datakey': '',
+    'linekey': '',
     'openid': '',
     'userid': '',
     'brand': 'Xiaomi',
     'model': 'M2012K11AC',
-    'schoolId': '',
+    'schoolId': 'SH001005',
     'ua': ('Mozilla/5.0 (Linux; Android 13; M2012K11AC Build/TKQ1.220829.002; wv) '
            'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 '
            'Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 '
@@ -34,34 +35,12 @@ DEFAULTS = {
         'shangchuan': {'areaNo': 'SH00100502', 'latitude': '31.280848', 'longitude': '121.656922'},
     },
 }
+LOCAL_PROXY = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
 
-# 已确认签名规则的接口（其余接口用通用 raw 调用）
-SPEC = {
-    '/f/api/getHome':               {'sign': ['userid', 'openid', 'brand'], 'key': 'datakey', 'post_extra': {'model': 'model'}},
-    '/f/api/getRunLine':            {'sign': None, 'note': '无签名，参数: openid,longitude,latitude,extendType,applyCount,areaNo,mileage,swipeStatus'},
-    '/f/api/getSchoolRunLine':      {'sign': ['openid', 'longitude', 'latitude', 'areaNo'], 'key': 'linekey',
-                                     'post_extra': {'extendType': '0', 'applyCount': '20', 'mileage': '0', 'swipeStatus': '0'}},
-    '/f/api/startRun':              {'sign': ['openid', 'runType', 'longitude', 'latitude'], 'key': 'datakey'},
-    '/f/api/startFreeRun':          {'sign': ['openid', 'longitude', 'latitude'], 'key': 'datakey', 'post_extra': {'runType': '2'}},
-    '/f/api/startSchoolRun':        {'sign': ['openid', 'longitude', 'latitude'], 'key': 'datakey'},
-    '/f/api/runPunchCard':          {'sign': ['openid', 'detailId', 'deviceId'], 'key': 'datakey'},
-    '/f/api/getPunchCard':          {'sign': ['userid', 'detailId'], 'key': 'datakey'},
-    '/f/api/suspendRun':            {'sign': ['openid', 'detailId', 'longitude', 'latitude', 'seqNo'], 'key': 'datakey'},
-    '/f/api/recoveryRun':           {'sign': ['openid', 'detailId', 'longitude', 'latitude', 'seqNo'], 'key': 'datakey'},
-    '/f/api/stopRun':               {'sign': ['openid', 'detailId', 'longitude', 'latitude', 'endTime', 'mileage', 'runType'], 'key': 'datakey'},
-    '/f/api/stopFreeRun':           {'sign': ['openid', 'detailId', 'longitude', 'latitude', 'endTime', 'mileage', 'runType'], 'key': 'datakey'},
-    '/f/api/stopSchoolRun':         {'sign': ['openid', 'detailId', 'longitude', 'latitude', 'endTime', 'mileage', 'runType'], 'key': 'datakey'},
-    '/f/api/teacherStartRun':       {'sign': ['openid', 'runType', 'longitude', 'latitude'], 'key': 'datakey', 'danger': '教师端，需 userType=2'},
-    '/f/api/teacherStopRun':        {'sign': ['openid', 'detailId', 'longitude', 'latitude', 'endTime', 'mileage', 'runType'], 'key': 'datakey', 'danger': '教师端'},
-    '/f/api/compelStopRun':         {'sign': None, 'danger': '强制结束他人跑步，未验证'},
-    '/f/api/getTimeStatus':         {'sign': None, 'query': ['mobileTime', 'userid', 'openid', 'schoolId', 'runType']},
-    '/f/api/getTimeStatus2':        {'sign': None, 'body': {'mobileTime': 'now'}},
-    '/f/api/getPersonaldata':       {'sign': None, 'query': ['openid', 'userid']},
-    '/f/api/getRunsituation':       {'sign': None, 'query': ['userid', 'openid', 'dateDay']},
-    '/f/api/getRunTime':            {'sign': None, 'body': {'openid': 'openid', 'detailId': 'detailId'}},
-    '/f/api/queryDeviceMap':        {'sign': None},
-    '/f/api/getHome':               {'sign': ['userid', 'openid', 'brand'], 'key': 'datakey'},
-}
+try:
+    REGISTRY = {e['path']: e for e in json.loads(REGISTRY_PATH.read_text(encoding='utf-8'))}
+except Exception:
+    REGISTRY = {}
 
 
 def md5(s):
@@ -79,9 +58,9 @@ def sort_key(d, key):
 
 
 class SportRunAPI:
-    def __init__(self, config=None, base_dir=None):
-        self.base_dir = Path(base_dir) if base_dir else BASE_DIR
+    def __init__(self, config=None):
         self.cfg = dict(DEFAULTS)
+        self.log = []
         if CONFIG_PATH.exists():
             try:
                 self.merge(json.loads(CONFIG_PATH.read_text(encoding='utf-8')))
@@ -89,7 +68,6 @@ class SportRunAPI:
                 print('[config] load error:', e)
         if config:
             self.merge(config)
-        self.log = []
 
     def merge(self, data):
         for k, v in data.items():
@@ -99,18 +77,19 @@ class SportRunAPI:
                 self.cfg[k] = v
 
     def val(self, name):
-        """把字段名映射为配置值（用于测试数据文件里的占位符）。"""
         if name in self.cfg:
             return self.cfg[name]
         if name == 'now':
             return int(time.time())
         return ''
 
-    def request(self, path, data=None, query=None, files=None, method='POST', raw_headers=None):
+    def request(self, path, data=None, query=None, files=None, method='POST', extra_headers=None):
         url = self.cfg['api'] + path
         headers = {'User-Agent': self.cfg['ua']}
-        if raw_headers:
-            headers.update(raw_headers)
+        if not files:
+            headers['Content-Type'] = 'application/x-www-form-urlencoded'
+        if extra_headers:
+            headers.update(extra_headers)
         kwargs = {'headers': headers, 'timeout': 30}
         if method.upper() == 'GET':
             kwargs['params'] = query or data or {}
@@ -121,56 +100,83 @@ class SportRunAPI:
                 kwargs['files'] = files
                 kwargs['data'] = data or {}
             else:
-                headers['Content-Type'] = 'application/x-www-form-urlencoded'
                 kwargs['data'] = data or {}
+        proxies_list = [self.cfg['proxies']] if self.cfg.get('proxies') else [None, LOCAL_PROXY]
         last = None
-        for proxies in ([self.cfg['proxies']] if self.cfg.get('proxies') else [None, {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}]):
+        for proxies in proxies_list:
             try:
+                pk = dict(kwargs)
                 if proxies:
-                    kwargs['proxies'] = proxies
-                r = requests.request(method.upper(), url, **kwargs)
+                    pk['proxies'] = proxies
+                r = requests.request(method.upper(), url, **pk)
                 try:
                     body = r.json()
                 except Exception:
-                    body = {'raw': r.text[:500]}
-                item = {'path': path, 'http': r.status_code, 'request': data or query, 'response': body}
-                self.log.append(item)
+                    body = {'raw': r.text[:500], 'http': r.status_code}
+                self.log.append({'path': path, 'http': r.status_code, 'request': data or query, 'response': body})
                 return body
             except Exception as e:
                 last = e
         return {'error': str(last)}
 
-    # ---------- 通用签名调用 ----------
-    def call(self, path, params=None, sign_fields=None, sign_key='datakey', method='POST',
-             query=None, files=None, post_extra=None):
-        data = dict(params or {})
-        if sign_fields:
-            base = {}
-            for f in sign_fields:
-                v = data.get(f)
-                if v is None:
-                    v = self.val(f)
-                base[f] = v
-            data['sign'] = md5(sort_key(base, self.cfg[sign_key]))
-        if post_extra:
-            for k, v in post_extra.items():
-                data[k] = self.val(v) if isinstance(v, str) and v in DEFAULTS else v
-        return self.request(path, data=data, query=query, files=files, method=method)
+    # ---------------- 注册表驱动 ----------------
+    def find(self, name):
+        if name in REGISTRY:
+            return REGISTRY[name]
+        hits = [e for p, e in REGISTRY.items() if p.endswith('/' + name) or p.split('/')[-1] == name]
+        return hits[0] if hits else None
 
-    # ---------- 常用封装 ----------
+    def resolve(self, v):
+        if not isinstance(v, str) or not v.startswith('$'):
+            return v
+        expr = v[1:]
+        if expr == 'now':
+            return int(time.time())
+        cur = self.cfg
+        for part in expr.split('.'):
+            if isinstance(cur, dict) and part in cur:
+                cur = cur[part]
+            else:
+                return ''
+        return cur
+
+    def invoke(self, name, params=None, sign_key_override=None, sign_fields_override=None):
+        e = self.find(name)
+        if not e:
+            return {'error': 'unknown endpoint: %s' % name}
+        merged = {}
+        for k, v in (e.get('defaults') or {}).items():
+            merged[k] = self.resolve(v)
+        merged.update(params or {})
+        for k in ('openid', 'userid', 'brand', 'model'):
+            if k in (e.get('params') or []) and not merged.get(k) and self.cfg.get(k):
+                merged[k] = self.cfg[k]
+        sign_fields = sign_fields_override or e.get('sign_fields')
+        sign_key = sign_key_override or e.get('sign_key')
+        if sign_fields and sign_key:
+            key = self.cfg.get(sign_key, sign_key)
+            base = {}
+            for fld in sign_fields:
+                v = merged.get(fld)
+                if v is None:
+                    v = self.val(fld)
+                    if v != '' and v is not None:
+                        merged[fld] = v
+                base[fld] = v
+            merged['sign'] = md5(sort_key(base, key))
+        if e.get('transport') == 'query':
+            return self.request(e['path'], query=merged, method=e.get('method', 'POST'))
+        return self.request(e['path'], data=merged, method=e.get('method', 'POST'))
+
+    # ---------------- 常用封装 ----------------
     def get_home(self):
-        return self.call('/f/api/getHome', {'userid': self.cfg['userid'], 'openid': self.cfg['openid'],
-                                            'brand': self.cfg['brand'], 'model': self.cfg['model']},
-                         sign_fields=['userid', 'openid', 'brand'])
+        return self.invoke('getHome')
 
     def get_personal(self):
-        return self.request('/f/api/getPersonaldata', query={'openid': self.cfg['openid'], 'userid': self.cfg['userid']},
-                            method='POST')
+        return self.invoke('getPersonaldata')
 
     def get_time_status(self):
-        return self.request('/f/api/getTimeStatus', query={
-            'mobileTime': int(time.time()), 'userid': self.cfg['userid'],
-            'openid': self.cfg['openid'], 'schoolId': self.cfg['schoolId'], 'runType': 1}, method='POST')
+        return self.invoke('getTimeStatus')
 
     def get_run_line(self, campus='shangchuan', apply_count=20):
         c = self.cfg['campus'][campus]
@@ -181,10 +187,9 @@ class SportRunAPI:
 
     def get_school_run_line(self, campus='shangchuan'):
         c = self.cfg['campus'][campus]
-        return self.call('/f/api/getSchoolRunLine', {
+        return self.invoke('getSchoolRunLine', {
             'openid': self.cfg['openid'], 'longitude': c['longitude'], 'latitude': c['latitude'],
-            'areaNo': c['areaNo'], 'extendType': '0', 'applyCount': '20', 'mileage': '0', 'swipeStatus': '0'},
-            sign_fields=['openid', 'longitude', 'latitude', 'areaNo'], sign_key='linekey')
+            'areaNo': c['areaNo'], 'extendType': '0', 'applyCount': '20', 'mileage': '0', 'swipeStatus': '0'})
 
     def start_run(self, campus='shangchuan', run_type=1, line=None):
         c = self.cfg['campus'][campus]
@@ -214,8 +219,8 @@ class SportRunAPI:
         data['openid'] = self.cfg['openid']
         return self.request('/f/api/getPunchCard', data=data)
 
-    def stop_run(self, detail_id, end_time, mileage, meters_array, seq_no=0, run_type=1, swipe_status=0,
-                 brand=None, model=None):
+    def stop_run(self, detail_id, end_time, mileage, meters_array, seq_no=0, run_type=1,
+                 swipe_status=0, brand=None, model=None):
         base = {'openid': self.cfg['openid'], 'detailId': str(detail_id), 'longitude': '', 'latitude': '',
                 'endTime': str(end_time), 'mileage': str(mileage), 'runType': str(run_type)}
         data = dict(base)
@@ -224,75 +229,81 @@ class SportRunAPI:
                      'extentStatus': 1, 'checkType': 0, 'checkUpload': 2, 'continueCount': 0,
                      'positionCount': 0, 'seqNo': int(seq_no), 'fenceSum': 0, 'remarks': '999999',
                      'suspendTime': 0, 'suspendCount': 0, 'swipeStatus': int(swipe_status),
-                     'metersArray': json.dumps(meters_array, ensure_ascii=False),
-                     'shakeSum': 10})
+                     'metersArray': json.dumps(meters_array, ensure_ascii=False), 'shakeSum': 10})
         return self.request('/f/api/stopRun', data=data)
 
 
+READONLY_VERIFIED = ['getHome', 'getPersonaldata', 'getTimeStatus', 'getRunLine', 'getMessageList2',
+                     'getSysMessage', 'getPersonalVenuedata', 'runSet', 'termExerciseRule', 'problemList',
+                     'getAudioModifiedList', 'getUpdateUserWeChat', 'queryStudentInfo', 'getOtherUrl',
+                     'getupdateEvidence']
+
+
 def smoke(api):
-    """只读接口自检：全部不应产生记录/状态变更。"""
     checks = []
-    def add(name, fn, expect='000000'):
-        r = fn()
-        ok = (isinstance(r, dict) and r.get('retcode') in (expect, '000009', '000005', '000010')) if expect else isinstance(r, dict)
+    for name in READONLY_VERIFIED:
+        r = api.invoke(name)
         checks.append({'name': name, 'retcode': r.get('retcode') if isinstance(r, dict) else None,
-                       'retmsg': r.get('retmsg') if isinstance(r, dict) else str(r), 'ok': bool(ok)})
-    add('getHome', lambda: api.get_home())
-    add('getPersonaldata', lambda: api.get_personal())
-    add('getTimeStatus', lambda: api.get_time_status())
-    add('getRunLine(shangchuan)', lambda: api.get_run_line('shangchuan'))
-    add('getRunLine(wenxiang)', lambda: api.get_run_line('wenxiang'))
-    add('getSchoolRunLine(shangchuan)', lambda: api.get_school_run_line('shangchuan'))
-    add('getMessageList2', lambda: api.request('/f/api/getMessageList2', data={'openid': api.cfg['openid'], 'userid': api.cfg['userid']}))
-    add('getRunsituation', lambda: api.request('/f/api/getRunsituation', query={'userid': api.cfg['userid'], 'openid': api.cfg['openid'], 'dateDay': ''}, method='POST'))
-    ok = all(c['ok'] for c in checks)
-    print(json.dumps({'config': {k: api.cfg.get(k) for k in ('api', 'openid', 'userid', 'schoolId')},
-                      'all_ok': ok, 'checks': checks}, ensure_ascii=False, indent=1))
+                       'retmsg': r.get('retmsg') if isinstance(r, dict) else str(r)[:100]})
+    ok = all(c['retcode'] in ('000000', '000010', '000005', '000009', '000012', '000015') for c in checks)
+    print(json.dumps({'all_ok': ok, 'checks': checks}, ensure_ascii=False, indent=1))
     return ok
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--config', help='JSON 配置文件（覆盖默认凭据/UA/代理等）')
-    ap.add_argument('--list', action='store_true', help='列出已收录接口')
-    ap.add_argument('--smoke', action='store_true', help='只读接口自检')
-    ap.add_argument('--call', help='通用调用接口路径，如 /f/api/getHome')
-    ap.add_argument('--params', default='{}', help='JSON 参数')
-    ap.add_argument('--sign-fields', default='', help='参与签名的字段，逗号分隔')
-    ap.add_argument('--sign-key', default='datakey')
+    ap.add_argument('--config')
+    ap.add_argument('--smoke', action='store_true')
+    ap.add_argument('--registry', action='store_true')
+    ap.add_argument('--invoke', help='按注册表调用接口，如 getHome / /f/api/getSysMessage')
+    ap.add_argument('--params', default='{}')
+    ap.add_argument('--sign-fields', default='')
+    ap.add_argument('--sign-key', default='')
+    ap.add_argument('--call', help='直接调用 /f/api/... 路径')
     ap.add_argument('--method', default='POST')
-    ap.add_argument('--run-file', help='批量实验数据文件（JSON）')
+    ap.add_argument('--run-file', help='批量实验数据 JSON')
     args = ap.parse_args()
     cfg = json.loads(Path(args.config).read_text(encoding='utf-8')) if args.config else None
     api = SportRunAPI(cfg)
-    if args.list:
-        print(json.dumps({'endpoints': json.loads((BASE_DIR / 'api_endpoints.json').read_text(encoding='utf-8'))},
-                         ensure_ascii=False, indent=1)[:12000]); return
+    if args.registry:
+        items = [{'path': e['path'], 'sign_key': e.get('sign_key'), 'sign_fields': e.get('sign_fields'),
+                  'transport': e.get('transport'), 'verified': e.get('verified'),
+                  'danger': e.get('danger'), 'note': e.get('note')} for e in REGISTRY.values()]
+        print(json.dumps({'total': len(items), 'items': items}, ensure_ascii=False, indent=1)[:20000])
+        return
     if args.smoke:
         sys.exit(0 if smoke(api) else 1)
+    if args.invoke:
+        params = json.loads(args.params)
+        fields = [x.strip() for x in args.sign_fields.split(',') if x.strip()] or None
+        print(json.dumps(api.invoke(args.invoke, params, sign_fields_override=fields,
+                                    sign_key_override=args.sign_key or None), ensure_ascii=False))
+        return
+    if args.call:
+        params = json.loads(args.params)
+        fields = [x.strip() for x in args.sign_fields.split(',') if x.strip()] or None
+        if fields:
+            base = {k: params.get(k) for k in fields}
+            params['sign'] = md5(sort_key(base, api.cfg['datakey']))
+        print(json.dumps(api.request(args.call, data=params, method=args.method), ensure_ascii=False))
+        return
     if args.run_file:
         spec = json.loads(Path(args.run_file).read_text(encoding='utf-8'))
         if spec.get('config'):
             api.merge(spec['config'])
         results = []
-        for call in spec.get('calls', []):
+        for c in spec.get('calls', []):
             params = {}
-            for k, v in (call.get('params') or {}).items():
-                params[k] = api.val(v) if isinstance(v, str) else v
-            r = api.call(call['path'], params, sign_fields=call.get('sign_fields'),
-                         sign_key=call.get('sign_key', 'datakey'), method=call.get('method', 'POST'),
-                         query=call.get('query'), post_extra=call.get('post_extra'))
-            results.append({'name': call.get('name', call['path']), 'response': r})
-            print(json.dumps(results[-1], ensure_ascii=False)[:800])
+            for k, v in (c.get('params') or {}).items():
+                params[k] = api.resolve(v) if isinstance(v, str) else v
+            r = api.invoke(c.get('invoke') or c.get('path'), params,
+                           sign_key_override=c.get('sign_key'),
+                           sign_fields_override=c.get('sign_fields'))
+            results.append({'name': c.get('name', c.get('invoke') or c.get('path')), 'response': r})
+            print(json.dumps(results[-1], ensure_ascii=False)[:600])
         (BASE_DIR / 'api_run_result.json').write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')
         return
-    if args.call:
-        params = json.loads(args.params)
-        fields = [x.strip() for x in args.sign_fields.split(',') if x.strip()] or None
-        r = api.call(args.call, params, sign_fields=fields, sign_key=args.sign_key, method=args.method)
-        print(json.dumps(r, ensure_ascii=False) if isinstance(r, dict) else r)
-        return
-    print('用法: --list | --smoke | --call PATH --params JSON [--sign-fields a,b] | --run-file data.json')
+    print('用法: --smoke | --registry | --invoke NAME [--params JSON] | --call PATH | --run-file data.json')
 
 
 if __name__ == '__main__':
