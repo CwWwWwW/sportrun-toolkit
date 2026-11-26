@@ -10,6 +10,7 @@
 - **健康跑自动提交**：getRunLine → startRun → 4 个打卡点 → stopRun，1.5km / 可配置配速
 - **晨跑混合流程**：用户现场刷卡（不可伪造）后，脚本在 30 分钟有效期内自动完成跑步
 - **凭据/key 自动恢复**：从本机小程序包重新提取签名 key；通过调试协议重新拿 openid/userid
+- **兼容性体检**：sportrun doctor 检查微信版本/WMPF 运行时/偏移配置/小程序缓存/凭据/注册表/计划任务，更新后先跑它
 - **一键重建**：缺环境/缺 key/缺工具时 sportrun bootstrap 自动补齐，点击类动作交给用户
 - **网页管理**：sportrun web 本地页面完整显示并管理全部配置/账号，内置 10 个设备机型档案
 
@@ -28,6 +29,7 @@
     # 状态 / 引导
     sportrun status
     sportrun guide
+    sportrun doctor      # 微信/WMPF/小程序更新后先跑这个
 
     # 进阶（可选，功能全部保留）
     sportrun run --check          # 时间窗/学期进度/跑道配置

@@ -24,6 +24,7 @@
     │   ├── verify.py                # 跑前/跑后结果核对、轮询检测有效次数
     │   ├── privacy.py               # 本地痕迹最小化/日志脱敏/配置 ACL 加固
     │   ├── opsec.py                 # 指纹一致性/防篡改审计链/痕迹清理/可见指纹报告
+    │   ├── doctor.py                # 兼容性体检（微信/WMPF/小程序/配置/任务）
     │   ├── bootstrap.py             # 一键重建（依赖/调试器/key/凭据/注册表）
     │   ├── keys.py                  # 从本机 wxapkg 中重新提取 datakey/linekey/schoolkey
     │   ├── credentials.py           # 通过 WMPFDebugger CDP 重新获取 openid/userid

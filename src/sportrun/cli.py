@@ -23,6 +23,8 @@ USAGE = """sportrun CLI
   sportrun privacy    [--check|--harden|--scrub|--clipboard]  # 本机痕迹最小化
   sportrun opsec      [--check|--fix-profile|--audit-verify|--purge|--trace]  # 指纹/审计/清理
   sportrun account    [show|list|set --openid .. --userid ..|use NAME|import FILE|delete NAME]  # 换账号
+  sportrun web        [--port 8765]  # 本地网页版个人配置/账号管理界面
+  sportrun doctor     # 兼容性体检（微信/WMPF/小程序更新后先跑这个）
 """
 
 
@@ -61,6 +63,8 @@ def main(argv=None):
         from . import accounts as mod
     elif cmd == 'web':
         from . import webui as mod
+    elif cmd == 'doctor':
+        from . import doctor as mod
     elif cmd == 'privacy':
         from . import privacy as mod
     elif cmd == 'opsec':

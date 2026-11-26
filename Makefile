@@ -1,7 +1,7 @@
 PY ?= python
 export PYTHONPATH := src
 
-.PHONY: setup auto check api run morning verify privacy opsec bootstrap test lint docs tasks
+.PHONY: setup auto check api run morning verify privacy opsec doctor bootstrap test lint docs tasks
 
 setup:
 	$(PY) -m pip install -e ".[dev,tools]"
@@ -32,6 +32,9 @@ privacy:
 
 opsec:
 	$(PY) -m sportrun.cli opsec --check
+
+doctor:
+	$(PY) -m sportrun.cli doctor
 
 bootstrap:
 	$(PY) -m sportrun.cli bootstrap
