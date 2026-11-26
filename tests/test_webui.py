@@ -1,3 +1,4 @@
+import json
 import re
 import urllib.error
 import urllib.parse
@@ -11,35 +12,53 @@ from sportrun import webui
 @pytest.fixture
 def web(tmp_path, monkeypatch):
     cfg = tmp_path / 'sportrun.json'
-    cfg.write_text('{"api":"https://go.sportoa.com","openid":"ori0t5WURq9DdHgFN84uJ1t4fWwk","userid":"20251117164316930964","pace":"6:00"}', encoding='utf-8')
+    cfg.write_text(json.dumps({
+        'api': 'https://go.sportoa.com',
+        'openid': 'ori0t5WURq9DdHgFN84uJ1t4fWwk',
+        'userid': '20251117164316930964',
+        'datakey': 'f8c2a6e0d4b1f9c3a7e5d0b6f2a8c4e1',
+        'pace': '6:00', 'campus_default': 'shangchuan',
+        'campus': {'shangchuan': {'areaNo': 'SH00100502', 'latitude': '31.280848', 'longitude': '121.656922'}},
+    }), encoding='utf-8')
     monkeypatch.setattr(webui, 'CONFIG', cfg)
     monkeypatch.setattr(webui, 'ACCOUNTS', tmp_path / 'accounts.json')
+    monkeypatch.setattr(webui, 'AUDIT', tmp_path / 'audit.jsonl')
     srv = webui.create_server(0)
     import threading
-    t = threading.Thread(target=srv.serve_forever, daemon=True)
-    t.start()
-    url = 'http://127.0.0.1:%d/' % srv.server_address[1]
-    yield url, srv, cfg
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield 'http://127.0.0.1:%d/' % srv.server_address[1], srv, cfg, tmp_path
     srv.shutdown()
 
 
-def _csrf(html_text):
-    m = re.search(r'name="csrf" value="([0-9a-f]+)"', html_text)
-    return m.group(1)
-
-
-def test_get_page_contains_fields(web):
-    url, srv, cfg = web
+def _get(url):
     with urllib.request.urlopen(url, timeout=10) as r:
-        body = r.read().decode('utf-8')
-    assert r.status == 200
-    for token in ('个人配置管理', 'datakey', 'User-Agent', '默认校区', '多账号管理'):
-        assert token in body
-    assert 'ori0t5WURq9DdHgFN84uJ1t4fWwk' not in body
+        return r.read().decode('utf-8')
 
 
-def test_save_requires_csrf(web):
-    url, srv, cfg = web
+def _csrf(page):
+    return re.search(r'name="csrf" value="([0-9a-f]+)"', page).group(1)
+
+
+def _post(url, data):
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode())
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read()
+
+
+def test_page_shows_everything_unhidden(web):
+    url, srv, cfg, tmp = web
+    page = _get(url)
+    assert 'ori0t5WURq9DdHgFN84uJ1t4fWwk' in page
+    assert '20251117164316930964' in page
+    assert 'f8c2a6e0d4b1f9c3a7e5d0b6f2a8c4e1' in page
+    assert '完整显示' in page
+    assert '账号切换指南' in page
+    assert 'xiaomi-13' in page and 'samsung-s23' in page
+    assert '其他配置项' in page
+
+
+def test_csrf_still_required(web):
+    url, srv, cfg, tmp = web
     req = urllib.request.Request(url + 'save', data=urllib.parse.urlencode({'pace': '7:00'}).encode())
     with pytest.raises(urllib.error.HTTPError) as ei:
         urllib.request.urlopen(req, timeout=10)
@@ -47,15 +66,9 @@ def test_save_requires_csrf(web):
 
 
 def test_save_updates_config(web):
-    url, srv, cfg = web
-    with urllib.request.urlopen(url, timeout=10) as r:
-        body = r.read().decode('utf-8')
-    token = _csrf(body)
-    data = urllib.parse.urlencode({'csrf': token, 'pace': '7:30', 'campus_default': 'wenxiang', 'stealth': '1'}).encode()
-    req = urllib.request.Request(url + 'save', data=data)
-    with urllib.request.urlopen(req, timeout=10) as r:
-        r.read()
-    import json
+    url, srv, cfg, tmp = web
+    page = _get(url)
+    _post(url + 'save', {'csrf': _csrf(page), 'pace': '7:30', 'campus_default': 'wenxiang', 'stealth': '1'})
     saved = json.loads(cfg.read_text(encoding='utf-8'))
     assert saved['pace'] == '7:30'
     assert saved['campus_default'] == 'wenxiang'
@@ -63,13 +76,29 @@ def test_save_updates_config(web):
 
 
 def test_profile_apply_updates_brand_and_ua(web):
-    url, srv, cfg = web
-    with urllib.request.urlopen(url, timeout=10) as r:
-        token = _csrf(r.read().decode('utf-8'))
-    data = urllib.parse.urlencode({'csrf': token, 'preset': 'redmi-note12'}).encode()
-    with urllib.request.urlopen(urllib.request.Request(url + 'profile', data=data), timeout=10) as r:
-        r.read()
-    import json
+    url, srv, cfg, tmp = web
+    page = _get(url)
+    _post(url + 'profile', {'csrf': _csrf(page), 'preset': 'huawei-mate40'})
     saved = json.loads(cfg.read_text(encoding='utf-8'))
-    assert saved['brand'] == 'Redmi'
+    assert saved['brand'] == 'HUAWEI'
+    assert saved['model'] == 'NOH-AN00'
     assert 'MiniProgramEnv/android' in saved['ua']
+
+
+def test_account_add_switch_delete(web):
+    url, srv, cfg, tmp = web
+    page = _get(url)
+    token = _csrf(page)
+    _post(url + 'account/add', {'csrf': token, 'name': 'test-a',
+                                'openid': 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+                                'userid': '11111111111111111111'})
+    saved = json.loads(cfg.read_text(encoding='utf-8'))
+    assert saved['openid'] == 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+    assert saved['userid'] == '11111111111111111111'
+    acc = json.loads((tmp / 'accounts.json').read_text(encoding='utf-8'))
+    assert 'test-a' in acc['accounts'] and acc['active'] == 'test-a'
+    page = _get(url)
+    assert 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA' in page
+    _post(url + 'account/delete', {'csrf': _csrf(page), 'name': 'test-a'})
+    acc = json.loads((tmp / 'accounts.json').read_text(encoding='utf-8'))
+    assert 'test-a' not in acc['accounts']
