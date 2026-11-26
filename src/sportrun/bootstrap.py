@@ -405,6 +405,12 @@ def main():
         log('%-20s %s' % (k, 'OK' if v else 'FAIL/缺失'))
     required = [k for k in ok.keys() if k != 'debugger_running']
     if all(ok[k] for k in required):
+        try:
+            from . import privacy
+            log('配置加固: %s' % privacy.harden_config())
+            log('日志脱敏: %s' % json.dumps(privacy.scrub_logs(), ensure_ascii=False)[:300])
+        except Exception as e:
+            log('隐私加固步骤失败（不影响主流程）: %s' % e)
         log('全部完成。可以运行: sportrun run --check / sportrun run --run --campus shangchuan')
         return 0
     log('存在未完成项，请按上面提示处理（缺 Node/微信未登录/未打开小程序等）。')

@@ -13,6 +13,7 @@ USAGE = """sportrun CLI
   sportrun bootstrap  [--check] [--skip-credentials]
   sportrun keys       # 从本机小程序缓存重新提取 datakey/linekey/schoolkey
   sportrun creds      # 通过 WMPFDebugger CDP 重新获取 openid/userid
+  sportrun privacy    [--check|--harden|--scrub|--clipboard]  # 本地痕迹最小化/配置加固
 """
 
 
@@ -37,6 +38,8 @@ def main(argv=None):
         from . import keys as mod
     elif cmd == 'creds':
         from . import credentials as mod
+    elif cmd == 'privacy':
+        from . import privacy as mod
     else:
         print('未知命令: %s\n' % cmd + USAGE)
         return 2

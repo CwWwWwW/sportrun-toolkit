@@ -21,6 +21,7 @@
     │   ├── runner.py                # 健康跑自动提交（时间窗/配速/打卡/stopRun）
     │   ├── morning.py               # 晨跑混合流程（用户刷卡 + 脚本代跑）
     │   ├── verify.py                # 跑前/跑后结果核对、轮询检测有效次数
+    │   ├── privacy.py               # 本地痕迹最小化/日志脱敏/配置 ACL 加固
     │   ├── bootstrap.py             # 一键重建（依赖/调试器/key/凭据/注册表）
     │   ├── keys.py                  # 从本机 wxapkg 中重新提取 datakey/linekey/schoolkey
     │   ├── credentials.py           # 通过 WMPFDebugger CDP 重新获取 openid/userid
@@ -39,6 +40,7 @@
     │   ├── docs/README_一键重建.md
     │   ├── 接口清单.md
     │   ├── 安全测试报告.md
+    │   ├── PRIVACY_AND_TRACES.md
     │   ├── ARCHITECTURE.md
     │   └── 实验数据模板.json
     ├── scripts/
@@ -79,6 +81,7 @@
 | runner.py | 健康跑自动提交、状态文件、日志 | requests |
 | morning.py | 晨跑值守、刷卡信号轮询、重试 | requests |
 | verify.py | 结果核对/基线/轮询 | requests |
+| privacy.py | 脱敏/日志轮转/ACL/剪贴板清理 | 标准库 |
 | bootstrap.py | 环境重建、依赖下载、调试器启动 | requests/pip/npm/node |
 | keys.py | wxapkg 缓存定位、key 重提取 | src/sportrun/srlib.py |
 | credentials.py | CDP wx.login 换 openid/userid | node + WMPFDebugger + CDP |

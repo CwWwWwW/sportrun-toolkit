@@ -1,7 +1,7 @@
 PY ?= python
 export PYTHONPATH := src
 
-.PHONY: setup check api run morning verify bootstrap test lint docs tasks
+.PHONY: setup check api run morning verify privacy bootstrap test lint docs tasks
 
 setup:
 	$(PY) -m pip install -e ".[dev,tools]"
@@ -20,6 +20,9 @@ morning:
 
 verify:
 	$(PY) -m sportrun.cli verify --compare
+
+privacy:
+	$(PY) -m sportrun.cli privacy --check
 
 bootstrap:
 	$(PY) -m sportrun.cli bootstrap

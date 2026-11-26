@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from . import runner as A
+from . import privacy
 
 CFG_PATH = ROOT / 'config/sportrun.json'
 
@@ -32,7 +33,7 @@ def main():
         data = r.json()
     except Exception:
         print('authLogin 返回非 JSON:', r.text[:300]); return 1
-    print('authLogin =>', json.dumps(data, ensure_ascii=False)[:600])
+    print('authLogin =>', privacy.redact_json(data)[:600])
     if data.get('retcode') != '000000':
         print('换 openid/userid 失败'); return 1
     cfg = json.loads(CFG_PATH.read_text(encoding='utf-8')) if CFG_PATH.exists() else {}
@@ -40,7 +41,8 @@ def main():
     cfg['openid'] = data.get('openid', cfg.get('openid'))
     cfg['userid'] = data.get('userid', cfg.get('userid'))
     CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
-    print('openid/userid:', old, '->', (cfg['openid'], cfg['userid']))
+    print('openid/userid:', privacy.mask_text(str(old)), '->', privacy.mask_text(str((cfg['openid'], cfg['userid']))))
+    print(privacy.clear_clipboard())
     print('已更新', CFG_PATH)
     return 0
 

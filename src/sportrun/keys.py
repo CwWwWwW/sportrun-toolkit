@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 from . import srlib  # noqa
+from . import privacy
 
 APPID = 'wx38e861eeabefe867'
 CACHE = Path(os.environ.get('APPDATA', '')) / 'Tencent/xwechat/radium/users'
@@ -83,14 +84,14 @@ def main():
     def upd(k, v):
         nonlocal changed
         if v and cfg.get(k) != v:
-            print('%s: %s -> %s' % (k, cfg.get(k), v))
+            print('%s: %s -> %s' % (k, privacy.mask_text(str(cfg.get(k))), privacy.mask_text(str(v))))
             cfg[k] = v
             changed = True
     upd('datakey', datakey)
     upd('linekey', linekey)
     if schoolkey:
         upd('schoolkey', schoolkey)
-    print('收集到的硬编码 32 位 key:', sorted(all_keys))
+    print('收集到的硬编码 32 位 key:', [privacy.mask_text(k) for k in sorted(all_keys)])
     if changed:
         CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
         print('已更新', CFG_PATH)

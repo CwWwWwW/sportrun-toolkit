@@ -19,6 +19,8 @@ from pathlib import Path
 
 import requests
 
+from . import privacy
+
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
 ROOT = Path(__file__).resolve().parents[2]
 WORK = ROOT / 'work'
@@ -94,7 +96,8 @@ def mark_done(kind, info):
 
 
 def log(msg):
-    line = '%s %s' % (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), msg)
+    line = privacy.mask_text('%s %s' % (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), msg))
+    privacy.rotate_log(LOG)
     print(line, flush=True)
     try:
         with LOG.open('a', encoding='utf-8') as f:
@@ -362,7 +365,7 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
 
 def cmd_check(campus):
     print('=' * 60)
-    print('SportRun 账号:', OPENID, USERID)
+    print('SportRun 账号:', privacy.mask_text(OPENID), privacy.mask_text(USERID))
     h = get_home()
     print('getHome:', h.get('retcode'), h.get('retmsg'))
     for k in ['realName', 'studentNo', 'schoolId', 'runTarget', 'morningRunTarget', 'runScore',

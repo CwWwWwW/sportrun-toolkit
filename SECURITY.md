@@ -7,3 +7,5 @@
   2. `sportrun creds` 重新获取 openid/userid（需要本机微信登录态 + WMPFDebugger）；
   3. 服务端如需处置，参见 `docs/安全测试报告.md` 的修复建议。
 - 测试范围仅限本人账号/授权测试环境，不读取他人数据、不做破坏性操作。
+- 本地痕迹最小化：sportrun privacy --check/--harden/--scrub/--clipboard，详见 docs/PRIVACY_AND_TRACES.md。
+- 服务端访问日志/跑步记录/刷卡记录等审计痕迹天然存在，客户端无法也不应尝试删除或混淆；安全改进应从服务端侧落实。

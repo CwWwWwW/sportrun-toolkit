@@ -35,6 +35,11 @@
     sportrun verify --baseline
     sportrun verify --compare
 
+    # 本地隐私/痕迹检查与加固
+    sportrun privacy --check
+    sportrun privacy --harden
+    sportrun privacy --scrub
+
 ## 文档
 
 | 文档 | 内容 |
@@ -45,6 +50,7 @@
 | [一键重建](docs/README_一键重建.md) | 新机器从零重建 |
 | [架构说明](docs/ARCHITECTURE.md) | 目录结构、数据流、模块职责 |
 | [实验数据模板](docs/实验数据模板.json) | 批量接口测试数据格式 |
+| [隐私与痕迹](docs/PRIVACY_AND_TRACES.md) | 本机痕迹最小化、请求一致性、服务端不可消除痕迹说明 |
 
 ## 目录速览
 

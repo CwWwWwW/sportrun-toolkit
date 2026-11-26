@@ -12,6 +12,8 @@ from pathlib import Path
 
 import requests
 
+from . import privacy
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 CONFIG_PATH = BASE_DIR / 'config/sportrun.json'
 REGISTRY_PATH = BASE_DIR / 'data/sportrun_endpoints.json'
@@ -266,6 +268,7 @@ def main():
     ap.add_argument('--call', help='直接调用 /f/api/... 路径')
     ap.add_argument('--method', default='POST')
     ap.add_argument('--run-file', help='批量实验数据 JSON')
+    ap.add_argument('--no-redact', action='store_true', help='输出不脱敏（默认对 openid/userid/sign 等脱敏）')
     args = ap.parse_args()
     cfg = json.loads(Path(args.config).read_text(encoding='utf-8')) if args.config else None
     api = SportRunAPI(cfg)
@@ -280,8 +283,9 @@ def main():
     if args.invoke:
         params = json.loads(args.params)
         fields = [x.strip() for x in args.sign_fields.split(',') if x.strip()] or None
-        print(json.dumps(api.invoke(args.invoke, params, sign_fields_override=fields,
-                                    sign_key_override=args.sign_key or None), ensure_ascii=False))
+        r = api.invoke(args.invoke, params, sign_fields_override=fields,
+                       sign_key_override=args.sign_key or None)
+        print(json.dumps(r, ensure_ascii=False) if args.no_redact else privacy.redact_json(r))
         return
     if args.call:
         params = json.loads(args.params)
@@ -289,7 +293,8 @@ def main():
         if fields:
             base = {k: params.get(k) for k in fields}
             params['sign'] = md5(sort_key(base, api.cfg['datakey']))
-        print(json.dumps(api.request(args.call, data=params, method=args.method), ensure_ascii=False))
+        r = api.request(args.call, data=params, method=args.method)
+        print(json.dumps(r, ensure_ascii=False) if args.no_redact else privacy.redact_json(r))
         return
     if args.run_file:
         spec = json.loads(Path(args.run_file).read_text(encoding='utf-8'))
@@ -304,8 +309,10 @@ def main():
                            sign_key_override=c.get('sign_key'),
                            sign_fields_override=c.get('sign_fields'))
             results.append({'name': c.get('name', c.get('invoke') or c.get('path')), 'response': r})
-            print(json.dumps(results[-1], ensure_ascii=False)[:600])
-        (BASE_DIR / 'api_run_result.json').write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding='utf-8')
+            print(json.dumps(results[-1], ensure_ascii=False)[:600] if args.no_redact else privacy.redact_json(results[-1])[:600])
+        out = results if args.no_redact else privacy.redact_obj(results)
+        (BASE_DIR / 'work').mkdir(parents=True, exist_ok=True)
+        (BASE_DIR / 'work' / 'api_run_result.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8')
         return
     print('用法: --smoke | --registry | --invoke NAME [--params JSON] | --call PATH | --run-file data.json')
 
