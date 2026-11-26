@@ -1,0 +1,37 @@
+PY ?= python
+export PYTHONPATH := src
+
+.PHONY: setup check api run morning verify bootstrap test lint docs tasks
+
+setup:
+	$(PY) -m pip install -e ".[dev,tools]"
+
+check:
+	$(PY) -m sportrun.cli run --check
+
+api:
+	$(PY) -m sportrun.cli api --smoke
+
+run:
+	$(PY) -m sportrun.cli run --run --campus shangchuan
+
+morning:
+	$(PY) -m sportrun.cli morning --watch
+
+verify:
+	$(PY) -m sportrun.cli verify --compare
+
+bootstrap:
+	$(PY) -m sportrun.cli bootstrap
+
+test:
+	$(PY) -m pytest
+
+lint:
+	$(PY) -m ruff check src tests
+
+docs:
+	$(PY) tools/gen_api_doc.py
+
+tasks:
+	pwsh -NoProfile -File scripts/install_tasks.ps1

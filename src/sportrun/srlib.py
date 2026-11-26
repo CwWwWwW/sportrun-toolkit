@@ -1,5 +1,5 @@
 """SportRun PC patcher library: parse/rebuild wxapkg preserving entry order."""
-import struct, hashlib, os, shutil
+import struct, hashlib, os
 from pathlib import Path
 
 try:

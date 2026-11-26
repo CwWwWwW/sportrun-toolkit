@@ -18,10 +18,12 @@ SportRun 工具链一键重建（bootstrap）
 import argparse, json, os, re, shutil, socket, subprocess, sys, time, urllib.request, zipfile
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parents[2]
 TOOLS = BASE / 'tools'
 WORK = BASE / 'work'
-CFG = BASE / 'sportrun_config.json'
+CFG = BASE / 'config/sportrun.json'
+SRC = BASE / 'src'
+ENV = dict(os.environ, PYTHONPATH=str(SRC) + os.pathsep + os.environ.get('PYTHONPATH', ''))
 APPID = 'wx38e861eeabefe867'
 PY = sys.executable or 'python'
 LOCAL_PROXY = 'http://127.0.0.1:7897'
@@ -42,6 +44,7 @@ def ask(msg, default='y'):
 
 
 def run(cmd, cwd=None, env=None, timeout=1800, capture=True):
+    env = env or ENV
     log('运行: %s' % (' '.join(str(c) for c in cmd)))
     kw = dict(cwd=str(cwd) if cwd else None, text=True, timeout=timeout,
               env=env, stdout=subprocess.PIPE if capture else None,
@@ -298,9 +301,7 @@ def ensure_packages(do):
 
 def prepare_sources():
     """把缓存包解包到 app_src_v58 / app_src_module_run 供接口提取使用。"""
-    tool = TOOLS / 'wxapkg_tool.py'
-    if not tool.exists():
-        log('缺少 wxapkg_tool.py'); return False
+
     root = Path(os.environ.get('APPDATA', '')) / 'Tencent/xwechat/radium/users'
     ver_dirs = []
     for u in root.glob('*'):
@@ -313,12 +314,12 @@ def prepare_sources():
     ok = True
     app = ver_dir / '__APP__.wxapkg'
     if app.exists():
-        run([PY, tool, 'unpack', str(app), str(BASE / 'app_src_v58'), '--appid', APPID])
+        run([PY, '-m', 'sportrun.wxapkg', 'unpack', str(app), str(BASE / 'app_src_v58'), '--appid', APPID], cwd=BASE)
     else:
         ok = False
     sub = ver_dir / '_module-run_.wxapkg'
     if sub.exists():
-        run([PY, tool, 'unpack', str(sub), str(BASE / 'app_src_module_run'), '--appid', APPID])
+        run([PY, '-m', 'sportrun.wxapkg', 'unpack', str(sub), str(BASE / 'app_src_module_run'), '--appid', APPID], cwd=BASE)
     return ok
 
 
@@ -340,7 +341,7 @@ def refresh_credentials_interactive(do):
     if not do:
         return False
     ask('SportRun 已打开后按回车继续', 'ok')
-    rc = run([PY, str(TOOLS / 'refresh_credentials.py')], cwd=BASE, timeout=180)
+    rc = run([PY, '-m', 'sportrun.credentials'], cwd=BASE, timeout=180)
     if rc == 0:
         log('openid/userid 获取成功')
         return True
@@ -352,8 +353,8 @@ def verify(do):
     log('==== 自检 ====')
     if not do:
         return False
-    rc1 = run([PY, str(BASE / 'sportrun_api.py'), '--smoke'], cwd=BASE, timeout=300)
-    rc2 = run([PY, str(BASE / 'sportrun_auto.py'), '--check'], cwd=BASE, timeout=180)
+    rc1 = run([PY, '-m', 'sportrun.api', '--smoke'], cwd=BASE, timeout=300)
+    rc2 = run([PY, '-m', 'sportrun.runner', '--check'], cwd=BASE, timeout=180)
     return rc1 == 0 and rc2 == 0
 
 
@@ -382,7 +383,7 @@ def main():
         ok['debugger_running'] = port_open(62000)
     ok['packages'] = ensure_packages(do)
     if ok['packages'] and do:
-        ok['keys'] = run([PY, str(TOOLS / 'refresh_keys.py')], cwd=BASE, timeout=180) == 0
+        ok['keys'] = run([PY, '-m', 'sportrun.keys'], cwd=BASE, timeout=180) == 0
         ok['sources'] = prepare_sources()
         ok['registry'] = rebuild_registry()
         if not args.skip_credentials:
@@ -398,13 +399,13 @@ def main():
         ok['keys_present'] = all(bool(cfg.get(k)) for k in ('datakey', 'linekey'))
         ok['credentials_present'] = all(bool(cfg.get(k)) for k in ('openid', 'userid'))
         ok['sources'] = (BASE / 'app_src_v58/app-service.js').exists()
-        ok['registry'] = (BASE / 'sportrun_endpoints.json').exists()
+        ok['registry'] = (BASE / 'data/sportrun_endpoints.json').exists()
     log('==== 结果 ====')
     for k, v in ok.items():
         log('%-20s %s' % (k, 'OK' if v else 'FAIL/缺失'))
     required = [k for k in ok.keys() if k != 'debugger_running']
     if all(ok[k] for k in required):
-        log('全部完成。可以运行: python sportrun_auto.py --check / --run --campus shangchuan')
+        log('全部完成。可以运行: sportrun run --check / sportrun run --run --campus shangchuan')
         return 0
     log('存在未完成项，请按上面提示处理（缺 Node/微信未登录/未打开小程序等）。')
     return 1

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """wxapkg decrypt / encrypt / unpack / pack tool (WeChat PC V1MMWX format)."""
-import argparse, hashlib, os, struct, sys
+import argparse, hashlib, struct, sys
 from pathlib import Path
 
 try:

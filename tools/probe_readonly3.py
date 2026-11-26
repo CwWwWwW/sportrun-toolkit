@@ -31,7 +31,7 @@ for name, transport, params, fields in tests:
     results[name] = {'ok': ok, 'retcode': rc, 'retmsg': rm, 'mode': transport, 'http': http}
     print(name, '=>', ok, rc, rm, ('http=' + str(http) if http else ''))
 # 合并到 probe 结果
-p = r'C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun\api_probe_result.json'
+p = r'C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun\data/api_probe_result.json'
 old = json.loads(open(p, encoding='utf-8').read())
 for name, r in results.items():
     old['/f/api/' + name] = r

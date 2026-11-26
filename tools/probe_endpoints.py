@@ -36,4 +36,4 @@ for ep in eps:
                'retmsg': ok[1].get('retmsg') if ok else None}
     results[ep] = summary
     print(ep, '=>', json.dumps(summary, ensure_ascii=False))
-open(r'C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun\api_probe_result.json', 'w', encoding='utf-8').write(json.dumps(results, ensure_ascii=False, indent=1))
+open(r'C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun\data/api_probe_result.json', 'w', encoding='utf-8').write(json.dumps(results, ensure_ascii=False, indent=1))

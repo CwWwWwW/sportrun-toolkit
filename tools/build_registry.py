@@ -1,9 +1,9 @@
 import json
 from pathlib import Path
 
-eps = {e['path']: e for e in json.loads(Path('api_endpoints.json').read_text(encoding='utf-8'))}
-raw = {e['path']: e for e in json.loads(Path('api_spec_raw.json').read_text(encoding='utf-8'))}
-probe = json.loads(Path('api_probe_result.json').read_text(encoding='utf-8'))
+eps = {e['path']: e for e in json.loads(Path('data/api_endpoints.json').read_text(encoding='utf-8'))}
+raw = {e['path']: e for e in json.loads(Path('data/api_spec_raw.json').read_text(encoding='utf-8'))}
+probe = json.loads(Path('data/api_probe_result.json').read_text(encoding='utf-8'))
 
 DATAKEY = 'datakey'
 LINEKEY = 'linekey'
@@ -28,6 +28,8 @@ CURATED = {
  '/f/api/runPunchCard':         {'sign_key': DATAKEY, 'sign_fields': ['openid','detailId','deviceId'], 'danger': True},
  '/f/api/getHome':              {'sign_key': DATAKEY, 'sign_fields': ['userid','openid','brand']},
  '/f/api/getRunTime':           {'sign_key': None},
+ '/f/api/createCode':           {'sign_key': None, 'note': 'openid/userid 在 URL 查询串，无签名'},
+ '/f/api/getSysMessage':        {'sign_key': None, 'note': 'openid/userid 在 URL 查询串，无签名'},
  '/f/api/getRunCheckList':      {'sign_key': DATAKEY, 'sign_fields': ['openid']},
  '/f/api/getRunAiRule':         {'sign_key': DATAKEY, 'sign_fields': ['openid','userid']},
  '/f/api/getRunAidata':         {'sign_key': DATAKEY, 'sign_fields': ['openid','userid']},
@@ -67,6 +69,8 @@ DEFAULTS = {
  '/f/api/getAudioModifiedList': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
  '/f/api/queryStudentInfo': {'transport': 'body', 'defaults': {'openid': '$openid'}},
  '/f/api/getOtherUrl': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
+ '/f/api/createCode': {'transport': 'query', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
+ '/f/api/getSysMessage': {'transport': 'query', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
  '/f/api/getRunCheckList': {'transport': 'body', 'defaults': {'openid': '$openid'}},
  '/f/api/queryPrescription': {'transport': 'body', 'defaults': {'openid': '$openid', 'schoolId': '$schoolId', 'academicYear': '2026-2027', 'term': '1', 'gymClassNo': '', 'keyWord': '', 'teacherNo': '', 'userid': '$userid'}},
  '/f/api/hisRuntermRecord': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid', 'runType': '1'}},
@@ -95,11 +99,11 @@ for path, e in sorted(eps.items()):
         'transport': d.get('transport', 'body'),
         'params': c.get('params') or r.get('params') or [],
         'sign_key': c.get('sign_key', r.get('sign_key') if r.get('sign_key') in ('datakey', LINEKEY) else None),
-        'sign_fields': c.get('sign_fields'),
+        'sign_fields': c.get('sign_fields') or (r.get('sign_fields') if r.get('sign_key') in ('datakey', LINEKEY) else None),
         'defaults': d.get('defaults', {}),
         'verified': verified,
         'danger': bool(c.get('danger')),
         'note': c.get('note', ''),
     })
-Path('sportrun_endpoints.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8')
+Path('data/sportrun_endpoints.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8')
 print('total', len(out), 'signed', sum(1 for x in out if x['sign_key']), 'verified', verified_count)

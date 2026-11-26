@@ -1,0 +1,88 @@
+# SportRun Toolkit
+
+> 微信小程序 **SportRun（思博特）** 安全测试与自动化工具链
+> 面向授权测试/自有账号环境：接口注册表、签名算法复现、跑步数据自动化、一键环境重建。
+
+## 它能做什么
+
+- **83 个 /f/api 接口全量注册**（签名 key/字段、参数、验证状态、危险标记）
+- **34 个只读接口实测可用**（sportrun api --smoke 全绿）
+- **健康跑自动提交**：getRunLine → startRun → 4 个打卡点 → stopRun，1.5km / 可配置配速
+- **晨跑混合流程**：用户现场刷卡（不可伪造）后，脚本在 30 分钟有效期内自动完成跑步
+- **凭据/key 自动恢复**：从本机小程序包重新提取签名 key；通过调试协议重新拿 openid/userid
+- **一键重建**：缺环境/缺 key/缺工具时 sportrun bootstrap 自动补齐，点击类动作交给用户
+
+## 快速开始
+
+    # 安装（可编辑模式）
+    python -m pip install -e ".[dev,tools]"
+
+    # 环境体检
+    sportrun run --check          # 时间窗/学期进度/跑道配置
+    sportrun api --smoke          # 34 个只读接口自检
+
+    # 一键重建（缺 key/调试器/凭据时）
+    sportrun bootstrap --check
+    sportrun bootstrap
+
+    # 健康跑（时间窗 周一至五 08:30-21:00，上川路校区）
+    sportrun run --run --campus shangchuan --pace 6:00 --km 1.52
+
+    # 晨跑值守（需用户 07:00-07:30 现场刷卡）
+    sportrun morning --watch
+
+    # 结果核对
+    sportrun verify --baseline
+    sportrun verify --compare
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [方案说明](docs/README_方案说明.md) | 完整技术方案、环境检测绕过、接口/签名分析 |
+| [接口清单](docs/接口清单.md) | 83 个接口表格（签名/参数/验证状态） |
+| [安全测试报告](docs/安全测试报告.md) | 漏洞发现与修复建议（SR-01~SR-06） |
+| [一键重建](docs/README_一键重建.md) | 新机器从零重建 |
+| [架构说明](docs/ARCHITECTURE.md) | 目录结构、数据流、模块职责 |
+| [实验数据模板](docs/实验数据模板.json) | 批量接口测试数据格式 |
+
+## 目录速览
+
+    src/sportrun/      核心包（cli/api/runner/morning/verify/bootstrap/keys/credentials/wxapkg）
+    config/            配置（sportrun.json 含测试凭据与签名 key，仅私密仓库）
+    data/              83 接口注册表与提取结果
+    docs/              方案、报告、接口文档
+    scripts/           Windows 计划任务入口
+    tools/             逆向/分析脚本（flue 偏移生成、接口提取、CDP 脚本）
+    tests/             pytest 离线测试
+
+## 环境要求
+
+- Windows 10/11 x64、微信 4.x（实测 4.2.0.13 / WMPF 26073）
+- Python 3.10+；Node.js 22+（bootstrap 可自动下载便携版）
+- 网络可访问 GitHub（下载 WMPFDebugger）与 nodejs.org
+- 杀软可能拦截 Frida 注入，需自行放行
+
+## 计划任务
+
+    pwsh -NoProfile -File scripts/install_tasks.ps1
+
+注册两个任务：
+- SportRunAutoHealthRun：周一至五 09:05 健康跑兜底（当天已成功会跳过）
+- SportRunAutoMorningRun：周二至五 06:58 晨跑值守（等用户刷卡后完成）
+
+## 已知限制
+
+- **晨跑刷卡无法软件伪造**：必须用户本人到田径场入口用手持机刷校园卡；
+- 健康跑每天仅 1 次有效（服务端时间窗 08:30-21:00）；
+- 服务端反作弊（配速/步频/轨迹一致性）不能保证 100% 通过；
+- 使用虚拟定位/代跑违反学校规定，风险自负。
+
+## 安全声明
+
+本仓库为**私密仓库**，按项目要求包含测试账号凭据与客户端签名 key，请勿公开。详见 [SECURITY.md](SECURITY.md)。
+仅用于本人账号/授权环境的安全测试，不得读取他人数据或进行破坏性操作。
+
+## License
+
+MIT（不含反编译的小程序源码与第三方二进制；WMPFDebugger 等第三方工具遵循其各自许可证）。

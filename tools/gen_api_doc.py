@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 BT = chr(96)
-eps = json.loads(Path('sportrun_endpoints.json').read_text(encoding='utf-8'))
+eps = json.loads(Path('data/sportrun_endpoints.json').read_text(encoding='utf-8'))
 lines = []
 lines.append('# SportRun 接口清单（83 个 /f/api 接口）')
 lines.append('')
@@ -25,5 +25,5 @@ lines.append('')
 for e in eps:
     if e.get('verified'):
         lines.append('- %s -> retcode=%s' % (e['path'], e['verified']))
-Path('接口清单.md').write_text('\n'.join(lines), encoding='utf-8')
+Path('docs/接口清单.md').write_text('\n'.join(lines), encoding='utf-8')
 print('written 接口清单.md endpoints=%d' % len(eps))

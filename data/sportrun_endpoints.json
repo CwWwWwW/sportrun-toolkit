@@ -73,7 +73,18 @@
    "userType"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "brand",
+   "classNo",
+   "idCard",
+   "model",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userType"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -95,7 +106,14 @@
    "studentNo"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "brand",
+   "code",
+   "model",
+   "schoolId",
+   "sign",
+   "studentNo"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -116,7 +134,13 @@
    "sign"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "detailId",
+   "endTime",
+   "openid",
+   "runType",
+   "sign"
+  ],
   "defaults": {},
   "verified": null,
   "danger": true,
@@ -128,14 +152,17 @@
    "main"
   ],
   "method": "POST",
-  "transport": "body",
+  "transport": "query",
   "params": [],
-  "sign_key": "datakey",
-  "sign_fields": null,
-  "defaults": {},
+  "sign_key": null,
+  "sign_fields": [],
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
   "verified": null,
   "danger": false,
-  "note": ""
+  "note": "openid/userid 在 URL 查询串，无签名"
  },
  {
   "path": "/f/api/createFeatureByFile",
@@ -616,7 +643,10 @@
    "sign"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "code",
+   "sign"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -689,7 +719,14 @@
    "openid"
   ],
   "sign_key": null,
-  "sign_fields": null,
+  "sign_fields": [
+   "metersArray",
+   "remarks",
+   "shakeSum",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
   "defaults": {
    "openid": "$openid",
    "detailId": ""
@@ -762,17 +799,17 @@
    "main"
   ],
   "method": "POST",
-  "transport": "body",
+  "transport": "query",
   "params": [],
-  "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_key": null,
+  "sign_fields": [],
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
   },
   "verified": "000000",
   "danger": false,
-  "note": ""
+  "note": "openid/userid 在 URL 查询串，无签名"
  },
  {
   "path": "/f/api/getTimeStatus",
@@ -806,7 +843,15 @@
    "mobileTime"
   ],
   "sign_key": null,
-  "sign_fields": null,
+  "sign_fields": [
+   "detailId",
+   "latitude",
+   "longitude",
+   "openid",
+   "seqNo",
+   "sign",
+   "suspendTime"
+  ],
   "defaults": {
    "mobileTime": "$now"
   },
@@ -1094,7 +1139,14 @@
    "unionid"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "headUrl",
+   "nickName",
+   "openid",
+   "sign",
+   "source",
+   "unionid"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -1109,7 +1161,11 @@
   "transport": "body",
   "params": [],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "openid",
+   "sign",
+   "userid"
+  ],
   "defaults": {},
   "verified": "000000",
   "danger": false,
@@ -1361,7 +1417,21 @@
    "sign"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "cdRunContinueCount",
+   "cdRunDetailId",
+   "cdRunMileage",
+   "cdRunOpenCount",
+   "cdRunPositionCount",
+   "cdRunSeqNo",
+   "cdRunTime",
+   "cdRunWxPositionCount",
+   "latitude",
+   "longitude",
+   "openid",
+   "runType",
+   "sign"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -1628,7 +1698,31 @@
    "swipeStatus"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "brand",
+   "checkType",
+   "checkUpload",
+   "continueCount",
+   "detailId",
+   "endTime",
+   "extentStatus",
+   "fenceSum",
+   "latitude",
+   "longitude",
+   "metersArray",
+   "mileage",
+   "model",
+   "openid",
+   "positionCount",
+   "remarks",
+   "runType",
+   "seqNo",
+   "shakeSum",
+   "sign",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
   "defaults": {},
   "verified": null,
   "danger": true,
@@ -1665,7 +1759,11 @@
   "transport": "body",
   "params": [],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "openid",
+   "sign",
+   "userid"
+  ],
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
@@ -1700,7 +1798,24 @@
    "userid"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "batchNo",
+   "className",
+   "collegeName",
+   "evidence",
+   "headUrl",
+   "mobileNo",
+   "openid",
+   "realName",
+   "schoolId",
+   "schoolName",
+   "sexNo",
+   "sign",
+   "studentNo",
+   "updateStatus",
+   "userType",
+   "userid"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -1721,7 +1836,13 @@
    "voiceSwitch"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "openid",
+   "screenSwitch",
+   "sign",
+   "voiceCount",
+   "voiceSwitch"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -1742,7 +1863,13 @@
    "sign"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "headUrl",
+   "mobileNo",
+   "nickName",
+   "openid",
+   "sign"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -1766,7 +1893,16 @@
    "userid"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "applyContent",
+   "fileUrl",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userid"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -1887,7 +2023,18 @@
   "transport": "body",
   "params": [],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "brand",
+   "classNo",
+   "idCard",
+   "model",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userType"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,
@@ -1906,7 +2053,13 @@
    "userid"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "headUrl",
+   "mobileNo",
+   "nickName",
+   "openid",
+   "sign"
+  ],
   "defaults": {},
   "verified": null,
   "danger": false,

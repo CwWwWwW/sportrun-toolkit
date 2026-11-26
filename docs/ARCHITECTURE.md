@@ -1,0 +1,92 @@
+# 架构说明（ARCHITECTURE）
+
+## 目标
+
+以「成熟项目」的方式组织 SportRun 安全测试/自动化工具链：可安装、可测试、可重建、可交接。
+
+## 目录结构
+
+    sportrun-toolkit/
+    ├── README.md                    # 总览与快速开始
+    ├── pyproject.toml               # 打包 / 依赖 / 工具配置（pip install -e）
+    ├── requirements.txt
+    ├── Makefile                     # setup / check / api / run / morning / verify / bootstrap / test / lint
+    ├── LICENSE  SECURITY.md
+    ├── .github/workflows/ci.yml     # CI：ruff + pytest（离线，不触网）
+    ├── .editorconfig  .gitignore
+    ├── src/sportrun/                # 核心包（pip 安装 / python -m sportrun.cli）
+    │   ├── cli.py                   # 统一命令行入口
+    │   ├── config.py                # 配置加载（config/ 下合并 example + 真实配置）
+    │   ├── api.py                   # 83 接口注册表驱动客户端（签名/无签名/查询/上传）
+    │   ├── runner.py                # 健康跑自动提交（时间窗/配速/打卡/stopRun）
+    │   ├── morning.py               # 晨跑混合流程（用户刷卡 + 脚本代跑）
+    │   ├── verify.py                # 跑前/跑后结果核对、轮询检测有效次数
+    │   ├── bootstrap.py             # 一键重建（依赖/调试器/key/凭据/注册表）
+    │   ├── keys.py                  # 从本机 wxapkg 中重新提取 datakey/linekey/schoolkey
+    │   ├── credentials.py           # 通过 WMPFDebugger CDP 重新获取 openid/userid
+    │   ├── wxapkg.py                # V1MMWX 解密 / 解包 / 重打包工具
+    │   └── srlib.py                 # wxapkg 解析/构建库
+    ├── config/
+    │   ├── sportrun.example.json    # 配置模板（无凭据）
+    │   └── sportrun.json            # 本机真实配置（私密仓库内按项目要求提交）
+    ├── data/
+    │   ├── data/api_endpoints.json       # 从小程序包静态提取的接口原始清单
+    │   ├── api_spec_raw.json        # 每个接口的参数/签名原始推断
+    │   ├── api_probe_result.json    # 只读接口实测结果
+    │   └── data/sportrun_endpoints.json  # 最终接口注册表（签名 key/字段/默认参数/危险标记）
+    ├── docs/
+    │   ├── README_方案说明.md
+    │   ├── docs/README_一键重建.md
+    │   ├── 接口清单.md
+    │   ├── 安全测试报告.md
+    │   ├── ARCHITECTURE.md
+    │   └── 实验数据模板.json
+    ├── scripts/
+    │   ├── run_health.cmd           # 健康跑计划任务入口（周一至五 09:05）
+    │   ├── run_morning.cmd          # 晨跑值守入口（周二至五 06:58）
+    │   └── install_tasks.ps1        # 注册/更新两个 Windows 计划任务
+    ├── tools/                       # 逆向/分析脚本（非运行时依赖）
+    │   ├── dump_endpoints.py  extract_api_spec.py  build_registry.py  gen_api_doc.py
+    │   ├── flue_universal.py        # 从 flue.dll 生成 WMPFDebugger 偏移
+    │   ├── cdp_wxlogin.js           # CDP 内执行 wx.login 取 code
+    │   ├── ui.ps1                   # 简易 Windows UI 自动化（备用）
+    │   └── analyze_*.py / probe_*.py / debug_*.py
+    ├── tests/                       # pytest 单元测试（签名/注册表/wxapkg/配置）
+    ├── work/                        # 运行时缓存（gitignored：WMPFDebugger、状态、日志）
+    ├── app_src_v58/  app_src_module_run/   # 解包源码（gitignored，版权内容不提交）
+    └── backup/                      # 原始小程序包备份（gitignored）
+
+## 数据流
+
+    PC 微信下载小程序包 (V1MMWX)
+        └─ wxapkg.py 解密/解包 ──► app_src_*（本地）
+              ├─ keys.py            ──► datakey/linekey/schoolkey ──► config/sportrun.json
+              ├─ dump/extract/build ──► data/data/sportrun_endpoints.json（83 接口注册表）
+              └─ WMPFDebugger + CDP ──► credentials.py ──► openid/userid ──► config/sportrun.json
+                                                        │
+    api.py  ◄── config + registry ── 签名请求 ──► go.sportoa.com /f/api/*
+        ├─ runner.py：getRunLine → startRun → runPunchCard×N → stopRun（1.5km 健康跑）
+        ├─ morning.py：07:00 起尝试 startRun，检测刷卡放行后完成晨跑
+        └─ verify.py：getHome/getPersonaldata 核对有效次数变化
+
+## 模块职责
+
+| 模块 | 职责 | 外部依赖 |
+|---|---|---|
+| cli.py | 统一入口，分发子命令 | - |
+| config.py | 配置合并/保存 | - |
+| api.py | 注册表驱动调用、签名算法、smoke | requests |
+| runner.py | 健康跑自动提交、状态文件、日志 | requests |
+| morning.py | 晨跑值守、刷卡信号轮询、重试 | requests |
+| verify.py | 结果核对/基线/轮询 | requests |
+| bootstrap.py | 环境重建、依赖下载、调试器启动 | requests/pip/npm/node |
+| keys.py | wxapkg 缓存定位、key 重提取 | src/sportrun/srlib.py |
+| credentials.py | CDP wx.login 换 openid/userid | node + WMPFDebugger + CDP |
+| wxapkg.py / srlib.py | V1MMWX 解密/打包 | pycryptodome |
+
+## 约定
+
+- 所有运行时产物写到 work/；data/、config/、docs/ 进仓库。
+- 接口注册表是唯一事实来源：运行时只读 data/data/sportrun_endpoints.json。
+- 小程序版本变化后按 README 的「一键重建」章节重新生成，不需要改代码。
+- 测试离线运行（CI 不触网、不访问 SportRun 服务）。

@@ -36,8 +36,8 @@ for name, params, fields in tests:
     ok = rc in ('000000', '000009', '000005', '000010', '000012', '000015', '000016')
     results[name] = {'ok': ok, 'retcode': rc, 'retmsg': rm, 'mode': 'invoke', 'sign_fields': fields}
     print(name, '=>', ok, rc, rm, ('| ' + json.dumps(r, ensure_ascii=False)[:200] if not ok else ''))
-# merge into api_probe_result.json
-p = r'C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun\api_probe_result.json'
+# merge into data/api_probe_result.json
+p = r'C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun\data/api_probe_result.json'
 try:
     old = json.loads(open(p, encoding='utf-8').read())
 except Exception:

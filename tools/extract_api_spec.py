@@ -52,7 +52,7 @@ for ep, rec in sorted(spec.items()):
     rec['methods'] = sorted(rec['methods'])
     rec['params'] = sorted(rec['params'])
     out.append(rec)
-Path('api_spec_raw.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8')
+Path('data/api_spec_raw.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8')
 print('endpoints with request calls:', len(out))
 for r in out:
     print(r['path'], '|', ','.join(r['methods']), '| signkey=', r['sign_key'], '| fields=', r['sign_fields'], '| params=', r['params'][:12])

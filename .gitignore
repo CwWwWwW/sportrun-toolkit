@@ -27,3 +27,10 @@ gh-config/
 Thumbs.db
 .DS_Store
 # 注意：sportrun_config.json 内含测试账号 openid/userid 与签名 key，按项目要求保留在仓库中（仅限私密仓库）
+# build / caches
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.venv/

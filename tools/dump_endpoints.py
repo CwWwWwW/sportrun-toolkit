@@ -14,6 +14,6 @@ for f, tag in sources.items():
         if tag not in info['sources']:
             info['sources'].append(tag)
 out = sorted(eps.values(), key=lambda x: x['path'])
-Path('api_endpoints.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8')
+Path('data/api_endpoints.json').write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding='utf-8')
 print('endpoints:', len(out))
 for e in out: print(e['path'], e['count'], e['sources'])

@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sportrun-toolkit"
+version = "0.1.0"
+description = "SportRun (微信小程序) 安全测试与自动化工具链：接口注册表、签名分析、跑步自动化、一键重建"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "sportrun-toolkit contributors" }]
+dependencies = [
+  "requests>=2.31",
+  "pycryptodome>=3.20",
+]
+
+[project.optional-dependencies]
+tools = ["pefile>=2024.8.26", "capstone>=5.0"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+sportrun = "sportrun.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 160
+target-version = "py310"
+exclude = ["work", "app_src_v58", "app_src_module_run", "tools/flue_universal.py"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]
