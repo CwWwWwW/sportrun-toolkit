@@ -3,6 +3,7 @@ work/
 backup/
 *.log
 sportrun_state.json
+verify_result.json
 sportrun_run_*.json
 sportrun_task.log
 sportrun_morning_task.log
