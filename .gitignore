@@ -17,6 +17,9 @@ app_src_module_run/
 __pycache__/
 *.pyc
 
+# 工具
+tools/gh/
+
 # 系统/临时
 Thumbs.db
 .DS_Store
