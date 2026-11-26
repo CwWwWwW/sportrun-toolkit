@@ -1,0 +1,70 @@
+import sys
+
+import pytest
+
+from sportrun import autoflow, cli, morning, opsec
+
+
+def test_cli_help_and_version(capsys):
+    assert cli.main(['--help']) == 0
+    out = capsys.readouterr().out
+    assert 'sportrun init' in out
+    assert cli.main(['--version']) == 0
+    out = capsys.readouterr().out
+    assert 'sportrun-toolkit' in out
+
+
+def test_cli_morning_help_returns_fast(monkeypatch, capsys):
+    monkeypatch.setattr(sys, 'argv', ['sportrun'])
+    code = cli.main(['morning', '--help'])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert 'sportrun morning --watch' in out
+
+
+def test_cli_morning_unknown_arg(monkeypatch, capsys):
+    monkeypatch.setattr(sys, 'argv', ['sportrun'])
+    code = cli.main(['morning', '--bogus'])
+    out = capsys.readouterr().out
+    assert code == 2
+    assert '未知参数' in out
+
+
+def test_cli_trace_maps_to_opsec_trace(monkeypatch):
+    captured = {}
+
+    def fake_main(argv=None):
+        captured['argv'] = list(sys.argv)
+        return 0
+
+    monkeypatch.setattr(opsec, 'main', fake_main)
+    code = cli.main(['trace'])
+    assert code == 0
+    assert '--trace' in captured['argv']
+
+
+def test_autoflow_bare_exits_without_window_and_no_preflight(monkeypatch, capsys):
+    from datetime import datetime
+
+    cfg = {'datakey': 'k', 'linekey': 'k', 'openid': 'ori0t5WURq9DdHgFN84uJ1t4fWwk',
+           'userid': '20251117164316930964', 'campus_default': 'shangchuan',
+           'pace': '6:00', 'km': 1.52, 'brand': 'Xiaomi', 'model': 'M2012K11AC',
+           'ua': autoflow.opsec.PROFILE_PRESETS[0]['ua']}
+    monkeypatch.setattr(autoflow.cfgmod, 'load', lambda: cfg)
+    far = datetime.now().replace(hour=8, minute=30, second=0, microsecond=0)
+    monkeypatch.setattr(autoflow, 'window_state', lambda dt=None: ('wait_health', far))
+
+    def boom():
+        raise AssertionError('preflight should not run when next window is far away')
+
+    monkeypatch.setattr(autoflow, 'preflight', boom)
+    code = autoflow.main([])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert '下个窗口' in out
+    assert 'Traceback' not in out
+
+
+def test_morning_help_does_not_start_watch(monkeypatch):
+    monkeypatch.setattr(sys, 'argv', ['sportrun'])
+    assert morning.main(['--help']) == 0
