@@ -1,9 +1,10 @@
 {
  "/f/api/getMessageList": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "消息列表查询成功！",
+  "mode": "query",
+  "http": null
  },
  "/f/api/getMessageList2": {
   "ok": true,
@@ -18,40 +19,53 @@
   "retmsg": "查询成功！"
  },
  "/f/api/getExerciseStatus": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "暂无运动明细！",
+  "mode": "query",
+  "http": null
  },
  "/f/api/getHisAllTrajectory": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "999999",
+  "retmsg": "无运动轨迹文件！",
+  "mode": "query",
+  "http": null
  },
  "/f/api/getAllTrajectory": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "999999",
+  "retmsg": "无运动轨迹文件！",
+  "mode": "body",
+  "http": null
  },
  "/f/api/getExerciseDetail": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "999999",
+  "retmsg": "暂无运动明细！",
+  "mode": "query",
+  "http": null
  },
  "/f/api/runRank": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "执行成功！",
+  "mode": "invoke",
+  "sign_fields": [
+   "dateType",
+   "openid",
+   "rankType",
+   "userid"
+  ]
  },
  "/f/api/getRunCheckList": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "暂无记录！",
+  "mode": "invoke",
+  "sign_fields": [
+   "openid"
+  ]
  },
  "/f/api/getPersonalVenuedata": {
   "ok": true,
@@ -60,16 +74,18 @@
   "retmsg": "执行成功！"
  },
  "/f/api/queryHealth": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "学校未开放体测查询！",
+  "mode": "query",
+  "http": null
  },
  "/f/api/runScore": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000013",
+  "retmsg": "此用户本学期无跑步记录！",
+  "mode": "query",
+  "http": null
  },
  "/f/api/ruleSet": {
   "ok": true,
@@ -90,16 +106,21 @@
   "retmsg": "查询成功！"
  },
  "/f/api/queryPrescription": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "学校未开放运动处方！",
+  "mode": "invoke",
+  "sign_fields": null
  },
  "/f/api/getRunAiRule": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "无用户里程数据！",
+  "mode": "invoke",
+  "sign_fields": [
+   "openid",
+   "userid"
+  ]
  },
  "/f/api/problemFAQ": {
   "ok": false,
@@ -115,15 +136,17 @@
  },
  "/f/api/runtermRecord": {
   "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "retcode": "000013",
+  "retmsg": "此用户本学期无跑步记录！",
+  "mode": "invoke",
+  "sign_fields": null
  },
  "/f/api/hisRuntermRecord": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "查询成功！",
+  "mode": "invoke",
+  "sign_fields": null
  },
  "/f/api/getAudioModifiedList": {
   "ok": true,
@@ -144,10 +167,11 @@
   "retmsg": "执行成功！"
  },
  "/f/api/findSchool": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "执行成功！",
+  "mode": "body",
+  "http": null
  },
  "/f/api/getOtherUrl": {
   "ok": true,
@@ -156,10 +180,11 @@
   "retmsg": "暂无数据！"
  },
  "/f/api/getImageList": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "执行成功！",
+  "mode": "query",
+  "http": null
  },
  "/f/api/getupdateEvidence": {
   "ok": true,
@@ -168,9 +193,34 @@
   "retmsg": "暂无数据！"
  },
  "/f/api/getMessageDetail": {
-  "ok": false,
-  "mode": null,
-  "retcode": null,
-  "retmsg": null
+  "ok": true,
+  "retcode": "999999",
+  "retmsg": "消息明细查询失败！",
+  "mode": "query",
+  "http": null
+ },
+ "/f/api/getRunAidata": {
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "无用户里程数据！",
+  "mode": "invoke",
+  "sign_fields": [
+   "openid",
+   "userid"
+  ]
+ },
+ "/f/api/getVoiceprintNumber": {
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "请求成功",
+  "mode": "invoke",
+  "sign_fields": null
+ },
+ "/f/api/getTimeStatus2": {
+  "ok": true,
+  "retcode": "000000",
+  "retmsg": "执行成功！",
+  "mode": "body",
+  "http": null
  }
 }

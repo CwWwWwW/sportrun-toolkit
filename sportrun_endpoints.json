@@ -5,6 +5,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "messageId",
    "openid",
@@ -12,11 +13,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/applyAudioModified",
@@ -24,14 +24,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/applyGymClass",
@@ -39,6 +39,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "applyType",
    "gymClassNo",
@@ -47,11 +48,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/authUser",
@@ -59,6 +59,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "brand",
    "classNo",
@@ -73,11 +74,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/casLogin",
@@ -85,6 +85,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "brand",
    "code",
@@ -95,11 +96,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/compelStopRun",
@@ -107,6 +107,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "endTime",
@@ -116,11 +117,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "强制结束跑步（教师/管理端）",
-  "transport": "body",
-  "defaults": {}
+  "note": "强制结束跑步"
  },
  {
   "path": "/f/api/createCode",
@@ -128,14 +128,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/createFeatureByFile",
@@ -143,14 +143,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/findGymClass",
@@ -158,6 +158,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "gymClassName",
    "gymClassNo",
@@ -169,11 +170,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/findGymStudent",
@@ -181,6 +181,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "gymClassNo",
    "name",
@@ -192,11 +193,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/findSchool",
@@ -204,6 +204,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "provinceNo",
@@ -211,11 +212,14 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "schoolId": "",
+   "provinceNo": ""
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/findUpdateEvidenceListByGymClass",
@@ -223,6 +227,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "gymClassNo",
    "keyWord",
@@ -232,11 +237,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/findUser",
@@ -244,6 +248,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "applyType",
    "gymClassName",
@@ -257,11 +262,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getAllTrajectory",
@@ -269,14 +273,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": ""
+  },
+  "verified": "999999",
   "danger": false,
-  "note": "需要 detailId/openid 等参数，未验证",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getAudioModifiedList",
@@ -284,6 +291,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "openid",
@@ -292,14 +300,13 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getExerciseDetail",
@@ -307,14 +314,18 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": "",
+   "schoolId": ""
+  },
+  "verified": "999999",
   "danger": false,
-  "note": "需要参数，未验证",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getExerciseStatus",
@@ -322,14 +333,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": ""
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getHisAllTrajectory",
@@ -337,14 +351,19 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": "",
+   "schoolYear": "2026-2027",
+   "schoolTerm": 1
+  },
+  "verified": "999999",
   "danger": false,
-  "note": "需要参数，未验证",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getHome",
@@ -352,6 +371,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "brand",
    "model",
@@ -365,16 +385,15 @@
    "openid",
    "brand"
   ],
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "userid": "$userid",
    "openid": "$openid",
    "brand": "$brand",
    "model": "$model"
-  }
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getImageList",
@@ -382,14 +401,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "imageType": 1
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getMessageDetail",
@@ -397,14 +419,18 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "messageId": ""
+  },
+  "verified": "999999",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getMessageList",
@@ -412,14 +438,20 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "pageNo": 1,
+   "pageSize": 10,
+   "messageType": "1"
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getMessageList2",
@@ -427,20 +459,20 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "userid"
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getOtherUrl",
@@ -448,17 +480,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getPersonalVenuedata",
@@ -466,20 +498,20 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "userid"
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getPersonaldata",
@@ -487,17 +519,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "query",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getPunchCard",
@@ -505,6 +537,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "openid",
@@ -516,11 +549,10 @@
    "userid",
    "detailId"
   ],
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getRunAiRule",
@@ -528,6 +560,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "sign",
@@ -535,11 +568,13 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getRunAidata",
@@ -547,6 +582,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "sign",
@@ -554,11 +590,13 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getRunCertificateList",
@@ -566,17 +604,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "code",
    "sign"
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getRunCheckList",
@@ -584,17 +622,19 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "sign"
   ],
   "sign_key": "datakey",
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid"
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getRunLine",
@@ -602,6 +642,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "applyCount",
    "areaNo",
@@ -614,10 +655,6 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "无签名；参数 openid,longitude,latitude,extendType,applyCount,areaNo,mileage,swipeStatus",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "longitude": "$campus.shangchuan.longitude",
@@ -627,7 +664,10 @@
    "areaNo": "$campus.shangchuan.areaNo",
    "mileage": "0",
    "swipeStatus": "0"
-  }
+  },
+  "verified": null,
+  "danger": false,
+  "note": "无签名"
  },
  {
   "path": "/f/api/getRunTime",
@@ -635,20 +675,20 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "openid"
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "detailId": ""
-  }
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getRunsituation",
@@ -656,18 +696,18 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
-  "danger": false,
-  "note": "疑似网页后台接口，小程序 UA 调用返回 HTML 登录页",
-  "transport": "query",
   "defaults": {
    "userid": "$userid",
    "openid": "$openid",
    "dateDay": ""
-  }
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getSchoolRunLine",
@@ -675,6 +715,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "applyCount",
    "areaNo",
@@ -693,10 +734,6 @@
    "latitude",
    "areaNo"
   ],
-  "verified": null,
-  "danger": false,
-  "note": "立信未配置学校设备，返回 999999 学校未设置设备",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "longitude": "$campus.shangchuan.longitude",
@@ -706,7 +743,10 @@
    "applyCount": "20",
    "mileage": "0",
    "swipeStatus": "0"
-  }
+  },
+  "verified": null,
+  "danger": false,
+  "note": "立信未配置学校设备，返回 999999"
  },
  {
   "path": "/f/api/getSysMessage",
@@ -714,17 +754,17 @@
    "main"
   ],
   "method": "POST",
-  "params": [],
-  "sign_key": null,
-  "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
   "transport": "body",
+  "params": [],
+  "sign_key": "datakey",
+  "sign_fields": null,
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getTimeStatus",
@@ -732,20 +772,20 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000010",
-  "danger": false,
-  "note": "",
-  "transport": "query",
   "defaults": {
    "mobileTime": "$now",
    "userid": "$userid",
    "openid": "$openid",
    "schoolId": "$schoolId",
    "runType": "1"
-  }
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getTimeStatus2",
@@ -753,18 +793,18 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "mobileTime"
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "mobileTime": "$now"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getUpdateUserWeChat",
@@ -772,6 +812,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "provinceNo",
@@ -780,14 +821,13 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/getVoiceprintNumber",
@@ -796,6 +836,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "openid",
@@ -804,11 +845,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {},
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/getupdateEvidence",
@@ -816,20 +856,20 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "userid"
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/hisRuntermRecord",
@@ -837,6 +877,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "runType",
@@ -844,11 +885,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {},
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/problemFAQ",
@@ -856,14 +896,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/problemList",
@@ -871,17 +911,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/queryDeviceMap",
@@ -889,6 +929,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "areaNo",
    "endview",
@@ -897,11 +938,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/queryGymClass",
@@ -909,6 +949,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "applyType",
    "gymClassName",
@@ -919,11 +960,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/queryHealth",
@@ -931,14 +971,19 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "academicYear": "",
+   "term": ""
+  },
+  "verified": "000000",
   "danger": false,
-  "note": "需要参数，未验证",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/queryPrescription",
@@ -946,6 +991,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "academicYear",
    "gymClassNo",
@@ -958,11 +1004,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {},
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/queryStudentInfo",
@@ -970,18 +1015,18 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid"
   ],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/recoveryRun",
@@ -989,6 +1034,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "latitude",
@@ -1006,11 +1052,10 @@
    "latitude",
    "seqNo"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/registerLogin",
@@ -1018,6 +1063,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "headUrl",
    "nickName",
@@ -1028,11 +1074,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/ruleSet",
@@ -1040,14 +1085,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": "datakey",
   "sign_fields": null,
-  "verified": null,
+  "defaults": {},
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/runPunchCard",
@@ -1055,6 +1100,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "deviceId",
@@ -1069,11 +1115,10 @@
    "detailId",
    "deviceId"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/runRank",
@@ -1081,6 +1126,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "dateType",
    "headUrl",
@@ -1094,11 +1140,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
-  "verified": null,
+  "defaults": {},
+  "verified": "000000",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/runScore",
@@ -1106,14 +1151,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "query",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000013",
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/runSet",
@@ -1121,17 +1169,17 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
-  "transport": "body",
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/runtermRecord",
@@ -1139,6 +1187,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "gymClassNo",
    "name",
@@ -1150,11 +1199,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/startFreeRun",
@@ -1162,6 +1210,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "areaNo",
    "batchNo",
@@ -1182,11 +1231,10 @@
    "longitude",
    "latitude"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/startRun",
@@ -1194,6 +1242,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "areaNo",
    "batchNo",
@@ -1216,11 +1265,10 @@
    "longitude",
    "latitude"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/startSchoolRun",
@@ -1228,6 +1276,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "areaNo",
    "batchNo",
@@ -1249,11 +1298,10 @@
    "longitude",
    "latitude"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/stopCountdownRun",
@@ -1261,6 +1309,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "cdRunContinueCount",
    "cdRunDetailId",
@@ -1278,11 +1327,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/stopFreeRun",
@@ -1291,6 +1339,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "brand",
    "checkType",
@@ -1326,11 +1375,10 @@
    "mileage",
    "runType"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/stopRun",
@@ -1339,6 +1387,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "brand",
    "checkType",
@@ -1374,11 +1423,10 @@
    "mileage",
    "runType"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/stopSchoolRun",
@@ -1387,6 +1435,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "brand",
    "continueCount",
@@ -1424,11 +1473,10 @@
    "mileage",
    "runType"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/suspendRun",
@@ -1436,6 +1484,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "detailId",
    "latitude",
@@ -1453,11 +1502,10 @@
    "latitude",
    "seqNo"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/teacherRunRank",
@@ -1465,6 +1513,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "dateType",
    "openid",
@@ -1473,11 +1522,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/teacherStartRun",
@@ -1485,6 +1533,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "areaNo",
    "batchNo",
@@ -1505,11 +1554,10 @@
    "longitude",
    "latitude"
   ],
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "教师端，服务端应校验 userType=2",
-  "transport": "body",
-  "defaults": {}
+  "note": "教师端"
  },
  {
   "path": "/f/api/teacherStopRun",
@@ -1518,6 +1566,7 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "brand",
    "checkType",
@@ -1545,11 +1594,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": true,
-  "note": "教师端",
-  "transport": "body",
-  "defaults": {}
+  "note": "教师端"
  },
  {
   "path": "/f/api/teacherUpdateEvidence",
@@ -1557,6 +1605,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "id",
    "remarks",
@@ -1567,11 +1616,10 @@
   ],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/termExerciseRule",
@@ -1579,17 +1627,17 @@
    "main"
   ],
   "method": "POST",
-  "params": [],
-  "sign_key": null,
-  "sign_fields": null,
-  "verified": "000000",
-  "danger": false,
-  "note": "",
   "transport": "body",
+  "params": [],
+  "sign_key": "datakey",
+  "sign_fields": null,
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
-  }
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
  },
  {
   "path": "/f/api/updateEvidence",
@@ -1597,6 +1645,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "batchNo",
    "className",
@@ -1617,11 +1666,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/updateRunset",
@@ -1629,6 +1677,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "openid",
    "screenSwitch",
@@ -1638,11 +1687,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/updateUser",
@@ -1650,6 +1698,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "headUrl",
    "mobileNo",
@@ -1659,11 +1708,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/updateUserWeChat",
@@ -1671,6 +1719,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "applyContent",
    "fileUrl",
@@ -1683,11 +1732,10 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/uploadAudioModified",
@@ -1695,14 +1743,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/uploadFile",
@@ -1711,14 +1759,14 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/uploadFileByUpdateUser",
@@ -1726,14 +1774,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/uploadImg",
@@ -1741,14 +1789,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/uploadRunEvidence",
@@ -1756,14 +1804,14 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/venueCardStart",
@@ -1771,14 +1819,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "场馆签到（读卡设备 cardid/deviceId），属另一功能，未验证",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/api/voiceprintComparison",
@@ -1786,14 +1834,14 @@
    "module-run"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": null,
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/wx/authLogin",
@@ -1801,14 +1849,14 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  },
  {
   "path": "/f/wx/getUserPhone",
@@ -1816,6 +1864,7 @@
    "main"
   ],
   "method": "POST",
+  "transport": "body",
   "params": [
    "code",
    "openid",
@@ -1823,10 +1872,9 @@
   ],
   "sign_key": "datakey",
   "sign_fields": null,
+  "defaults": {},
   "verified": null,
   "danger": false,
-  "note": "",
-  "transport": "body",
-  "defaults": {}
+  "note": ""
  }
 ]

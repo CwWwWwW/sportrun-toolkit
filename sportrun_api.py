@@ -233,10 +233,14 @@ class SportRunAPI:
         return self.request('/f/api/stopRun', data=data)
 
 
-READONLY_VERIFIED = ['getHome', 'getPersonaldata', 'getTimeStatus', 'getRunLine', 'getMessageList2',
-                     'getSysMessage', 'getPersonalVenuedata', 'runSet', 'termExerciseRule', 'problemList',
-                     'getAudioModifiedList', 'getUpdateUserWeChat', 'queryStudentInfo', 'getOtherUrl',
-                     'getupdateEvidence']
+READONLY_VERIFIED = [
+    'getHome', 'getPersonaldata', 'getTimeStatus', 'getRunLine', 'getMessageList2', 'getSysMessage',
+    'getPersonalVenuedata', 'runSet', 'termExerciseRule', 'problemList', 'getAudioModifiedList',
+    'getUpdateUserWeChat', 'queryStudentInfo', 'getOtherUrl', 'getupdateEvidence', 'getRunCheckList',
+    'getRunAiRule', 'getRunAidata', 'runRank', 'queryHealth', 'runScore', 'findSchool', 'getExerciseStatus',
+    'getImageList', 'getMessageDetail', 'getMessageList', 'getHisAllTrajectory', 'getExerciseDetail',
+    'getTimeStatus2', 'queryPrescription', 'getVoiceprintNumber', 'hisRuntermRecord', 'runtermRecord',
+    'getAllTrajectory']
 
 
 def smoke(api):
