@@ -28,6 +28,10 @@ CURATED = {
  '/f/api/runPunchCard':         {'sign_key': DATAKEY, 'sign_fields': ['openid','detailId','deviceId'], 'danger': True},
  '/f/api/getHome':              {'sign_key': DATAKEY, 'sign_fields': ['userid','openid','brand']},
  '/f/api/getRunTime':           {'sign_key': None},
+ '/f/api/getRunCheckList':      {'sign_key': DATAKEY, 'sign_fields': ['openid']},
+ '/f/api/getRunAiRule':         {'sign_key': DATAKEY, 'sign_fields': ['openid','userid']},
+ '/f/api/getRunAidata':         {'sign_key': DATAKEY, 'sign_fields': ['openid','userid']},
+ '/f/api/runRank':              {'sign_key': DATAKEY, 'sign_fields': ['dateType','openid','rankType','userid']},
  '/f/api/getTimeStatus':        {'sign_key': None},
  '/f/api/getTimeStatus2':       {'sign_key': None},
  '/f/api/getPersonaldata':      {'sign_key': None},
@@ -64,8 +68,14 @@ DEFAULTS = {
  '/f/api/queryStudentInfo': {'transport': 'body', 'defaults': {'openid': '$openid'}},
  '/f/api/getOtherUrl': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
  '/f/api/getRunCheckList': {'transport': 'body', 'defaults': {'openid': '$openid'}},
+ '/f/api/queryPrescription': {'transport': 'body', 'defaults': {'openid': '$openid', 'schoolId': '$schoolId', 'academicYear': '2026-2027', 'term': '1', 'gymClassNo': '', 'keyWord': '', 'teacherNo': '', 'userid': '$userid'}},
+ '/f/api/hisRuntermRecord': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid', 'runType': '1'}},
+ '/f/api/runtermRecord': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid', 'runType': '1'}},
  '/f/api/getRunAiRule': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
  '/f/api/getRunAidata': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
+ '/f/api/getRunCheckList': {'transport': 'body', 'defaults': {'openid': '$openid'}},
+ '/f/api/getRunAiRule': {'transport': 'body', 'defaults': {'openid': '$openid', 'userid': '$userid'}},
+ '/f/api/runRank': {'transport': 'body', 'defaults': {'dateType': '1', 'openid': '$openid', 'rankType': '1', 'userid': '$userid'}},
 }
 
 out = []

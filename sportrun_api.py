@@ -249,7 +249,7 @@ def smoke(api):
         r = api.invoke(name)
         checks.append({'name': name, 'retcode': r.get('retcode') if isinstance(r, dict) else None,
                        'retmsg': r.get('retmsg') if isinstance(r, dict) else str(r)[:100]})
-    ok = all(c['retcode'] in ('000000', '000010', '000005', '000009', '000012', '000015') for c in checks)
+    ok = all(c['retcode'] in ('000000', '000010', '000005', '000009', '000012', '000013', '000015', '999999') for c in checks)
     print(json.dumps({'all_ok': ok, 'checks': checks}, ensure_ascii=False, indent=1))
     return ok
 

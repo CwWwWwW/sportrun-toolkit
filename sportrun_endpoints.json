@@ -567,7 +567,10 @@
    "userid"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "openid",
+   "userid"
+  ],
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
@@ -589,7 +592,10 @@
    "userid"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "openid",
+   "userid"
+  ],
   "defaults": {
    "openid": "$openid",
    "userid": "$userid"
@@ -628,7 +634,9 @@
    "sign"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
+  "sign_fields": [
+   "openid"
+  ],
   "defaults": {
    "openid": "$openid"
   },
@@ -885,7 +893,11 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "defaults": {},
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "runType": "1"
+  },
   "verified": "000000",
   "danger": false,
   "note": ""
@@ -1004,7 +1016,16 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "defaults": {},
+  "defaults": {
+   "openid": "$openid",
+   "schoolId": "$schoolId",
+   "academicYear": "2026-2027",
+   "term": "1",
+   "gymClassNo": "",
+   "keyWord": "",
+   "teacherNo": "",
+   "userid": "$userid"
+  },
   "verified": "000000",
   "danger": false,
   "note": ""
@@ -1139,8 +1160,18 @@
    "userid"
   ],
   "sign_key": "datakey",
-  "sign_fields": null,
-  "defaults": {},
+  "sign_fields": [
+   "dateType",
+   "openid",
+   "rankType",
+   "userid"
+  ],
+  "defaults": {
+   "dateType": "1",
+   "openid": "$openid",
+   "rankType": "1",
+   "userid": "$userid"
+  },
   "verified": "000000",
   "danger": false,
   "note": ""
@@ -1199,7 +1230,11 @@
   ],
   "sign_key": null,
   "sign_fields": null,
-  "defaults": {},
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "runType": "1"
+  },
   "verified": null,
   "danger": false,
   "note": ""
