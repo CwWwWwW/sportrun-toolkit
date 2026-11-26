@@ -239,6 +239,14 @@ GUIDE = '''<ol class="guide">
 </ol>'''
 
 
+def _server_view(cfg):
+    try:
+        from .server_view import render_server_view
+        return render_server_view(cfg)
+    except Exception as e:
+        return '<p class="muted">服务端可见信息渲染失败: %s</p>' % html.escape(str(e))
+
+
 def render_page(csrf, message=''):
     cfg = load_cfg()
     banner = '<div class="flash">%s</div>' % html.escape(message) if message else ''
@@ -252,6 +260,7 @@ def render_page(csrf, message=''):
             ('{{accounts}}', render_accounts(csrf)),
             ('{{profiles}}', render_profile_table()),
             ('{{recent}}', render_recent()),
+            ('{{server_view}}', _server_view(cfg)),
             ('{{guide}}', GUIDE),
             ('{{identity}}', html.escape('%s / %s' % (cfg.get('openid', '未设置'), cfg.get('userid', '未设置')))),
             ('{{time}}', datetime.now().strftime('%Y-%m-%d %H:%M:%S')),
@@ -286,7 +295,7 @@ button.ghost{background:#334155;color:var(--text)}button.danger{background:var(-
 .current{background:#0b1220;border:1px solid var(--line);border-radius:10px;padding:14px}.current .big{font-size:20px;color:#7dd3fc;font-family:Consolas,monospace;word-break:break-all}
 .current .sub{color:var(--muted);margin-top:6px}.small{font-size:12px}
 .guide{color:#cbd5e1}.guide li{margin:8px 0}code{background:#0b1220;padding:1px 6px;border-radius:4px;color:#7dd3fc}
-.muted{color:var(--muted)}footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
+.muted{color:var(--muted)}h3{margin:18px 0 8px;font-size:14px;color:#bae6fd}pre.code{background:#0b1220;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font-size:12px;color:#cbd5e1}footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
 </style></head><body>
 <header><div><h1>SportRun 个人配置与账号管理</h1><div class="muted small">本页完整显示所有配置与凭据，仅限本机访问</div></div>
 <div class="who">当前身份<br><b>{{identity}}</b><br>{{time}}</div></header>
@@ -315,6 +324,7 @@ button.ghost{background:#334155;color:var(--text)}button.danger{background:var(-
 <section class="card"><h2>其他配置项（未隐藏）</h2>{{extra}}</section>
 <section class="card"><h2>最近切换/保存记录（审计链）</h2>{{recent}}
 <p class="muted">完整审计链可用 <code>sportrun opsec --audit-verify</code> 校验是否被篡改。</p></section>
+<section class="card"><h2>服务端能看到什么（真实出站复现 + 本次将发送字段）</h2>{{server_view}}</section>
 <footer>sportrun web · 本地配置与账号管理界面</footer>
 </main></body></html>'''
 

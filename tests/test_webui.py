@@ -55,6 +55,9 @@ def test_page_shows_everything_unhidden(web):
     assert '账号切换指南' in page
     assert 'xiaomi-13' in page and 'samsung-s23' in page
     assert '其他配置项' in page
+    assert '服务端能看到什么' in page
+    assert 'Accept-Encoding' in page and 'metersArray' in page
+    assert '未发送' in page
 
 
 def test_csrf_still_required(web):
