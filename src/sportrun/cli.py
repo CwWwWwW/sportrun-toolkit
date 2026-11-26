@@ -22,6 +22,7 @@ USAGE = """sportrun CLI
   sportrun creds      # 通过 WMPFDebugger CDP 重新获取 openid/userid
   sportrun privacy    [--check|--harden|--scrub|--clipboard]  # 本机痕迹最小化
   sportrun opsec      [--check|--fix-profile|--audit-verify|--purge|--trace]  # 指纹/审计/清理
+  sportrun account    [show|list|set --openid .. --userid ..|use NAME|import FILE|delete NAME]  # 换账号
 """
 
 
@@ -56,6 +57,8 @@ def main(argv=None):
         from . import keys as mod
     elif cmd == 'creds':
         from . import credentials as mod
+    elif cmd == 'account':
+        from . import accounts as mod
     elif cmd == 'privacy':
         from . import privacy as mod
     elif cmd == 'opsec':

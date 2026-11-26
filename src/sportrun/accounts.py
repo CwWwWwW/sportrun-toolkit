@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""账号管理：查看/切换多个测试账号（openid + userid）。
+
+说明：
+- 切换账号只是把目标账号的 openid/userid 写入 config/sportrun.json，所有命令沿用该身份；
+- 账号必须是你本人有权限的测试账号；不提供任何获取他人 openid 的能力；
+- 输出默认脱敏；凭据只存本机私密配置。
+"""
+import argparse, json, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CONFIG = ROOT / 'config/sportrun.json'
+ACCOUNTS = ROOT / 'config/accounts.json'
+
+
+def mask(v):
+    from . import privacy
+    return privacy.mask_text(str(v or ''))
+
+
+def _load_config():
+    try:
+        return json.loads(CONFIG.read_text(encoding='utf-8'))
+    except Exception:
+        return {}
+
+
+def _save_config(cfg):
+    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def load_accounts():
+    try:
+        return json.loads(ACCOUNTS.read_text(encoding='utf-8'))
+    except Exception:
+        return {'active': '', 'accounts': {}}
+
+
+def save_accounts(data):
+    ACCOUNTS.parent.mkdir(parents=True, exist_ok=True)
+    ACCOUNTS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def current():
+    cfg = _load_config()
+    data = load_accounts()
+    return {'active': data.get('active') or '(config)',
+            'openid': cfg.get('openid', ''),
+            'userid': cfg.get('userid', ''),
+            'schoolId': cfg.get('schoolId', ''),
+            'campus_default': cfg.get('campus_default', 'shangchuan')}
+
+
+def activate(name):
+    data = load_accounts()
+    acc = (data.get('accounts') or {}).get(name)
+    if not acc:
+        print('账号不存在: %s' % name)
+        return 2
+    cfg = _load_config()
+    cfg['openid'] = acc.get('openid', cfg.get('openid'))
+    cfg['userid'] = acc.get('userid', cfg.get('userid'))
+    if acc.get('schoolId'):
+        cfg['schoolId'] = acc['schoolId']
+    _save_config(cfg)
+    data['active'] = name
+    save_accounts(data)
+    try:
+        from . import privacy, opsec
+        privacy.harden_config()
+        opsec.audit_event('account_switch', {'name': name})
+    except Exception:
+        pass
+    print('已切换到账号: %s (%s / %s)' % (name, mask(cfg.get('openid')), mask(cfg.get('userid'))))
+    return 0
+
+
+def cmd_set(args):
+    if not args.openid or not args.userid:
+        print('用法: sportrun account set --openid <OPENID> --userid <USERID> [--name 别名] [--school SH001005]')
+        return 2
+    name = args.name or ('acct-%s' % args.userid[-4:] if args.userid else 'default')
+    data = load_accounts()
+    data.setdefault('accounts', {})[name] = {
+        'openid': args.openid, 'userid': args.userid,
+        'schoolId': args.school or _load_config().get('schoolId', 'SH001005'),
+        'note': args.note or '',
+    }
+    data['active'] = name
+    save_accounts(data)
+    cfg = _load_config()
+    cfg['openid'] = args.openid
+    cfg['userid'] = args.userid
+    if args.school:
+        cfg['schoolId'] = args.school
+    _save_config(cfg)
+    try:
+        from . import privacy, opsec
+        privacy.harden_config()
+        opsec.audit_event('account_set', {'name': name})
+    except Exception:
+        pass
+    print('已保存并切换账号: %s (%s / %s)' % (name, mask(args.openid), mask(args.userid)))
+    return 0
+
+
+def cmd_list(args):
+    data = load_accounts()
+    active = data.get('active') or ''
+    print('%-16s %-12s %-12s %s' % ('名称', 'openid', 'userid', '备注'))
+    print('-' * 64)
+    for name, acc in (data.get('accounts') or {}).items():
+        flag = ' *' if name == active else ''
+        print('%-16s %-12s %-12s %s%s' % (name, mask(acc.get('openid')), mask(acc.get('userid')),
+                                          acc.get('note', ''), flag))
+    if not data.get('accounts'):
+        print('(暂无已保存账号；当前身份来自 config/sportrun.json: %s / %s)' % (
+            mask(_load_config().get('openid')), mask(_load_config().get('userid'))))
+    return 0
+
+
+def cmd_use(args):
+    return activate(args.name)
+
+
+def cmd_import(args):
+    p = Path(args.file)
+    if not p.exists():
+        print('文件不存在: %s' % p)
+        return 2
+    try:
+        data = json.loads(p.read_text(encoding='utf-8'))
+    except Exception as e:
+        print('解析失败: %s' % e)
+        return 2
+    items = data.get('accounts') if isinstance(data, dict) and 'accounts' in data else {
+        data.get('name') or ('acct-%s' % str(data.get('userid', ''))[-4:]): data}
+    store = load_accounts()
+    for name, acc in items.items():
+        if not acc.get('openid') or not acc.get('userid'):
+            print('跳过 %s: 缺少 openid/userid' % name)
+            continue
+        store.setdefault('accounts', {})[name] = {
+            'openid': acc['openid'], 'userid': acc['userid'],
+            'schoolId': acc.get('schoolId', _load_config().get('schoolId', 'SH001005')),
+            'note': acc.get('note', ''),
+        }
+    save_accounts(store)
+    print('已导入 %d 个账号' % len(store.get('accounts') or {}))
+    return 0
+
+
+def cmd_delete(args):
+    data = load_accounts()
+    if args.name in (data.get('accounts') or {}):
+        del data['accounts'][args.name]
+        if data.get('active') == args.name:
+            data['active'] = ''
+        save_accounts(data)
+        print('已删除账号: %s' % args.name)
+        return 0
+    print('账号不存在: %s' % args.name)
+    return 2
+
+
+def cmd_show(args):
+    cur = current()
+    print(json.dumps({'active': cur['active'], 'openid': mask(cur['openid']), 'userid': mask(cur['userid']),
+                      'schoolId': cur['schoolId'], 'campus_default': cur['campus_default']}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='账号查看/切换/导入（仅限本人有权限的测试账号）')
+    sub = ap.add_subparsers(dest='cmd')
+    sub.add_parser('show', help='查看当前账号（脱敏）')
+    sp = sub.add_parser('set', help='保存并切换账号')
+    sp.add_argument('--openid', required=True)
+    sp.add_argument('--userid', required=True)
+    sp.add_argument('--name', default='')
+    sp.add_argument('--school', default='')
+    sp.add_argument('--note', default='')
+    sub.add_parser('list', help='列出已保存账号（脱敏）')
+    up = sub.add_parser('use', help='切换到已保存账号')
+    up.add_argument('name')
+    imp = sub.add_parser('import', help='从 JSON 导入账号')
+    imp.add_argument('file')
+    dl = sub.add_parser('delete', help='删除已保存账号')
+    dl.add_argument('name')
+    args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    cmd = args.cmd or 'show'
+    if cmd == 'set':
+        return cmd_set(args)
+    if cmd == 'list':
+        return cmd_list(args)
+    if cmd == 'use':
+        return cmd_use(args)
+    if cmd == 'import':
+        return cmd_import(args)
+    if cmd == 'delete':
+        return cmd_delete(args)
+    return cmd_show(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

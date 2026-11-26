@@ -46,6 +46,10 @@
     sportrun verify --baseline
     sportrun verify --compare
 
+    # 换账号 / 多账号管理
+    sportrun account show
+    sportrun account set --openid ... --userid ... --name test-a
+
     # 本地隐私/痕迹检查与加固
     sportrun privacy --check
     sportrun privacy --harden

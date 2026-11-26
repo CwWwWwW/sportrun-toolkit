@@ -58,6 +58,18 @@
     sportrun api --smoke         34 个只读接口自检
     sportrun opsec --trace       查看服务端可见指纹与本机痕迹
 
+## 四点半、换账号（多测试账号）
+
+    sportrun account show                     查看当前账号（脱敏）
+    sportrun account list                     列出已保存账号
+    sportrun account set --openid 或 --userid --name 别名   保存并切换
+    sportrun account use 别名                 切换到已保存账号
+    sportrun account import accounts.json     批量导入
+    sportrun account delete 别名              删除
+
+换账号只影响本机 config/sportrun.json 的 openid/userid；多账号列表保存在 config/accounts.json（已 gitignore，不上传）；请只使用本人有权限的测试账号。
+自动获取当前微信账号：sportrun creds
+
 ## 五、常见问题
 
 | 现象 | 处理 |
