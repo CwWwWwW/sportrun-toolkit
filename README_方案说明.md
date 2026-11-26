@@ -103,3 +103,11 @@ PC 微信里直接运行该小程序不可行：小程序代码检测 platform�
 - 私密仓库，包含测试账号凭据与签名 key，请勿公开或转公开；
 - 不包含反编译/解包的小程序源码（`app_src_*`）和运行时缓存，避免版权与体积问题；
 - 计划任务脚本：`run_sportrun.cmd`（健康跑，周一至五 09:05 兜底）、`run_sportrun_morning.cmd`（晨跑值守，周二至五 06:58）。
+## 八、一键重建
+
+见 `README_一键重建.md`。缺 key/签名/工具时执行：
+
+    python bootstrap.py --check
+    python bootstrap.py
+
+自动恢复 key、openid/userid、调试器、接口注册表；用户只需完成登录微信/打开小程序/按回车等点击动作。
