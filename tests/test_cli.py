@@ -1,6 +1,5 @@
 import sys
 
-import pytest
 
 from sportrun import autoflow, cli, morning, opsec
 
