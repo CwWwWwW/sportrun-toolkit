@@ -30,7 +30,19 @@ APPID = 'wx38e861eeabefe867'
 PY = sys.executable or 'python'
 LOCAL_PROXY = 'http://127.0.0.1:7897'
 GH_DEPS = ['pycryptodome', 'requests', 'pefile', 'capstone']
-WMPFDBG_URL = 'https://codeload.github.com/evi0s/WMPFDebugger/zip/refs/heads/main'
+def _load_wmpfdbg_pin():
+    """读取源码锁定的 WMPFDebugger commit（供应链固定版本）。"""
+    pin_path = Path(__file__).resolve().parents[2] / 'tools' / 'WMPFDEBUGGER_PIN.json'
+    try:
+        data = json.loads(pin_path.read_text(encoding='utf-8'))
+        url = data.get('archive_url') or (
+            'https://codeload.github.com/%s/zip/%s' % (data['repo'], data['ref']))
+        return url, data.get('ref', '')
+    except Exception:
+        return ('https://codeload.github.com/evi0s/WMPFDebugger/zip/refs/heads/main', 'main')
+
+
+WMPFDBG_URL, WMPFDBG_REF = _load_wmpfdbg_pin()
 
 
 def log(msg):
