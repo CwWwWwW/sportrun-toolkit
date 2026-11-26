@@ -20,6 +20,7 @@ from pathlib import Path
 import requests
 
 from . import privacy
+from . import opsec
 
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
 ROOT = Path(__file__).resolve().parents[2]
@@ -367,6 +368,10 @@ def cmd_check(campus):
     print('=' * 60)
     print('SportRun 账号:', privacy.mask_text(OPENID), privacy.mask_text(USERID))
     h = get_home()
+    try:
+        opsec.audit_event('check', {'campus': campus, 'runScore': h.get('runScore'), 'retcode': h.get('retcode')})
+    except Exception:
+        pass
     print('getHome:', h.get('retcode'), h.get('retmsg'))
     for k in ['realName', 'studentNo', 'schoolId', 'runTarget', 'morningRunTarget', 'runScore',
               'sportScore', 'applyCount', 'dayStartRunStatus', 'runType', 'checkType']:

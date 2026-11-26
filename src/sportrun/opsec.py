@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""OPSEC：设备指纹一致性、可验证审计日志、运行时痕迹清理、服务端可见指纹报告。"""
+import hashlib, json, shutil, subprocess, sys, time
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+WORK = ROOT / 'work'
+CONFIG = ROOT / 'config/sportrun.json'
+AUDIT = WORK / 'audit.jsonl'
+
+PROFILE_PRESETS = [
+    {'name': 'xiaomi-m2012k11ac', 'brand': 'Xiaomi', 'model': 'M2012K11AC', 'os': 'Android 13',
+     'ua': 'Mozilla/5.0 (Linux; Android 13; M2012K11AC Build/TKQ1.220829.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64 MiniProgramEnv/android'},
+    {'name': 'redmi-note12', 'brand': 'Redmi', 'model': '22111317C', 'os': 'Android 13',
+     'ua': 'Mozilla/5.0 (Linux; Android 13; 22111317C Build/TKQ1.221013.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64 MiniProgramEnv/android'},
+]
+
+
+def validate_profile(cfg):
+    """检查 brand/model/UA 是否互相一致，返回问题列表。"""
+    issues = []
+    ua = str(cfg.get('ua') or '')
+    brand = str(cfg.get('brand') or '')
+    model = str(cfg.get('model') or '')
+    if not ua or not brand or not model:
+        issues.append('brand/model/ua 不能为空')
+        return issues
+    if 'MiniProgramEnv/Windows' in ua:
+        issues.append('UA 含 MiniProgramEnv/Windows：服务端会判定环境异常(000016)，必须用 android UA')
+    if 'MiniProgramEnv/android' not in ua:
+        issues.append('UA 缺少 MiniProgramEnv/android')
+    if 'iPhone' in ua or 'iOS' in ua:
+        if brand.lower() not in ('apple',):
+            issues.append('UA 是 iOS，但 brand=%r 不是 Apple' % brand)
+    else:
+        if brand.lower() in ('apple',):
+            issues.append('brand=Apple 但 UA 不是 iOS')
+    if brand and brand not in ua and not (brand == 'Xiaomi' and 'Xiaomi' in ua):
+        # 大多数安卓 UA 不一定带 brand，仅在明显冲突时提示
+        pass
+    if model and model not in ua and not ua.startswith('Mozilla/5.0 (Linux; Android'):
+        pass
+    return issues
+
+
+def apply_profile(name=None):
+    preset = None
+    for p in PROFILE_PRESETS:
+        if name is None or p['name'] == name:
+            preset = p
+            break
+    if preset is None:
+        return {'ok': False, 'error': 'unknown profile: %s' % name}
+    cfg = json.loads(CONFIG.read_text(encoding='utf-8'))
+    cfg['brand'] = preset['brand']
+    cfg['model'] = preset['model']
+    cfg['ua'] = preset['ua']
+    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+    return {'ok': True, 'profile': preset['name'], 'brand': preset['brand'], 'model': preset['model']}
+
+
+def _sha256(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def _last_hash():
+    if not AUDIT.exists():
+        return 'GENESIS'
+    last = None
+    for line in AUDIT.read_text(encoding='utf-8').splitlines():
+        if line.strip():
+            last = line
+    if not last:
+        return 'GENESIS'
+    try:
+        return json.loads(last).get('hash', 'GENESIS')
+    except Exception:
+        return 'GENESIS'
+
+
+def audit_event(kind, detail=None):
+    """追加防篡改哈希链事件：hash = sha256(prev_hash + 规范化内容)。"""
+    from . import privacy
+    WORK.mkdir(parents=True, exist_ok=True)
+    prev = _last_hash()
+    body = {'ts': datetime.now().isoformat(timespec='seconds'), 'kind': kind,
+            'detail': privacy.redact_obj(detail or {}), 'prev': prev}
+    canon = json.dumps(body, ensure_ascii=False, sort_keys=True)
+    body['hash'] = _sha256(prev + canon)
+    with open(AUDIT, 'a', encoding='utf-8') as f:
+        f.write(json.dumps(body, ensure_ascii=False, sort_keys=True) + '\n')
+    return body['hash']
+
+
+def verify_audit():
+    if not AUDIT.exists():
+        return {'ok': True, 'events': 0, 'note': 'no audit log yet'}
+    prev = 'GENESIS'
+    n = 0
+    for line in AUDIT.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        try:
+            ev = json.loads(line)
+        except Exception:
+            return {'ok': False, 'events': n, 'error': 'malformed line %d' % (n + 1)}
+        stored = ev.pop('hash', '')
+        if ev.get('prev') != prev:
+            return {'ok': False, 'events': n, 'error': 'broken chain at event %d' % (n + 1)}
+        canon = json.dumps(ev, ensure_ascii=False, sort_keys=True)
+        if _sha256(prev + canon) != stored:
+            return {'ok': False, 'events': n, 'error': 'hash mismatch at event %d' % (n + 1)}
+        prev = stored
+        n += 1
+    return {'ok': True, 'events': n, 'last': prev}
+
+
+def purge(delete_work=False, remove_tasks=False, keep_state=True):
+    """清理运行时痕迹：下载缓存/日志/截图/调试器；可选删除计划任务。"""
+    result = {'removed': [], 'tasks_removed': False}
+    if remove_tasks:
+        for name in ('SportRunAutoMorningRun', 'SportRunAutoHealthRun'):
+            try:
+                subprocess.run(['schtasks', '/Delete', '/TN', name, '/F'], capture_output=True, timeout=30)
+                result['removed'].append('task:' + name)
+            except Exception:
+                pass
+        result['tasks_removed'] = True
+    patterns = ['*.zip', '*.png', '*.log', '*.log.*', 'bootstrap_debugger.log', 'cdp_*.log', '*.tmp']
+    if delete_work:
+        if WORK.exists():
+            shutil.rmtree(WORK, ignore_errors=True)
+            result['removed'].append('work/')
+        return result
+    if WORK.exists():
+        state = WORK / 'sportrun_state.json'
+        state_backup = state.read_bytes() if (keep_state and state.exists()) else None
+        for pat in patterns:
+            for p in WORK.rglob(pat):
+                try:
+                    p.unlink()
+                    result['removed'].append(str(p.relative_to(ROOT)))
+                except Exception:
+                    pass
+        dbg = WORK / 'WMPFDebugger-main'
+        if (dbg / 'logs').exists():
+            shutil.rmtree(dbg / 'logs', ignore_errors=True)
+            result['removed'].append('WMPFDebugger logs')
+        if state_backup is not None:
+            state.write_bytes(state_backup)
+    return result
+
+
+def trace_report(api=None, egress=False):
+    """生成"服务端可见指纹"报告：本地痕迹清单 + 单次只读请求的完整可见字段。"""
+    from . import privacy
+    report = {'time': datetime.now().isoformat(), 'local_traces': [], 'request_view': {}, 'notes': []}
+    for p in (CONFIG, ROOT / '.git/config'):
+        report['local_traces'].append({'path': str(p.relative_to(ROOT)), 'exists': p.exists()})
+    tasks = []
+    try:
+        r = subprocess.run(['schtasks', '/Query', '/FO', 'CSV', '/NH'], capture_output=True, text=True, timeout=30)
+        import csv, io
+        for row in csv.reader(io.StringIO(r.stdout or '')):
+            if row and 'SportRunAuto' in str(row[0]):
+                tasks.append(str(row[0]))
+    except Exception:
+        pass
+    report['local_traces'].append({'scheduled_tasks': tasks})
+    logs = [str(p.relative_to(ROOT)) for p in WORK.rglob('*.log')] if WORK.exists() else []
+    report['local_traces'].append({'work_logs': logs, 'work_log_count': len(logs)})
+    if api is not None:
+        t0 = time.time()
+        r = api.get_time_status()
+        dt = round((time.time() - t0) * 1000)
+        report['request_view'] = {
+            'path': '/f/api/getTimeStatus',
+            'method': 'POST',
+            'transport': 'query (params in URL)',
+            'headers': {'User-Agent': privacy.mask_text(str(api.cfg.get('ua'))[:80]) + '...',
+                        'Content-Type': 'application/x-www-form-urlencoded' if api.cfg.get('ua') else 'n/a'},
+            'params': {'mobileTime': 'now', 'userid': '***', 'openid': '***', 'schoolId': api.cfg.get('schoolId'), 'runType': '1'},
+            'latency_ms': dt,
+            'retcode': r.get('retcode') if isinstance(r, dict) else None,
+        }
+        report['notes'].append('服务端可记录：来源 IP、时间、UA、openid/userid、参数、签名、返回码；这些不由客户端控制。')
+    if egress:
+        try:
+            import urllib.request
+            with urllib.request.urlopen('https://api.ipify.org?format=json', timeout=10) as resp:
+                ip = json.loads(resp.read().decode()).get('ip')
+            report['egress_ip'] = ip
+            report['notes'].append('egress_ip 通过第三方服务查询，会产生额外外部请求；仅在需要时使用。')
+        except Exception as e:
+            report['egress_ip'] = 'query failed: %s' % e
+    return report
+
+
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser(description='OPSEC：指纹一致性/审计链/痕迹清理/指纹报告')
+    ap.add_argument('--check', action='store_true')
+    ap.add_argument('--fix-profile', nargs='?', const='xiaomi-m2012k11ac')
+    ap.add_argument('--audit-verify', action='store_true')
+    ap.add_argument('--purge', action='store_true')
+    ap.add_argument('--all', action='store_true', help='purge 时删除整个 work/')
+    ap.add_argument('--remove-tasks', action='store_true')
+    ap.add_argument('--trace', action='store_true')
+    ap.add_argument('--egress', action='store_true')
+    args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.fix_profile:
+        print(json.dumps(apply_profile(args.fix_profile), ensure_ascii=False))
+    if args.audit_verify:
+        print(json.dumps(verify_audit(), ensure_ascii=False))
+    if args.purge:
+        print(json.dumps(purge(args.all, args.remove_tasks), ensure_ascii=False))
+    if args.trace:
+        from .api import SportRunAPI
+        print(json.dumps(trace_report(SportRunAPI(), args.egress), ensure_ascii=False, indent=1))
+    if args.check or not (args.fix_profile or args.audit_verify or args.purge or args.trace):
+        cfg = {}
+        try:
+            cfg = json.loads(CONFIG.read_text(encoding='utf-8'))
+        except Exception:
+            pass
+        out = {'profile': {'brand': cfg.get('brand'), 'model': cfg.get('model')},
+               'profile_issues': validate_profile(cfg),
+               'audit': verify_audit(),
+               'profiles_available': [p['name'] for p in PROFILE_PRESETS]}
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
