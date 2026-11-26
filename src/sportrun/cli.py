@@ -59,6 +59,8 @@ def main(argv=None):
         from . import credentials as mod
     elif cmd == 'account':
         from . import accounts as mod
+    elif cmd == 'web':
+        from . import webui as mod
     elif cmd == 'privacy':
         from . import privacy as mod
     elif cmd == 'opsec':

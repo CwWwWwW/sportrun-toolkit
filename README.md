@@ -46,6 +46,9 @@
     sportrun verify --baseline
     sportrun verify --compare
 
+    # 网页版个人配置管理界面（本地）
+    sportrun web
+
     # 换账号 / 多账号管理
     sportrun account show
     sportrun account set --openid ... --userid ... --name test-a
@@ -72,7 +75,7 @@
 | [一键重建](docs/README_一键重建.md) | 新机器从零重建 |
 | [架构说明](docs/ARCHITECTURE.md) | 目录结构、数据流、模块职责 |
 | [实验数据模板](docs/实验数据模板.json) | 批量接口测试数据格式 |
-| [使用引导](docs/USAGE.md) | 一键命令、首次配置、日常流程、排障 |
+| [使用引导](docs/USAGE.md) | 一键命令、首次配置、日常流程、网页配置界面、排障 |
 | [隐私与痕迹](docs/PRIVACY_AND_TRACES.md) | 本机痕迹最小化、请求一致性、服务端不可消除痕迹说明 |
 | [OPSEC 矩阵](docs/OPSEC_MATRIX.md) | 每个阶段的痕迹清单、处置方式、不可消除项 |
 
