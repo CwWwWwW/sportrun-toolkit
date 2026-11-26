@@ -15,7 +15,7 @@ CFG_PATH = ROOT / 'config/sportrun.json'
 
 def main():
     node = subprocess.run(['node', str(ROOT / 'tools' / 'cdp_wxlogin.js')],
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, text=True, errors='replace', timeout=60)
     print(node.stdout.strip())
     if node.returncode != 0:
         print('获取 wx.login code 失败，请确认 WMPFDebugger 已启动且小程序已打开。')

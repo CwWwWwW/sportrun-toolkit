@@ -161,9 +161,10 @@ def trace_report(api=None, egress=False):
         report['local_traces'].append({'path': str(p.relative_to(ROOT)), 'exists': p.exists()})
     tasks = []
     try:
-        r = subprocess.run(['schtasks', '/Query', '/FO', 'CSV', '/NH'], capture_output=True, text=True, timeout=30)
+        from . import privacy
+        text = privacy.run_text(['schtasks', '/Query', '/FO', 'CSV', '/NH'])
         import csv, io
-        for row in csv.reader(io.StringIO(r.stdout or '')):
+        for row in csv.reader(io.StringIO(text)):
             if row and 'SportRunAuto' in str(row[0]):
                 tasks.append(str(row[0]))
     except Exception:

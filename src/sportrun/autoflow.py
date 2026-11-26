@@ -133,11 +133,6 @@ def run_auto(opts):
         print(json.dumps({'plan': state[0], 'start': state[1].isoformat(), 'campus': campus,
                           'pace_s_per_km': pace_s, 'km': km, 'dry_run': True}, ensure_ascii=False, indent=1))
         return 0
-    pf = preflight()
-    if pf['profile_issues']:
-        print('  [警告] 设备指纹不一致: %s' % pf['profile_issues'])
-    if not pf['audit'].get('ok', True):
-        print('  [警告] 审计链校验失败，请运行 sportrun opsec --audit-verify')
     kind, start = state
     if kind.startswith('wait_') and not opts.now:
         remain = (start - datetime.now()).total_seconds()
@@ -147,6 +142,12 @@ def run_auto(opts):
             print('立即开始值守等待: sportrun --wait')
             print('日常全自动: 由计划任务在窗口前自动启动（06:58 / 09:05）')
             return 0
+    pf = preflight()
+    if pf['profile_issues']:
+        print('  [警告] 设备指纹不一致: %s' % pf['profile_issues'])
+    if not pf['audit'].get('ok', True):
+        print('  [警告] 审计链校验失败，请运行 sportrun opsec --audit-verify')
+    if kind.startswith('wait_') and not opts.now:
         print('等待到 %s ...（Ctrl+C 可退出）' % start.strftime('%Y-%m-%d %H:%M'))
         try:
             wait_until(start)
@@ -296,10 +297,7 @@ def init_wizard(opts):
     if opts.install_tasks:
         script = cfgmod.ROOT / 'scripts/install_tasks.ps1'
         if script.exists():
-            import subprocess
-            r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script)],
-                               capture_output=True, text=True, timeout=120)
-            print('计划任务:', (r.stdout or r.stderr).strip()[:500])
+            print('计划任务:', privacy.run_text(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script)], timeout=120)[:500])
     print()
     print('初始化完成。以后每天只需要运行: sportrun')
     print('完整说明: sportrun guide')

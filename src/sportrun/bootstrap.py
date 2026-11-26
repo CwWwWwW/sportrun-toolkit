@@ -48,7 +48,7 @@ def ask(msg, default='y'):
 def run(cmd, cwd=None, env=None, timeout=1800, capture=True):
     env = env or ENV
     log('运行: %s' % (' '.join(str(c) for c in cmd)))
-    kw = dict(cwd=str(cwd) if cwd else None, text=True, timeout=timeout,
+    kw = dict(cwd=str(cwd) if cwd else None, text=True, errors='replace', timeout=timeout,
               env=env, stdout=subprocess.PIPE if capture else None,
               stderr=subprocess.STDOUT if capture else None)
     try:
@@ -90,7 +90,7 @@ def ensure_python_deps(do):
 
 def node_version(path):
     try:
-        out = subprocess.run([str(path), '--version'], capture_output=True, text=True, timeout=20).stdout.strip()
+        out = subprocess.run([str(path), '--version'], capture_output=True, text=True, errors='replace', timeout=20).stdout.strip()
         m = re.match(r'v(\d+)\.', out)
         return int(m.group(1)) if m else 0
     except Exception:

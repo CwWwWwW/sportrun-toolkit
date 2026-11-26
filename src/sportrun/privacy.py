@@ -25,6 +25,29 @@ USERID_RE = re.compile(r'\b\d{16,24}\b')
 SIGN_RE = re.compile(r'(sign["\s:=]+)[0-9a-fA-F]{32}')
 
 
+def decode_bytes(data):
+    """Windows 本地化工具(icacls/schtasks 等)输出可能是 GBK，统一安全解码。"""
+    if data is None:
+        return ''
+    if isinstance(data, str):
+        return data
+    for enc in ('utf-8', 'mbcs', 'gbk'):
+        try:
+            return data.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return data.decode('utf-8', 'replace')
+
+
+def run_text(cmd, timeout=30, cwd=None):
+    """执行命令并安全解码输出（不抛 UnicodeDecodeError）。"""
+    try:
+        p = subprocess.run([str(c) for c in cmd], capture_output=True, timeout=timeout, cwd=cwd)
+        return decode_bytes((p.stdout or b'') + (p.stderr or b''))
+    except Exception as e:
+        return 'ERROR: %s' % e
+
+
 def mask_text(s):
     if not isinstance(s, str):
         return s
@@ -123,23 +146,14 @@ def harden_config(path=None):
     ]
     out = []
     for c in cmds:
-        try:
-            r = subprocess.run(c, capture_output=True, text=True, timeout=30)
-            out.append((r.stdout or r.stderr).strip())
-        except Exception as e:
-            out.append(str(e))
+        out.append(run_text(c).strip())
     return '; '.join(out)
 
 
 def clear_clipboard():
     if os.name != 'nt':
         return 'skip (non-windows)'
-    try:
-        subprocess.run(['powershell', '-NoProfile', '-Command', 'Set-Clipboard -Value ""'],
-                       capture_output=True, timeout=20)
-        return 'clipboard cleared'
-    except Exception as e:
-        return 'clipboard clear failed: %s' % e
+    return run_text(['powershell', '-NoProfile', '-Command', 'Set-Clipboard -Value ""']) and 'clipboard cleared' 
 
 
 def check():
