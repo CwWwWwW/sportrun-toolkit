@@ -76,6 +76,7 @@
 | [架构说明](docs/ARCHITECTURE.md) | 目录结构、数据流、模块职责 |
 | [实验数据模板](docs/实验数据模板.json) | 批量接口测试数据格式 |
 | [使用引导](docs/USAGE.md) | 一键命令、首次配置、日常流程、网页配置界面、排障 |
+| [服务端可见内容](docs/SERVER_VISIBLE.md) | 证据版：服务端实际收到的请求/字段/可关联信息与已知差异 |
 | [隐私与痕迹](docs/PRIVACY_AND_TRACES.md) | 本机痕迹最小化、请求一致性、服务端不可消除痕迹说明 |
 | [OPSEC 矩阵](docs/OPSEC_MATRIX.md) | 每个阶段的痕迹清单、处置方式、不可消除项 |
 

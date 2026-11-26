@@ -173,18 +173,32 @@ def trace_report(api=None, egress=False):
     logs = [str(p.relative_to(ROOT)) for p in WORK.rglob('*.log')] if WORK.exists() else []
     report['local_traces'].append({'work_logs': logs, 'work_log_count': len(logs)})
     if api is not None:
+        import requests
         t0 = time.time()
+        headers = {}
+        try:
+            sess = requests.Session()
+            prep = sess.prepare_request(requests.Request(
+                'POST', str(api.cfg.get('api', '')) + '/f/api/getTimeStatus',
+                headers={'User-Agent': str(api.cfg.get('ua', ''))},
+                params={'mobileTime': int(time.time()), 'userid': api.cfg.get('userid', ''),
+                        'openid': api.cfg.get('openid', ''), 'schoolId': api.cfg.get('schoolId', ''), 'runType': '1'}))
+            headers = {k: (privacy.mask_text(v) if k.lower() == 'user-agent' else v) for k, v in prep.headers.items()}
+        except Exception as e:
+            headers = {'error': str(e)}
         r = api.get_time_status()
         dt = round((time.time() - t0) * 1000)
         report['request_view'] = {
             'path': '/f/api/getTimeStatus',
             'method': 'POST',
             'transport': 'query (params in URL)',
-            'headers': {'User-Agent': privacy.mask_text(str(api.cfg.get('ua'))[:80]) + '...',
-                        'Content-Type': 'application/x-www-form-urlencoded' if api.cfg.get('ua') else 'n/a'},
+            'headers': headers,
+            'http_version': 'HTTP/1.1 (requests/urllib3; server raw_version=11)',
+            'cookie': 'none（客户端不复用会话，不回传 Set-Cookie）',
             'params': {'mobileTime': 'now', 'userid': '***', 'openid': '***', 'schoolId': api.cfg.get('schoolId'), 'runType': '1'},
             'latency_ms': dt,
             'retcode': r.get('retcode') if isinstance(r, dict) else None,
+            'note': '以上 header 由与正式请求相同的 PreparedRequest 复现；服务端日志/网关可见 IP、时间、UA、路径、参数、签名。',
         }
         report['notes'].append('服务端可记录：来源 IP、时间、UA、openid/userid、参数、签名、返回码；这些不由客户端控制。')
     if egress:

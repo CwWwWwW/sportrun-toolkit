@@ -56,7 +56,8 @@
     sportrun verify --compare    跑前跑后次数对比（有效次数 +1 = 成功）
     sportrun verify --baseline   记录当前基线
     sportrun api --smoke         34 个只读接口自检
-    sportrun opsec --trace       查看服务端可见指纹与本机痕迹
+    sportrun opsec --trace       查看服务端可见指纹与本机痕迹（真实出站 header）
+    # 详细证据见 docs/SERVER_VISIBLE.md
 
 ## 四点半、网页版配置管理界面
 
