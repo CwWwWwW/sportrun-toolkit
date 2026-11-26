@@ -19,6 +19,8 @@ __pycache__/
 
 # 工具
 tools/gh/
+tools/gh-config/
+gh-config/
 
 # 系统/临时
 Thumbs.db
