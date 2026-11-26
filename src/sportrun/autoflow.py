@@ -140,7 +140,14 @@ def run_auto(opts):
         print('  [警告] 审计链校验失败，请运行 sportrun opsec --audit-verify')
     kind, start = state
     if kind.startswith('wait_') and not opts.now:
-        print('等待到 %s ...' % start.strftime('%Y-%m-%d %H:%M'))
+        remain = (start - datetime.now()).total_seconds()
+        if not (opts.wait or remain <= 3600):
+            print('下个窗口: %s（约 %.1f 小时后）' % (start.strftime('%m-%d %H:%M'), remain / 3600.0))
+            print('查看状态: sportrun status')
+            print('立即开始值守等待: sportrun --wait')
+            print('日常全自动: 由计划任务在窗口前自动启动（06:58 / 09:05）')
+            return 0
+        print('等待到 %s ...（Ctrl+C 可退出）' % start.strftime('%Y-%m-%d %H:%M'))
         try:
             wait_until(start)
         except KeyboardInterrupt:
@@ -307,6 +314,7 @@ def main(argv=None):
     ap.add_argument('--km', type=float, default=None)
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--now', action='store_true', help='不等待，立即尝试当前窗口')
+    ap.add_argument('--wait', action='store_true', help='窗口还远也开始值守等待（默认只在 1 小时内自动等待）')
     ap.add_argument('--yes', action='store_true', help='init 时全部用默认值，不交互')
     ap.add_argument('--install-tasks', action='store_true', help='init 时安装计划任务')
     ap.add_argument('--offline', action='store_true', help='status 不联网')

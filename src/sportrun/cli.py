@@ -30,6 +30,10 @@ def main(argv=None):
     if argv and argv[0] in ('-h', '--help', 'help'):
         print(USAGE)
         return 0
+    if argv and argv[0] in ('-V', '--version', 'version'):
+        from . import __version__
+        print('sportrun-toolkit %s' % __version__)
+        return 0
     if not argv or argv[0].startswith('-'):
         from . import autoflow as auto
         return auto.main(['auto'] + argv) or 0
@@ -54,8 +58,11 @@ def main(argv=None):
         from . import credentials as mod
     elif cmd == 'privacy':
         from . import privacy as mod
-    elif cmd == 'opsec' or cmd == 'trace':
+    elif cmd == 'opsec':
         from . import opsec as mod
+    elif cmd == 'trace':
+        from . import opsec as mod
+        rest = ['--trace']
     else:
         print('未知命令: %s\n' % cmd + USAGE)
         return 2

@@ -22,6 +22,7 @@
 
     # 日常：一条命令自动判断窗口并执行（晨跑/健康跑/等待）
     sportrun
+    sportrun --wait   # 可选：窗口还远也值守等待（挂机）
 
     # 状态 / 引导
     sportrun status
