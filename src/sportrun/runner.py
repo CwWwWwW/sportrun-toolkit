@@ -321,50 +321,89 @@ def _haversine(lng1, lat1, lng2, lat2):
     return 2 * r * math.asin(math.sqrt(h))
 
 
-def build_runpoints(line, start_ts, duration_s, total_m, start_lat, start_lng, samples=30):
-    """生成服务端轨迹文件内容（App 的 runpoints 文本格式）。
+TEMPLATE_PATH = ROOT / 'config' / 'trajectory_template.json'
 
-    每行：numid,longitude,latitude,flag,累计米数,本地时间
-    flag: 4=起点, 1=途中, 3=终点。
-    """
+
+def load_trajectory_template():
+    """读取真实历史轨迹模板（config/trajectory_template.json，点序 [longitude, latitude]）。"""
+    try:
+        data = json.loads(TEMPLATE_PATH.read_text(encoding='utf-8'))
+        pts = [(float(x[0]), float(x[1])) for x in (data.get('points') or [])]
+        return pts if len(pts) >= 2 else None
+    except Exception:
+        return None
+
+
+def _fallback_points(line, start_lat, start_lng):
     pts = [(float(start_lng), float(start_lat))]
     for card in (line.get('lineArray') or []):
         try:
-            lng = float(card.get('longitude')); lat = float(card.get('latitude'))
+            pts.append((float(card.get('longitude')), float(card.get('latitude'))))
         except Exception:
             continue
-        pts.append((lng, lat))
     pts.append((float(start_lng), float(start_lat)))
-    # 去重相邻重复点（起点可能同时是第一个打卡点）
     uniq = [pts[0]]
     for x in pts[1:]:
         if abs(x[0] - uniq[-1][0]) > 1e-9 or abs(x[1] - uniq[-1][1]) > 1e-9:
             uniq.append(x)
     if uniq[-1] != uniq[0]:
         uniq.append(uniq[0])
-    segs = [_haversine(uniq[i][0], uniq[i][1], uniq[i + 1][0], uniq[i + 1][1])
-            for i in range(len(uniq) - 1)]
-    loop_len = sum(segs) or 1.0
-    rows = []
-    n = max(2, samples)
-    t0 = datetime.fromtimestamp(start_ts)
+    return uniq
+
+
+def _sample_polyline(points, n):
+    """按距离等分采样折线，返回 n+1 个点。"""
+    if len(points) < 2:
+        return list(points)
+    segs = [_haversine(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1])
+            for i in range(len(points) - 1)]
+    total = sum(segs) or 1.0
+    out = []
     for i in range(n + 1):
-        dist = loop_len * i / n
+        target = total * i / n
         acc = 0.0
-        lng, lat = uniq[0]
+        lng, lat = points[0]
         for k, seg in enumerate(segs):
-            if dist <= acc + seg or k == len(segs) - 1:
-                t = (dist - acc) / seg if seg else 0.0
+            if target <= acc + seg or k == len(segs) - 1:
+                t = (target - acc) / seg if seg else 0.0
                 t = max(0.0, min(1.0, t))
-                lng = uniq[k][0] + (uniq[k + 1][0] - uniq[k][0]) * t
-                lat = uniq[k][1] + (uniq[k + 1][1] - uniq[k][1]) * t
+                lng = points[k][0] + (points[k + 1][0] - points[k][0]) * t
+                lat = points[k][1] + (points[k + 1][1] - points[k][1]) * t
                 break
             acc += seg
-        flag = 4 if i == 0 else (3 if i == n else 1)
-        ts = t0 + timedelta(seconds=float(duration_s) * i / n)
+        out.append((lng, lat))
+    return out
+
+
+def build_runpoints(line, start_ts, duration_s, total_m, start_lat, start_lng, samples=30):
+    """生成服务端轨迹文件内容（App 的 runpoints 文本格式）。
+
+    优先使用 config/trajectory_template.json 里的**真实历史 GPS 轨迹**（同一跑道），
+    没有模板时退化为"起点 + 打卡点 + 回起点"的闭环路线。
+    每行：numid,longitude,latitude,flag,累计米数,本地时间（flag: 4起点/1途中/3终点）。
+    """
+    template = load_trajectory_template()
+    if template:
+        pts = template
+        log('轨迹使用历史模板: %d 个真实 GPS 点' % len(pts))
+    else:
+        pts = _sample_polyline(_fallback_points(line, start_lat, start_lng), max(2, samples))
+    segs = [_haversine(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
+            for i in range(len(pts) - 1)]
+    total_dist = sum(segs) or 1.0
+    t0 = datetime.fromtimestamp(start_ts)
+    rows = []
+    acc = 0.0
+    n = len(pts)
+    for i, (lng, lat) in enumerate(pts):
+        flag = 4 if i == 0 else (3 if i == n - 1 else 1)
+        frac = acc / total_dist
+        ts = t0 + timedelta(seconds=float(duration_s) * frac)
         local = '%d/%d/%d %02d:%02d:%02d' % (ts.year, ts.month, ts.day, ts.hour, ts.minute, ts.second)
-        meters = round(float(total_m) * i / n, 1)
+        meters = round(float(total_m) * frac, 1)
         rows.append('%d,%.6f,%.6f,%d,%s,%s' % (i, lng, lat, flag, meters, local))
+        if i < len(segs):
+            acc += segs[i]
     return '\r\n'.join(rows)
 
 
