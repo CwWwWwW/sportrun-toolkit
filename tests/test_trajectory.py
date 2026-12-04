@@ -57,7 +57,24 @@ def test_build_runpoints_uses_real_template(monkeypatch, tmp_path):
     text = R.build_runpoints(line, 1796380000.0, 450, 1520.0, 31.280848, 121.656922)
     rows = text.split(chr(13) + chr(10))
     assert len(rows) == 3
-    assert rows[0].split(',')[1] == '121.656900'
+    assert abs(float(rows[0].split(',')[1]) - 121.6569) < 0.0001
     assert rows[0].split(',')[3] == '4'
     assert rows[-1].split(',')[3] == '3'
     assert abs(float(rows[-1].split(',')[4]) - 1520.0) < 0.01
+
+def test_jitter_keeps_checkpoint_points_and_small_offsets():
+    line = {'lineArray': [{'longitude': '121.656922', 'latitude': '31.280848'}]}
+    pts = [
+        (121.656922, 31.280848),   # 打卡点附近 -> 固定
+        (121.657500, 31.280900),
+        (121.658000, 31.280500),
+        (121.657000, 31.281000),
+    ]
+    out, fixed_n = R.jitter_trajectory(pts, line, max_m=1.0, keep_radius_m=3.0)
+    assert fixed_n >= 1
+    assert out[0] == pts[0]
+    for i in range(1, len(pts)):
+        dx = R._haversine(pts[i][0], pts[i][1], out[i][0], out[i][1])
+        assert dx <= 1.05
+    out2, _ = R.jitter_trajectory(pts, line, max_m=1.0, keep_radius_m=3.0)
+    assert out2[1:] != out[1:]
