@@ -91,6 +91,13 @@ def attempt_run(pace_s_per_km=330, target_km=1.52):
     A.log('晨跑后 getHome: runScore=%s retmsg=%s' % (home.get('runScore'), home.get('retmsg')))
     ok = res2.get('retcode') == '000000'
     if ok:
+        try:
+            rp = A.build_runpoints(line, t0, times_sum, total_m, lat, lng)
+            tr = A.upload_trajectory(detail, rp)
+            A.log('晨跑轨迹上传: %s %s' % (tr.get('retcode'), tr.get('retmsg')))
+        except Exception as e:
+            A.log('晨跑轨迹上传异常: %s' % e)
+    if ok:
         A.mark_done('morning', {'detailId': detail, 'mileage': round(total_m / 1000.0, 2),
                                 'ts': time.time(), 'swipeStatus': sw_flag})
         A.save_state({'date': A.date.today().isoformat(),
