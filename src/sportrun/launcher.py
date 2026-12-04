@@ -16,6 +16,49 @@ def _free_port(start=8765):
     return start
 
 
+class _RotatingWriter:
+    def __init__(self, path, max_bytes=5 * 1024 * 1024, backups=3):
+        self.path = path
+        self.max_bytes = max_bytes
+        self.backups = backups
+        self.fp = open(path, 'a', encoding='utf-8', errors='replace', buffering=1)
+
+    def _rotate(self):
+        try:
+            self.fp.close()
+        except Exception:
+            pass
+        try:
+            for i in range(self.backups - 1, 0, -1):
+                src = self.path.with_name(self.path.name + '.%d' % i)
+                dst = self.path.with_name(self.path.name + '.%d' % (i + 1))
+                if src.exists():
+                    dst.unlink(missing_ok=True)
+                    src.rename(dst)
+            if self.path.exists():
+                self.path.replace(self.path.with_name(self.path.name + '.1'))
+        except Exception:
+            pass
+        self.fp = open(self.path, 'a', encoding='utf-8', errors='replace', buffering=1)
+
+    def write(self, text):
+        try:
+            self.fp.write(text)
+            if self.fp.tell() > self.max_bytes:
+                self._rotate()
+        except Exception:
+            pass
+
+    def flush(self):
+        try:
+            self.fp.flush()
+        except Exception:
+            pass
+
+    def isatty(self):
+        return False
+
+
 def _ensure_streams():
     if sys.stdout is not None and sys.stderr is not None:
         return
@@ -23,9 +66,9 @@ def _ensure_streams():
         from .paths import ROOT
         work = ROOT / 'work'
         work.mkdir(parents=True, exist_ok=True)
-        fp = open(work / 'gui.log', 'a', encoding='utf-8', buffering=1)
-        sys.stdout = fp
-        sys.stderr = fp
+        writer = _RotatingWriter(work / 'gui.log')
+        sys.stdout = writer
+        sys.stderr = writer
     except Exception:
         pass
 

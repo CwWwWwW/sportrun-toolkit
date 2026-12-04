@@ -46,6 +46,11 @@ def _request(method, url, **kw):
     """代理策略：配置了 proxies 就只走它（保证出口 IP 固定）；否则直连优先、失败再用本机 Clash。"""
     last = None
     cfg_proxies = _CFG.get('proxies')
+    if isinstance(cfg_proxies, str):
+        try:
+            cfg_proxies = json.loads(cfg_proxies)
+        except Exception:
+            cfg_proxies = None
     candidates = [cfg_proxies] if cfg_proxies else [None, PROXIES]
     for proxies in candidates:
         try:
@@ -504,6 +509,8 @@ def _fallback_points(line, start_lat, start_lng):
             uniq.append(x)
     if uniq[-1] != uniq[0]:
         uniq.append(uniq[0])
+    if len(uniq) < 2:
+        uniq.append((uniq[0][0] + 1e-5, uniq[0][1] + 1e-5))
     return uniq
 
 
@@ -844,6 +851,7 @@ def cmd_check(campus):
             line.get('lineId'), line.get('latitude'), line.get('longitude'),
             [(c.get('deviceId'), c.get('latitude'), c.get('longitude')) for c in line.get('lineArray', [])]))
     print('=' * 60)
+    return True
 
 
 def main(argv=None):

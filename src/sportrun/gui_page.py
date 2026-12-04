@@ -156,12 +156,14 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
   <section class="card" id="anchor-status"><h2>实时状态对照</h2>{{status_grid}}</section>
   <section class="card" id="anchor-actions"><h2>全部命令按钮</h2>{{repair_buttons}}</section>
   <section class="card" id="anchor-output"><h2>执行输出（实时）</h2>
-    <div class="row"><button class="ghost" onclick="refreshStatus()">刷新状态</button><span class="muted" id="job-hint">点击任意按钮开始执行，输出会实时显示在下方。</span></div>
+    <div class="row"><button class="ghost" onclick="refreshStatus()">刷新状态</button>
+    <button class="ghost" id="cancelJob" onclick="cancelCurrentJob()">取消当前任务</button>
+    <span class="muted" id="job-hint">点击任意按钮开始执行，输出会实时显示在下方。</span></div>
     <pre class="code" id="jobOut">（暂无输出）</pre>
   </section>
   <section class="card" id="anchor-deploy"><h2>部署 / 重新部署指引</h2>
     <ol class="guide">
-      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64-v0.2.1.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
+      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64-v0.2.2.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
       <li><b>源码方式</b>：git clone → 双击 install.cmd（或 python -m pip install -e .）→ 双击 run_gui.cmd。</li>
       <li><b>缺环境/缺 key</b>：在页面点「环境重建检查」，或命令行运行 sportrun bootstrap（源码版；绿色版请用已有 config/work 迁移）。</li>
       <li><b>更新微信/小程序后</b>：点「一键诊断」→「一键修复」→「检测更新/状态诊断」。</li>
@@ -197,6 +199,7 @@ document.querySelectorAll('.sub button').forEach(function(btn){
   });
 });
 function setText(id, text){ var el = document.getElementById(id); if (el) el.textContent = text; }
+var currentJobId = null;
 async function refreshStatus(){
   try {
     var r = await fetch('/api/status');
@@ -229,6 +232,7 @@ async function refreshStatus(){
   }
 }
 async function pollJob(id, outId){
+  currentJobId = id;
   var pre = document.getElementById(outId || 'jobOut');
   var timer = setInterval(async function(){
     try {
@@ -239,10 +243,26 @@ async function pollJob(id, outId){
       if (j.status !== 'running') {
         clearInterval(timer);
         pre.textContent += '\n\n[任务结束 status=' + j.status + ']';
+        if (j.name) { setText('state-' + j.name, j.status === 'done' ? '完成' : (j.status === 'cancelled' ? '已取消' : '失败/查看输出')); }
+        currentJobId = null;
         refreshStatus();
       }
     } catch (e) { clearInterval(timer); }
   }, 1200);
+}
+async function cancelCurrentJob(){
+  if (!currentJobId) { setText('job-hint', '当前没有正在执行的任务'); return; }
+  try {
+    var fd = new FormData();
+    fd.append('csrf', CSRF);
+    fd.append('id', currentJobId);
+    var r = await fetch('/api/job/cancel', {method:'POST', body: fd});
+    if (!r.ok) { throw new Error('HTTP ' + r.status); }
+    var j = await r.json();
+    setText('job-hint', j.cancelled ? '已请求取消当前任务…' : '任务已结束或无法取消');
+  } catch (e) {
+    setText('job-hint', '取消失败：' + e);
+  }
 }
 async function runAction(action, outId){
   var btn = document.querySelector('.action-btn[data-action="' + action + '"]');
@@ -252,6 +272,7 @@ async function runAction(action, outId){
     fd.append('action', action);
     setText('job-hint', '正在启动任务：' + action);
     if (btn) { btn.disabled = true; }
+    setText('state-' + action, '执行中…');
     var r = await fetch('/api/action', {method:'POST', body: fd});
     if (!r.ok) { throw new Error('HTTP ' + r.status); }
     var j = await r.json();

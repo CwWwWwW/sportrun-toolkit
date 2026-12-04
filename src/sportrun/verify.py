@@ -65,8 +65,15 @@ def main(argv=None):
         base_morning = (snap.get('personal') or {}).get('morningRunCount') or 0
         print('watching every %ss, baseline valid=%s morning=%s' % (args.watch, base_count, base_morning))
         while True:
-            time.sleep(args.watch)
-            s = snapshot()
+            try:
+                time.sleep(args.watch)
+                s = snapshot()
+            except KeyboardInterrupt:
+                print('已停止 watch')
+                return 130
+            except Exception as e:
+                print('watch 读取失败（%.0fs 后重试）: %s' % (min(args.watch, 30), e))
+                continue
             v = (s.get('personal') or {}).get('validCount') or 0
             m = (s.get('personal') or {}).get('morningRunCount') or 0
             print(datetime.now().strftime('%H:%M:%S'), 'valid=%s morning=%s runScore=%s' % (

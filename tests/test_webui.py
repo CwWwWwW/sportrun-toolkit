@@ -215,3 +215,33 @@ def test_malformed_content_length(web):
                      + b'\r\nContent-Length: abc\r\n\r\n')
         data = sock.recv(4096)
     assert b'400' in data
+
+
+def test_cancel_job(web, monkeypatch):
+    import time
+    url, srv, cfg, tmp = web
+
+    def spin():
+        for _ in range(5000):
+            time.sleep(0.01)
+
+    monkeypatch.setitem(webui.ACTION_FUNCS, 'spin_test', spin)
+    page = _get(url)
+    token = _csrf(page)
+    code, body = _http_response(url + 'api/action', 'POST',
+                                {'csrf': token, 'action': 'spin_test'})
+    assert code == 200
+    job_id = json.loads(body)['id']
+    time.sleep(0.5)
+    code, res = _http_response(url + 'api/job/cancel', 'POST',
+                               {'csrf': token, 'id': job_id})
+    assert code == 200
+    assert json.loads(res)['cancelled'] is True
+    job = {}
+    for _ in range(50):
+        _, raw = _http_response(url + 'api/job?id=' + urllib.parse.quote(job_id))
+        job = json.loads(raw)
+        if job.get('status') != 'running':
+            break
+        time.sleep(0.1)
+    assert job.get('status') == 'cancelled'

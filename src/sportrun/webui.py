@@ -8,12 +8,14 @@
 - 内置 10 个真实设备机型档案，一键统 brand/model/UA；
 - 保存后自动收紧配置 ACL 并写审计链。
 """
-import contextlib, html, json, os, secrets, sys, tempfile, threading, time, traceback, urllib.parse, webbrowser
+import contextlib, ctypes, html, json, os, secrets, sys, tempfile, threading, time, traceback, urllib.parse, webbrowser
 from datetime import datetime
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .paths import ROOT
+
+_REAL_STDERR = sys.stderr
 CONFIG = ROOT / 'config/sportrun.json'
 ACCOUNTS = ROOT / 'config/accounts.json'
 AUDIT = ROOT / 'work/audit.jsonl'
@@ -316,6 +318,7 @@ from .gui_page import PAGE  # noqa: E402
 JOBS = {}
 JOBS_LOCK = threading.Lock()
 JOB_RUN_LOCK = threading.Lock()
+JOB_THREADS = {}
 MAX_JOBS = 50
 LAST_LIVE = {}
 ACTION_FUNCS = {}
@@ -361,19 +364,49 @@ def _start_job(name, fn, timeout=None):
             with JOB_RUN_LOCK:
                 with contextlib.redirect_stdout(writer), contextlib.redirect_stderr(writer):
                     result = fn()
-        except Exception:
-            status = 'failed'
-            writer.write(chr(10) + '[异常]' + chr(10) + traceback.format_exc())
+        except BaseException:
+            with JOBS_LOCK:
+                job = JOBS.get(job_id) or {}
+                cancelled = bool(job.get('cancel_requested'))
+            status = 'cancelled' if cancelled else 'failed'
+            if cancelled:
+                writer.write(chr(10) + '[任务已取消]' + chr(10))
+            else:
+                writer.write(chr(10) + '[异常]' + chr(10) + traceback.format_exc())
         with JOBS_LOCK:
             job = JOBS.get(job_id)
             if job is not None:
                 out = job.get('output') or ''
                 if len(out) > 80000:
                     out = out[-80000:] + chr(10) + '[...输出已截断...]'
+                if job.get('cancel_requested') and status == 'running':
+                    status = 'cancelled'
                 job.update(status=status, finished=time.time(), result=result, output=out)
+        JOB_THREADS.pop(job_id, None)
 
-    threading.Thread(target=runner, daemon=True).start()
+    thread = threading.Thread(target=runner, daemon=True)
+    JOB_THREADS[job_id] = thread
+    thread.start()
     return job_id
+
+
+def cancel_job(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job is None:
+            return False
+        if job.get('status') != 'running':
+            return False
+        job['cancel_requested'] = True
+        thread = JOB_THREADS.get(job_id)
+    if thread is not None and thread.ident:
+        try:
+            ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread.ident),
+                                                      ctypes.py_object(KeyboardInterrupt))
+            return True
+        except Exception:
+            pass
+    return False
 
 
 def _fmt(data, limit=6000):
@@ -890,8 +923,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         try:
-            if sys.stderr is not None:
-                sys.stderr.write('%s %s\n' % (datetime.now().strftime('%H:%M:%S'), fmt % args))
+            if _REAL_STDERR is not None:
+                _REAL_STDERR.write('%s %s\n' % (datetime.now().strftime('%H:%M:%S'), fmt % args))
         except Exception:
             pass
 
@@ -905,6 +938,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('X-Frame-Options', 'DENY')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
             self.end_headers()
             self.wfile.write(data)
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError, OSError):
@@ -932,6 +966,10 @@ class Handler(BaseHTTPRequestHandler):
                 job_id = (q.get('id') or [''])[0]
                 with JOBS_LOCK:
                     job = dict(JOBS.get(job_id) or {})
+                if job.get('result') is not None:
+                    raw = json.dumps(job['result'], ensure_ascii=False)
+                    if len(raw) > 20000:
+                        job['result'] = {'truncated': True, 'preview': raw[:20000]}
                 self._send(200, json.dumps(job, ensure_ascii=False), 'application/json; charset=utf-8')
                 return
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -966,6 +1004,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if form.get('csrf') != self.server.csrf:
             self._send(403, 'CSRF token 无效，请刷新页面重试。')
+            return
+        if path == '/api/job/cancel':
+            job_id = form.get('id', '')
+            ok = cancel_job(job_id)
+            self._send(200, json.dumps({'cancelled': bool(ok)}, ensure_ascii=False),
+                       'application/json; charset=utf-8')
             return
         if path == '/api/action':
             action = form.get('action', '')
@@ -1143,13 +1187,25 @@ def create_server(port=0):
     return srv
 
 
+
+
 def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description='本地网页版个人配置/账号管理界面')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--no-browser', action='store_true')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
-    srv = create_server(args.port)
+    srv = None
+    last_err = None
+    for port in range(args.port, args.port + 30):
+        try:
+            srv = create_server(port)
+            break
+        except OSError as e:
+            last_err = e
+    if srv is None:
+        print('无法监听 127.0.0.1:%s-%s：%s' % (args.port, args.port + 29, last_err))
+        return 1
     url = 'http://127.0.0.1:%d/' % srv.server_address[1]
     print('配置与账号管理界面: %s' % url)
     print('按 Ctrl+C 停止')
@@ -1162,6 +1218,11 @@ def main(argv=None):
         srv.serve_forever()
     except KeyboardInterrupt:
         print('已停止')
+    finally:
+        try:
+            srv.server_close()
+        except Exception:
+            pass
     return 0
 
 

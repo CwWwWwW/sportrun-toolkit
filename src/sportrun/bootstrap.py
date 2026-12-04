@@ -37,14 +37,14 @@ def _load_wmpfdbg_pin():
         data = json.loads(pin_path.read_text(encoding='utf-8'))
         url = data.get('archive_url') or (
             'https://codeload.github.com/%s/zip/%s' % (data['repo'], data['ref']))
-        return url, data.get('ref', '')
+        return url, data.get('ref', ''), (data.get('sha256') or '').lower()
     except Exception as e:
         log('无法读取 WMPFDebugger 固定版本文件: %s (%s)' % (pin_path, e))
         log('为安全起见不会回退到 main 分支；请恢复 tools/WMPFDEBUGGER_PIN.json 后再重建。')
-        return None, ''
+        return None, '', ''
 
 
-WMPFDBG_URL, WMPFDBG_REF = _load_wmpfdbg_pin()
+WMPFDBG_URL, WMPFDBG_REF, WMPFDBG_SHA = _load_wmpfdbg_pin()
 
 
 def log(msg):
@@ -73,6 +73,53 @@ def run(cmd, cwd=None, env=None, timeout=1800, capture=True):
     except Exception as e:
         log('命令失败: %s' % e)
         return -1
+
+
+
+def _run_py_module(module_name, argv=None, cwd=None, timeout=300):
+    """frozen 下不能 re-run sportrun.exe，改为进程内调用模块 main。"""
+    if _frozen():
+        import importlib
+        import inspect
+        try:
+            mod = importlib.import_module('sportrun.' + module_name)
+            fn = getattr(mod, 'main')
+            try:
+                accepts = 'argv' in inspect.signature(fn).parameters
+            except Exception:
+                accepts = False
+            rc = fn(argv or []) if accepts else fn()
+            return int(rc or 0)
+        except SystemExit as e:
+            return int(e.code or 0)
+        except Exception as e:
+            log('模块 %s 执行失败: %s' % (module_name, e))
+            return 1
+    return run([PY, '-m', 'sportrun.' + module_name] + list(argv or []), cwd=cwd or BASE, timeout=timeout)
+
+
+def _run_tool_script(script, args=None, timeout=600):
+    """frozen 下用 runpy 执行随包 tools 脚本；源码模式走子进程。"""
+    script = Path(script)
+    args = list(args or [])
+    if not script.exists():
+        log('缺少工具脚本: %s' % script)
+        return 1
+    if _frozen():
+        import runpy
+        old = sys.argv
+        try:
+            sys.argv = [str(script)] + args
+            runpy.run_path(str(script), run_name='__main__')
+            return 0
+        except SystemExit as e:
+            return int(e.code or 0)
+        except Exception as e:
+            log('工具脚本 %s 执行失败: %s' % (script.name, e))
+            return 1
+        finally:
+            sys.argv = old
+    return run([PY, str(script)] + args, cwd=BASE, timeout=timeout)
 
 
 def py_ok(module):
@@ -273,6 +320,18 @@ def ensure_wmpfdebugger(node, do):
         if not download(WMPFDBG_URL, zip_path):
             log('WMPFDebugger 下载失败（需要能访问 GitHub）')
             return None
+        if WMPFDBG_SHA:
+            actual = _sha256_file(zip_path)
+            if actual.lower() != WMPFDBG_SHA:
+                log('WMPFDebugger 校验失败：期望 %s，实际 %s' % (WMPFDBG_SHA, actual))
+                try:
+                    zip_path.unlink()
+                except Exception:
+                    pass
+                return None
+            log('WMPFDebugger 压缩包 SHA256 校验通过')
+        else:
+            log('警告：pin 文件未提供 sha256，跳过压缩包校验')
         WORK.mkdir(exist_ok=True)
         _audit('download', {'file': 'WMPFDebugger.zip', 'sha256': _sha256_file(zip_path), 'source': WMPFDBG_URL})
         with zipfile.ZipFile(zip_path) as z:
@@ -338,7 +397,7 @@ def ensure_offsets(dbg, runtime_dir, version, do):
     if not gen.exists():
         log('缺少 %s' % gen); return False
     gen_dir = WORK / 'generated_configs'
-    rc = run([PY, gen, str(runtime_dir), '--output-dir', str(gen_dir)])
+    rc = _run_tool_script(gen, [str(runtime_dir), '--output-dir', str(gen_dir)])
     cand = gen_dir / ('addresses.%d.json' % version)
     if rc != 0 or not cand.exists():
         log('偏移生成失败，请手动适配 WMPF %d' % version); return False
@@ -422,12 +481,12 @@ def prepare_sources():
     ok = True
     app = ver_dir / '__APP__.wxapkg'
     if app.exists():
-        run([PY, '-m', 'sportrun.wxapkg', 'unpack', str(app), str(BASE / 'app_src_v58'), '--appid', APPID], cwd=BASE)
+        _run_py_module('wxapkg', ['unpack', str(app), str(BASE / 'app_src_v58'), '--appid', APPID], cwd=BASE)
     else:
         ok = False
     sub = ver_dir / '_module-run_.wxapkg'
     if sub.exists():
-        run([PY, '-m', 'sportrun.wxapkg', 'unpack', str(sub), str(BASE / 'app_src_module_run'), '--appid', APPID], cwd=BASE)
+        _run_py_module('wxapkg', ['unpack', str(sub), str(BASE / 'app_src_module_run'), '--appid', APPID], cwd=BASE)
     return ok
 
 
@@ -436,7 +495,7 @@ def rebuild_registry():
     for script in ('dump_endpoints.py', 'extract_api_spec.py', 'build_registry.py', 'gen_api_doc.py'):
         p = TOOLS / script
         if p.exists():
-            if run([PY, str(p)], cwd=BASE) != 0:
+            if _run_tool_script(p) != 0:
                 ok = False
         else:
             log('缺少 %s' % script); ok = False
@@ -449,7 +508,7 @@ def refresh_credentials_interactive(do):
     if not do:
         return False
     ask('SportRun 已打开后按回车继续', 'ok')
-    rc = run([PY, '-m', 'sportrun.credentials'], cwd=BASE, timeout=180)
+    rc = _run_py_module('credentials', cwd=BASE, timeout=180)
     if rc == 0:
         log('openid/userid 获取成功')
         return True
@@ -461,8 +520,8 @@ def verify(do):
     log('==== 自检 ====')
     if not do:
         return False
-    rc1 = run([PY, '-m', 'sportrun.api', '--smoke'], cwd=BASE, timeout=300)
-    rc2 = run([PY, '-m', 'sportrun.runner', '--check'], cwd=BASE, timeout=180)
+    rc1 = _run_py_module('api', ['--smoke'], cwd=BASE, timeout=300)
+    rc2 = _run_py_module('runner', ['--check'], cwd=BASE, timeout=180)
     return rc1 == 0 and rc2 == 0
 
 
@@ -472,10 +531,6 @@ def main(argv=None):
     ap.add_argument('--skip-credentials', action='store_true', help='只重建 key/接口，不重新登录')
     args = ap.parse_args(argv)
     do = not args.check
-    if do and _frozen():
-        log('绿色版不能执行环境重建/下载/安装（缺少源码与 Python 环境）。')
-        log('请使用源码版: pip install -e ".[tools]"，然后运行 sportrun bootstrap')
-        return 2
     log('模式: %s' % ('只检查' if args.check else '执行重建'))
     ok = {}
     ok['python'] = ensure_python_deps(do)
@@ -495,7 +550,7 @@ def main(argv=None):
         ok['debugger_running'] = port_open(62000)
     ok['packages'] = ensure_packages(do)
     if ok['packages'] and do:
-        ok['keys'] = run([PY, '-m', 'sportrun.keys'], cwd=BASE, timeout=180) == 0
+        ok['keys'] = _run_py_module('keys', cwd=BASE, timeout=180) == 0
         ok['sources'] = prepare_sources()
         ok['registry'] = rebuild_registry()
         if not args.skip_credentials:

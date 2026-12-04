@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """OPSEC：设备指纹一致性、可验证审计日志、运行时痕迹清理、服务端可见指纹报告。"""
-import hashlib, json, shutil, subprocess, sys, threading, time
+import hashlib, hmac, json, secrets, shutil, subprocess, sys, threading, time
 from datetime import datetime
 
 from .paths import ROOT
@@ -96,10 +96,30 @@ def _last_hash():
 
 
 _AUDIT_LOCK = threading.Lock()
+AUDIT_KEY = WORK / '.audit.key'
+
+
+def _audit_key():
+    try:
+        if AUDIT_KEY.exists():
+            key = AUDIT_KEY.read_text(encoding='utf-8').strip()
+            if len(key) >= 32:
+                return key.encode('utf-8')
+        WORK.mkdir(parents=True, exist_ok=True)
+        key = secrets.token_hex(32)
+        AUDIT_KEY.write_text(key, encoding='utf-8')
+        try:
+            from . import privacy
+            privacy.harden_config(AUDIT_KEY)
+        except Exception:
+            pass
+        return key.encode('utf-8')
+    except Exception:
+        return None
 
 
 def audit_event(kind, detail=None):
-    """追加防篡改哈希链事件：hash = sha256(prev_hash + 规范化内容)。"""
+    """追加哈希链事件：新事件 HMAC-SHA256（本机密钥），兼容旧 SHA256 事件。"""
     from . import privacy
     with _AUDIT_LOCK:
         WORK.mkdir(parents=True, exist_ok=True)
@@ -107,9 +127,14 @@ def audit_event(kind, detail=None):
         body = {'ts': datetime.now().isoformat(timespec='seconds'), 'kind': kind,
                 'detail': privacy.redact_obj(detail or {}), 'prev': prev}
         canon = json.dumps(body, ensure_ascii=False, sort_keys=True)
-        body['hash'] = _sha256(prev + canon)
+        key = _audit_key()
+        if key:
+            body['alg'] = 'hmac-sha256'
+            body['hash'] = hmac.new(key, (prev + canon).encode('utf-8'), hashlib.sha256).hexdigest()
+        else:
+            body['hash'] = _sha256(prev + canon)
         with open(AUDIT, 'a', encoding='utf-8') as f:
-            f.write(json.dumps(body, ensure_ascii=False, sort_keys=True) + '\n')
+            f.write(json.dumps(body, ensure_ascii=False, sort_keys=True) + chr(10))
         return body['hash']
 
 
@@ -126,10 +151,15 @@ def verify_audit():
         except Exception:
             return {'ok': False, 'events': n, 'error': 'malformed line %d' % (n + 1)}
         stored = ev.pop('hash', '')
+        alg = ev.pop('alg', '')
         if ev.get('prev') != prev:
             return {'ok': False, 'events': n, 'error': 'broken chain at event %d' % (n + 1)}
         canon = json.dumps(ev, ensure_ascii=False, sort_keys=True)
-        if _sha256(prev + canon) != stored:
+        if alg == 'hmac-sha256':
+            key = _audit_key()
+            if not key or hmac.new(key, (prev + canon).encode('utf-8'), hashlib.sha256).hexdigest() != stored:
+                return {'ok': False, 'events': n, 'error': 'hmac mismatch at event %d' % (n + 1)}
+        elif _sha256(prev + canon) != stored:
             return {'ok': False, 'events': n, 'error': 'hash mismatch at event %d' % (n + 1)}
         prev = stored
         n += 1

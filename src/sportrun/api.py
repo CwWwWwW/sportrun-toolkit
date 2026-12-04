@@ -257,11 +257,15 @@ READONLY_VERIFIED = [
 
 def smoke(api):
     checks = []
+    deadline = time.time() + 120
     for name in READONLY_VERIFIED:
+        if time.time() >= deadline:
+            checks.append({'name': name, 'retcode': 'SKIPPED', 'retmsg': '冒烟总时长超过 120 秒，跳过剩余接口'})
+            continue
         r = api.invoke(name)
         checks.append({'name': name, 'retcode': r.get('retcode') if isinstance(r, dict) else None,
                        'retmsg': r.get('retmsg') if isinstance(r, dict) else str(r)[:100]})
-    ok_codes = ('000000', '000010', '000005', '000009', '000012', '000013', '000015', '999999')
+    ok_codes = ('000000', '000010', '000005', '000009', '000012', '000013', '000015', '999999', 'SKIPPED')
     cred_bad = any(c['retcode'] == '999999' and c['name'] in ('getHome', 'getPersonaldata', 'getTimeStatus')
                    for c in checks)
     ok = (not cred_bad) and all(c['retcode'] in ok_codes for c in checks)

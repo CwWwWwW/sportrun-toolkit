@@ -1,6 +1,7 @@
 ﻿param(
     [string]$HealthTime = "09:05",
-    [string]$MorningTime = "06:58"
+    [string]$MorningTime = "06:58",
+    [switch]$DryRun
 )
 $ErrorActionPreference = "Stop"
 if ($HealthTime -notmatch "^\d{2}:\d{2}$" -or $MorningTime -notmatch "^\d{2}:\d{2}$") {
@@ -13,14 +14,20 @@ if (-not (Test-Path $HealthCmd) -or -not (Test-Path $MorningCmd)) {
     Write-Error "缺少 scripts/run_health.cmd 或 run_morning.cmd"; exit 1
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "work") | Out-Null
-$health = [char]34 + $HealthCmd + [char]34
-$morning = [char]34 + $MorningCmd + [char]34
-schtasks /Create /TN "SportRunAutoHealthRun" /TR $health /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST $HealthTime /F | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Error "注册 SportRunAutoHealthRun 失败（可能需要管理员权限）"; exit 1 }
-schtasks /Create /TN "SportRunAutoMorningRun" /TR $morning /SC WEEKLY /D TUE,WED,THU,FRI /ST $MorningTime /F | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Error "注册 SportRunAutoMorningRun 失败（可能需要管理员权限）"; exit 1 }
-schtasks /Query /TN "SportRunAutoHealthRun" /FO LIST | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Error "计划任务校验失败"; exit 1 }
-Get-ScheduledTask -TaskName "SportRunAuto*" -ErrorAction SilentlyContinue | Select-Object TaskName,State | Format-Table -AutoSize
-Write-Output "已注册计划任务: SportRunAutoHealthRun / SportRunAutoMorningRun"
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+$healthAction = New-ScheduledTaskAction -Execute $HealthCmd
+$morningAction = New-ScheduledTaskAction -Execute $MorningCmd
+$healthTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At $HealthTime
+$morningTrigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Tuesday,Wednesday,Thursday,Friday -At $MorningTime
+if ($DryRun) {
+    Write-Output "DRYRUN health: $HealthCmd @ $HealthTime (WakeToRun/StartWhenAvailable)"
+    Write-Output "DRYRUN morning: $MorningCmd @ $MorningTime (WakeToRun/StartWhenAvailable)"
+    exit 0
+}
+Register-ScheduledTask -TaskName "SportRunAutoHealthRun" -Action $healthAction -Trigger $healthTrigger -Settings $settings -Force | Out-Null
+Register-ScheduledTask -TaskName "SportRunAutoMorningRun" -Action $morningAction -Trigger $morningTrigger -Settings $settings -Force | Out-Null
+$tasks = Get-ScheduledTask -TaskName "SportRunAuto*" -ErrorAction SilentlyContinue
+$tasks | Select-Object TaskName,State | Format-Table -AutoSize
+if (-not $tasks) { Write-Error "计划任务注册失败"; exit 1 }
+Write-Output "已注册计划任务（启用唤醒/错过补跑）: SportRunAutoHealthRun / SportRunAutoMorningRun"
 exit 0

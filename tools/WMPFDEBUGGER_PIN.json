@@ -1,8 +1,9 @@
 {
-  "repo": "evi0s/WMPFDebugger",
-  "ref": "9be0b2d0bd9875bd21a104a2279ad4304b46388b",
-  "archive_url": "https://codeload.github.com/evi0s/WMPFDebugger/zip/9be0b2d0bd9875bd21a104a2279ad4304b46388b",
-  "pinned_at": "2026-11-27",
-  "note": "第三方调试工具，不随本仓库分发；bootstrap 按此 commit 下载后 npm install。升级前先验证与当前 WMPF 版本的兼容性。",
-  "license": "see upstream repository"
+ "repo": "evi0s/WMPFDebugger",
+ "ref": "9be0b2d0bd9875bd21a104a2279ad4304b46388b",
+ "archive_url": "https://codeload.github.com/evi0s/WMPFDebugger/zip/9be0b2d0bd9875bd21a104a2279ad4304b46388b",
+ "pinned_at": "2026-11-27",
+ "note": "第三方调试工具，不随本仓库分发；bootstrap 按此 commit 下载后 npm install。升级前先验证与当前 WMPF 版本的兼容性。",
+ "license": "see upstream repository",
+ "sha256": "8eb184515e5202d7078ee4ed3a350d93e4a16f226ebcf33d6df1a8cd610d7377"
 }

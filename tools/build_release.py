@@ -64,7 +64,8 @@ def assemble(version):
     if template.exists():
         shutil.copy2(template, rel / 'config' / 'trajectory_template.json')
     shutil.copy2(ROOT / 'data' / 'sportrun_endpoints.json', rel / 'data' / 'sportrun_endpoints.json')
-    for name in ('cdp_wxlogin.js', 'WMPFDEBUGGER_PIN.json'):
+    for name in ('cdp_wxlogin.js', 'WMPFDEBUGGER_PIN.json', 'flue_universal.py',
+                 'dump_endpoints.py', 'extract_api_spec.py', 'build_registry.py', 'gen_api_doc.py'):
         shutil.copy2(ROOT / 'tools' / name, rel / 'tools' / name)
     for script in ('run_health.cmd', 'run_morning.cmd', 'install_tasks.ps1', 'purge.ps1', 'uninstall.ps1'):
         src = ROOT / 'scripts' / script
@@ -112,6 +113,15 @@ def verify(rel, zpath):
     for r in required:
         if '%s/%s' % (rel.name, r) not in names:
             raise SystemExit('zip 缺少: %s' % r)
+    for p in rel.rglob('*'):
+        if p.suffix.lower() in ('.py', '.js', '.json', '.txt', '.cmd', '.ps1', '.md') and p.is_file():
+            try:
+                text = p.read_text(encoding='utf-8', errors='ignore')
+            except Exception:
+                continue
+            for bad in ('C:/Users/', 'C:\\Users\\', 'E:\\python'):
+                if bad in text:
+                    raise SystemExit('发布包含开发机绝对路径 %s: %s' % (bad, p))
     print('发布校验通过:', zpath)
 
 
@@ -122,6 +132,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
     DIST.mkdir(exist_ok=True)
     version = read_version()
+    pyproject = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+    if ('version = "%s"' % version) not in pyproject:
+        raise SystemExit('版本不一致：__init__=%s，pyproject 未同步' % version)
     print('版本:', version)
     if not args.skip_build:
         build_exe()
