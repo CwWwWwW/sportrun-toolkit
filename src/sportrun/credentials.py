@@ -12,7 +12,7 @@ from . import privacy
 CFG_PATH = ROOT / 'config/sportrun.json'
 
 
-def main():
+def main(argv=None):
     node = subprocess.run(['node', str(ROOT / 'tools' / 'cdp_wxlogin.js')],
                           capture_output=True, text=True, errors='replace', timeout=60)
     print(node.stdout.strip())

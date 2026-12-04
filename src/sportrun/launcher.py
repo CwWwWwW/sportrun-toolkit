@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """GUI 启动器：打开本地控制台页面（Release exe 与 sportrun-gui 入口）。"""
-import socket, sys, traceback, webbrowser
+import socket, sys, traceback
 from pathlib import Path
 
 
@@ -36,11 +36,8 @@ def main(argv=None):
     from . import webui
     port = _free_port()
     args = ['--port', str(port)]
-    if '--no-browser' not in argv:
-        try:
-            webbrowser.open('http://127.0.0.1:%d/' % port)
-        except Exception:
-            pass
+    if '--no-browser' in argv:
+        args.append('--no-browser')
     return webui.main(args)
 
 

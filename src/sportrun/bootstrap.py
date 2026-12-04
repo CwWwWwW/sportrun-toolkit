@@ -31,15 +31,17 @@ PY = sys.executable or 'python'
 LOCAL_PROXY = 'http://127.0.0.1:7897'
 GH_DEPS = ['pycryptodome', 'requests', 'pefile', 'capstone']
 def _load_wmpfdbg_pin():
-    """读取源码锁定的 WMPFDebugger commit（供应链固定版本）。"""
-    pin_path = Path(__file__).resolve().parents[2] / 'tools' / 'WMPFDEBUGGER_PIN.json'
+    """读取锁定的 WMPFDebugger commit（供应链固定版本；失败不回落 main）。"""
+    pin_path = BASE / 'tools' / 'WMPFDEBUGGER_PIN.json'
     try:
         data = json.loads(pin_path.read_text(encoding='utf-8'))
         url = data.get('archive_url') or (
             'https://codeload.github.com/%s/zip/%s' % (data['repo'], data['ref']))
         return url, data.get('ref', '')
-    except Exception:
-        return ('https://codeload.github.com/evi0s/WMPFDebugger/zip/refs/heads/main', 'main')
+    except Exception as e:
+        log('无法读取 WMPFDebugger 固定版本文件: %s (%s)' % (pin_path, e))
+        log('为安全起见不会回退到 main 分支；请恢复 tools/WMPFDEBUGGER_PIN.json 后再重建。')
+        return None, ''
 
 
 WMPFDBG_URL, WMPFDBG_REF = _load_wmpfdbg_pin()
@@ -81,23 +83,35 @@ def py_ok(module):
         return False
 
 
+def _frozen():
+    return bool(getattr(sys, 'frozen', False))
+
+
 def ensure_python_deps(do):
     missing = []
-    if not py_ok('Crypto'):
-        missing.append('pycryptodome')
-    if not py_ok('requests'):
-        missing.append('requests')
-    if not py_ok('pefile'):
-        missing.append('pefile')
-    if not py_ok('capstone'):
-        missing.append('capstone')
-    if not missing:
+    for mod, pkg in (('Crypto', 'pycryptodome'), ('requests', 'requests')):
+        if not py_ok(mod):
+            missing.append(pkg)
+    if missing:
+        log('缺少 Python 运行依赖: %s' % ', '.join(missing))
+        if not do:
+            return False
+        if _frozen():
+            log('绿色版无法用 pip 安装依赖；请改用源码版: pip install -e ".[tools]"')
+            return False
+        return run([PY, '-m', 'pip', 'install', '--disable-pip-version-check'] + missing) == 0
+    if _frozen():
+        log('Python 运行依赖齐全（绿色版内置）')
+        log('提示：pefile/capstone 仅源码版重建偏移时使用，绿色版跳过')
+        return True
+    tools_missing = [pkg for mod, pkg in (('pefile', 'pefile'), ('capstone', 'capstone')) if not py_ok(mod)]
+    if not tools_missing:
         log('Python 依赖齐全')
         return True
-    log('缺少 Python 依赖: %s' % ', '.join(missing))
+    log('缺少可选工具依赖: %s' % ', '.join(tools_missing))
     if not do:
         return False
-    return run([PY, '-m', 'pip', 'install', '--disable-pip-version-check'] + missing) == 0
+    return run([PY, '-m', 'pip', 'install', '--disable-pip-version-check'] + tools_missing) == 0
 
 
 def node_version(path):
@@ -234,6 +248,16 @@ def npm_cmd(node):
     return shutil.which('npm')
 
 
+def _locate_wmpfdbg_extracted(root):
+    """在 work/ 下寻找 WMPFDebugger-* 解压目录（codeload 按 commit 命名）。"""
+    try:
+        cands = [p for p in Path(root).glob('WMPFDebugger-*') if p.is_dir()]
+    except Exception:
+        return None
+    cands.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return cands[0] if cands else None
+
+
 def ensure_wmpfdebugger(node, do):
     dbg = WORK / 'WMPFDebugger-main'
     if (dbg / 'src' / 'index.ts').exists() and (dbg / 'frida' / 'hook.js').exists():
@@ -242,6 +266,9 @@ def ensure_wmpfdebugger(node, do):
         log('缺少 WMPFDebugger 源码')
         if not do:
             return dbg if (dbg / 'src' / 'index.ts').exists() else None
+        if not WMPFDBG_URL:
+            log('WMPFDebugger 固定版本未知（缺少 pin 文件），已中止下载，避免拉取未固定代码。')
+            return None
         zip_path = WORK / 'WMPFDebugger.zip'
         if not download(WMPFDBG_URL, zip_path):
             log('WMPFDebugger 下载失败（需要能访问 GitHub）')
@@ -254,6 +281,19 @@ def ensure_wmpfdebugger(node, do):
             zip_path.unlink()
         except Exception:
             pass
+        # codeload 按 commit 打包，解压目录为 WMPFDebugger-<sha>；统一重命名到固定路径
+        found = _locate_wmpfdbg_extracted(WORK)
+        if found is not None:
+            if found != dbg:
+                try:
+                    if dbg.exists():
+                        shutil.rmtree(dbg)
+                    found.rename(dbg)
+                    log('WMPFDebugger 解压目录已规范为: %s' % dbg)
+                except Exception as e:
+                    log('解压目录重命名失败: %s' % e)
+        else:
+            log('解压后未找到 WMPFDebugger-* 目录，请检查下载包')
         log('WMPFDebugger 解压完成（已删除下载压缩包）')
     if not (dbg / 'node_modules' / 'frida').exists():
         log('安装 WMPFDebugger 依赖（frida、protobufjs、ws、tsx）...')
@@ -426,12 +466,16 @@ def verify(do):
     return rc1 == 0 and rc2 == 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--check', action='store_true', help='只检查现状，不下载/不修改')
     ap.add_argument('--skip-credentials', action='store_true', help='只重建 key/接口，不重新登录')
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     do = not args.check
+    if do and _frozen():
+        log('绿色版不能执行环境重建/下载/安装（缺少源码与 Python 环境）。')
+        log('请使用源码版: pip install -e ".[tools]"，然后运行 sportrun bootstrap')
+        return 2
     log('模式: %s' % ('只检查' if args.check else '执行重建'))
     ok = {}
     ok['python'] = ensure_python_deps(do)

@@ -45,38 +45,32 @@ def main(argv=None):
         return auto.main(argv) or 0
     cmd = argv[0]
     rest = argv[1:]
-    if cmd == 'api':
-        from . import api as mod
-    elif cmd == 'run':
-        from . import runner as mod
-    elif cmd == 'morning':
-        from . import morning as mod
-    elif cmd == 'verify':
-        from . import verify as mod
-    elif cmd == 'bootstrap':
-        from . import bootstrap as mod
-    elif cmd == 'keys':
-        from . import keys as mod
-    elif cmd == 'creds':
-        from . import credentials as mod
-    elif cmd == 'account':
-        from . import accounts as mod
-    elif cmd == 'web':
-        from . import webui as mod
-    elif cmd == 'doctor':
-        from . import doctor as mod
-    elif cmd == 'privacy':
-        from . import privacy as mod
-    elif cmd == 'opsec':
-        from . import opsec as mod
-    elif cmd == 'trace':
-        from . import opsec as mod
-        rest = ['--trace']
-    else:
+    modules = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verify',
+               'bootstrap': 'bootstrap', 'keys': 'keys', 'creds': 'credentials',
+               'account': 'accounts', 'web': 'webui', 'doctor': 'doctor',
+               'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec'}
+    if cmd not in modules:
         print('未知命令: %s\n' % cmd + USAGE)
         return 2
-    sys.argv = [cmd] + rest
-    return mod.main() or 0
+    if cmd == 'trace':
+        rest = ['--trace']
+    import importlib
+    try:
+        mod = importlib.import_module('sportrun.' + modules[cmd])
+    except Exception as e:
+        print('命令加载失败（可能是依赖缺失）: %s' % e)
+        return 3
+    old_argv = sys.argv
+    try:
+        sys.argv = [cmd] + rest
+        return mod.main() or 0
+    except SystemExit as e:
+        return int(e.code or 0)
+    except Exception as e:
+        print('命令执行异常: %s' % e)
+        return 1
+    finally:
+        sys.argv = old_argv
 
 
 if __name__ == '__main__':

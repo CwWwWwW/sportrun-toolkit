@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""构建 Windows 绿色发布包：sportrun.exe + 运行时数据 + 文档 + 校验和。
+
+用法: python tools/build_release.py [--skip-install]
+产出: dist/sportrun-win-x64-v<version>.zip（含版本顶层目录）
+"""
+import argparse
+import hashlib
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / 'dist'
+
+
+def read_version():
+    init = (ROOT / 'src' / 'sportrun' / '__init__.py').read_text(encoding='utf-8')
+    m = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', init)
+    if not m:
+        raise SystemExit('无法读取 __version__')
+    return m.group(1)
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def run(cmd, **kw):
+    print('+', ' '.join(str(c) for c in cmd), flush=True)
+    subprocess.run([str(c) for c in cmd], check=True, **kw)
+
+
+def build_exe():
+    run([sys.executable, '-m', 'pip', 'install', 'pyinstaller', '--disable-pip-version-check', '--quiet'])
+    run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--noconsole',
+         '--name', 'sportrun', '--paths', str(ROOT / 'src'), '--collect-submodules', 'sportrun',
+         '--hidden-import', 'sportrun.gui_page', '--hidden-import', 'pefile', '--hidden-import', 'capstone',
+         '--runtime-tmpdir', '.', str(ROOT / 'release_entry.py')], cwd=ROOT)
+
+
+def assemble(version):
+    folder = 'sportrun-win-x64-v%s' % version
+    rel = DIST / folder
+    if rel.exists():
+        shutil.rmtree(rel)
+    (rel / 'config').mkdir(parents=True)
+    (rel / 'data').mkdir()
+    (rel / 'tools').mkdir()
+    (rel / 'scripts').mkdir()
+    (rel / 'docs').mkdir()
+
+    shutil.copy2(DIST / 'sportrun.exe', rel / 'sportrun.exe')
+    shutil.copy2(ROOT / 'config' / 'sportrun.example.json', rel / 'config' / 'sportrun.example.json')
+    template = ROOT / 'config' / 'trajectory_template.json'
+    if template.exists():
+        shutil.copy2(template, rel / 'config' / 'trajectory_template.json')
+    shutil.copy2(ROOT / 'data' / 'sportrun_endpoints.json', rel / 'data' / 'sportrun_endpoints.json')
+    for name in ('cdp_wxlogin.js', 'WMPFDEBUGGER_PIN.json'):
+        shutil.copy2(ROOT / 'tools' / name, rel / 'tools' / name)
+    for script in ('run_health.cmd', 'run_morning.cmd', 'install_tasks.ps1', 'purge.ps1', 'uninstall.ps1'):
+        src = ROOT / 'scripts' / script
+        if src.exists():
+            shutil.copy2(src, rel / 'scripts' / script)
+    for doc in ('部署指南.md', 'USAGE.md', '程序依赖与已知问题清单.md', 'SERVER_VISIBLE.md'):
+        src = ROOT / 'docs' / doc
+        if src.exists():
+            shutil.copy2(src, rel / 'docs' / doc)
+    for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
+        src = ROOT / name
+        if src.exists():
+            shutil.copy2(src, rel / name)
+    shutil.copy2(ROOT / 'release_readme.txt', rel / 'README.txt')
+
+    files = sorted(p for p in rel.rglob('*') if p.is_file())
+    lines = ['%s  %s' % (sha256(p), p.relative_to(rel).as_posix()) for p in files]
+    (rel / 'SHA256SUMS.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    return rel
+
+
+def make_zip(rel):
+    zpath = DIST / (rel.name + '.zip')
+    if zpath.exists():
+        zpath.unlink()
+    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(rel.rglob('*')):
+            if p.is_file():
+                z.write(p, (rel.name + '/' + p.relative_to(rel).as_posix()))
+    return zpath
+
+
+def verify(rel, zpath):
+    required = ['sportrun.exe', 'config/sportrun.example.json', 'config/trajectory_template.json',
+                'data/sportrun_endpoints.json', 'tools/cdp_wxlogin.js', 'tools/WMPFDEBUGGER_PIN.json',
+                'README.txt', 'SHA256SUMS.txt', 'LICENSE']
+    missing = [r for r in required if not (rel / r).exists()]
+    if missing:
+        raise SystemExit('发布目录缺少: %s' % ', '.join(missing))
+    with zipfile.ZipFile(zpath) as z:
+        bad = z.testzip()
+        if bad:
+            raise SystemExit('zip 损坏: %s' % bad)
+        names = set(z.namelist())
+    for r in required:
+        if '%s/%s' % (rel.name, r) not in names:
+            raise SystemExit('zip 缺少: %s' % r)
+    print('发布校验通过:', zpath)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--skip-build', action='store_true', help='复用现有 dist/sportrun.exe')
+    ap.add_argument('--skip-install', action='store_true', help='不重新安装 pyinstaller')
+    args = ap.parse_args(argv)
+    DIST.mkdir(exist_ok=True)
+    version = read_version()
+    print('版本:', version)
+    if not args.skip_build:
+        build_exe()
+    rel = assemble(version)
+    zpath = make_zip(rel)
+    verify(rel, zpath)
+    print('产物:', zpath)
+    print('SHA256:', sha256(zpath))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

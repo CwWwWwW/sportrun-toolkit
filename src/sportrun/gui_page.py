@@ -101,6 +101,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
   </section>
   <form method="post" action="/save" id="anchor-fields">
     <input type="hidden" name="csrf" value="{{csrf}}">
+    <input type="hidden" name="scope" value="account">
     {{fields_account}}
     <div class="card"><h2>保存账号/签名/设备设置</h2><div class="row"><button type="submit">保存修改</button>
     <span class="muted">保存后自动收紧配置 ACL 并写审计链事件</span></div></div>
@@ -113,6 +114,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
 <div class="panel" id="panel-run">
   <form method="post" action="/save" id="anchor-run-fields">
     <input type="hidden" name="csrf" value="{{csrf}}">
+    <input type="hidden" name="scope" value="run">
     {{fields_run}}
     <div class="card"><h2>保存跑步设置</h2><div class="row"><button type="submit">保存修改</button>
     <span class="muted">修改后立即生效；1.52km 建议用默认 6:00 配速（程序会自动压到 3-8 分钟/km 与 8 分钟内）</span></div></div>
@@ -123,10 +125,10 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
   </section>
   <section class="card" id="anchor-run-manual"><h2>手动操作</h2>
     <div class="btn-grid">
-      <div class="btn-item"><button class="action-btn" data-action="run_check">检查跑步时间窗</button><span class="btn-state" id="state-run_check"></span><div class="btn-desc">sportrun run --check</div></div>
-      <div class="btn-item"><button class="action-btn" data-action="run_health">立即开始健康跑</button><span class="btn-state" id="state-run_health"></span><div class="btn-desc">需要 WMPFDebugger + SportRun 已打开；约 8 分钟</div></div>
-      <div class="btn-item"><button class="action-btn" data-action="morning_watch">晨跑值守</button><span class="btn-state" id="state-morning_watch"></span><div class="btn-desc">需要 07:00-07:45 现场刷卡</div></div>
-      <div class="btn-item"><button class="action-btn" data-action="verify_compare">次数对比</button><span class="btn-state" id="state-verify_compare"></span><div class="btn-desc">sportrun verify --compare</div></div>
+      <div class="btn-item"><button class="action-btn" data-action="run_check">检查跑步时间窗</button><span class="btn-state" id="manual-state-run_check"></span><div class="btn-desc">sportrun run --check</div></div>
+      <div class="btn-item"><button class="action-btn" data-action="run_health">立即开始健康跑</button><span class="btn-state" id="manual-state-run_health"></span><div class="btn-desc">需要 WMPFDebugger + SportRun 已打开；约 8 分钟</div></div>
+      <div class="btn-item"><button class="action-btn" data-action="morning_watch">晨跑值守</button><span class="btn-state" id="manual-state-morning_watch"></span><div class="btn-desc">需要 07:00-07:45 现场刷卡</div></div>
+      <div class="btn-item"><button class="action-btn" data-action="verify_compare">次数对比</button><span class="btn-state" id="manual-state-verify_compare"></span><div class="btn-desc">sportrun verify --compare</div></div>
     </div>
     <pre class="code" id="run-out">（执行输出会显示在这里）</pre>
   </section>
@@ -159,9 +161,9 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
   </section>
   <section class="card" id="anchor-deploy"><h2>部署 / 重新部署指引</h2>
     <ol class="guide">
-      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
+      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64-v0.2.1.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
       <li><b>源码方式</b>：git clone → 双击 install.cmd（或 python -m pip install -e .）→ 双击 run_gui.cmd。</li>
-      <li><b>缺环境/缺 key</b>：在页面点「环境重建检查」，或命令行运行 sportrun bootstrap（需按提示打开微信/SportRun）。</li>
+      <li><b>缺环境/缺 key</b>：在页面点「环境重建检查」，或命令行运行 sportrun bootstrap（源码版；绿色版请用已有 config/work 迁移）。</li>
       <li><b>更新微信/小程序后</b>：点「一键诊断」→「一键修复」→「检测更新/状态诊断」。</li>
       <li><b>卸载</b>：运行 scripts/uninstall.ps1（如果存在），或直接删除程序目录。</li>
     </ol>
@@ -221,7 +223,9 @@ async function refreshStatus(){
     var busy = jobs.filter(function(j){ return j.status === 'running'; });
     setText('job-hint', busy.length ? ('正在执行：' + busy.map(function(j){return j.name;}).join('、')) : '点击任意按钮开始执行，输出会实时显示在下方。');
   } catch (e) {
-    setText('st-config', '状态读取失败：' + e);
+    ['st-config', 'st-identity', 'st-keys', 'st-device', 'st-debugger', 'st-audit', 'st-live', 'st-jobs'].forEach(function(id){
+      setText(id, '读取失败：' + e);
+    });
   }
 }
 async function pollJob(id, outId){
@@ -230,7 +234,7 @@ async function pollJob(id, outId){
     try {
       var r = await fetch('/api/job?id=' + encodeURIComponent(id));
       var j = await r.json();
-      pre.textContent = j.output || '（执行中…）';
+      pre.textContent = j.output || (j.status === 'running' ? '（执行中…）' : '（无输出）');
       pre.scrollTop = pre.scrollHeight;
       if (j.status !== 'running') {
         clearInterval(timer);
@@ -241,13 +245,25 @@ async function pollJob(id, outId){
   }, 1200);
 }
 async function runAction(action, outId){
-  var fd = new FormData();
-  fd.append('csrf', CSRF);
-  fd.append('action', action);
-  setText('job-hint', '正在启动任务：' + action);
-  var r = await fetch('/api/action', {method:'POST', body: fd});
-  var j = await r.json();
-  if (j.id) { pollJob(j.id, outId); } else { alert('启动失败：' + JSON.stringify(j)); }
+  var btn = document.querySelector('.action-btn[data-action="' + action + '"]');
+  try {
+    var fd = new FormData();
+    fd.append('csrf', CSRF);
+    fd.append('action', action);
+    setText('job-hint', '正在启动任务：' + action);
+    if (btn) { btn.disabled = true; }
+    var r = await fetch('/api/action', {method:'POST', body: fd});
+    if (!r.ok) { throw new Error('HTTP ' + r.status); }
+    var j = await r.json();
+    if (j.id) { pollJob(j.id, outId); }
+    else { throw new Error(JSON.stringify(j)); }
+  } catch (e) {
+    setText('job-hint', '启动失败：' + e);
+    var pre = document.getElementById(outId || 'jobOut');
+    if (pre) { pre.textContent = '启动失败：' + e; }
+  } finally {
+    if (btn) { btn.disabled = false; }
+  }
 }
 document.body.addEventListener('click', function(e){
   var btn = e.target.closest ? e.target.closest('.action-btn') : null;
@@ -256,6 +272,12 @@ document.body.addEventListener('click', function(e){
     var panelOut = document.getElementById('panel-repair').classList.contains('active') ? 'jobOut' : 'run-out';
     runAction(action, panelOut);
   }
+});
+document.querySelectorAll('form.del-account').forEach(function(f){
+  f.addEventListener('submit', function(e){
+    var name = f.getAttribute('data-name') || '';
+    if (!confirm('确认删除账号 ' + name + '？')) { e.preventDefault(); }
+  });
 });
 (function(){var m=location.search.match(/panel=(run|server|repair)/); if(m){showPanel(m[1]);}})();
 refreshStatus();

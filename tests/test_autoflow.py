@@ -4,8 +4,8 @@ from sportrun import autoflow
 
 
 def _cfg():
-    return {'datakey': 'k', 'linekey': 'k', 'openid': 'ori0t5WURq9DdHgFN84uJ1t4fWwk',
-            'userid': '20251117164316930964', 'campus_default': 'shangchuan',
+    return {'datakey': 'k', 'linekey': 'k', 'openid': 'oriTEST0000000000000000000',
+            'userid': '20250101000000000000', 'campus_default': 'shangchuan',
             'pace': '6:00', 'km': 1.52, 'brand': 'Xiaomi', 'model': 'M2012K11AC',
             'ua': autoflow.opsec.PROFILE_PRESETS[0]['ua']}
 

@@ -17,14 +17,14 @@ def store(tmp_path, monkeypatch):
 
 
 def test_set_switches_config_and_masks_output(store, capsys):
-    code = accounts.main(['set', '--openid', 'ori0t5WURq9DdHgFN84uJ1t4fWwk',
-                          '--userid', '20251117164316930964', '--name', 'test-a'])
+    code = accounts.main(['set', '--openid', 'oriTEST0000000000000000000',
+                          '--userid', '20250101000000000000', '--name', 'test-a'])
     out = capsys.readouterr().out
     assert code == 0
     cfg = json.loads((store / 'sportrun.json').read_text(encoding='utf-8'))
-    assert cfg['openid'] == 'ori0t5WURq9DdHgFN84uJ1t4fWwk'
-    assert cfg['userid'] == '20251117164316930964'
-    assert 'ori0t5WURq9DdHgFN84uJ1t4fWwk' not in out
+    assert cfg['openid'] == 'oriTEST0000000000000000000'
+    assert cfg['userid'] == '20250101000000000000'
+    assert 'oriTEST0000000000000000000' not in out
 
 
 def test_list_and_use(store, capsys):

@@ -30,16 +30,26 @@ def _records():
     return privacy
 
 
+def _frozen():
+    return bool(getattr(sys, 'frozen', False))
+
+
 def check_python_deps():
+    mods = [('Crypto', 'pycryptodome'), ('requests', 'requests')]
+    if not _frozen():
+        mods += [('pefile', 'pefile'), ('capstone', 'capstone')]
     missing = []
-    for mod, pkg in (('Crypto', 'pycryptodome'), ('requests', 'requests'), ('pefile', 'pefile'), ('capstone', 'capstone')):
+    for mod, pkg in mods:
         try:
             __import__(mod)
         except Exception:
             missing.append(pkg)
+    detail = '齐全' if not missing else '缺少: %s' % ', '.join(missing)
+    if _frozen() and not missing:
+        detail = '运行依赖齐全（绿色版内置；pefile/capstone 仅源码重建需要）'
     return {'name': 'python-deps', 'status': 'ok' if not missing else 'fail',
-            'detail': '齐全' if not missing else '缺少: %s' % ', '.join(missing),
-            'hint': 'sportrun bootstrap' if missing else ''}
+            'detail': detail,
+            'hint': '' if not missing else ('改用源码版安装依赖' if _frozen() else 'sportrun bootstrap')}
 
 
 def check_node():

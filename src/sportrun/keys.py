@@ -45,7 +45,7 @@ def unpack_js(wxapkg_path):
     return p, result
 
 
-def main():
+def main(argv=None):
     unpacked = {}
     for f, ver in find_latest(APPID):
         p, js = unpack_js(f)

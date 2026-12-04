@@ -13,13 +13,14 @@ SportRun（思博特）PC 端模拟跑步机 —— 通过直连 SportRun 后端
   --km N         模拟里程（默认 1.52 km，须 >=1.5）
   --dry-run      只打印将要发送的数据，不真正调用 start/stop
 """
-import argparse, hashlib, json, math, random, subprocess, sys, time
+import argparse, atexit, hashlib, json, math, os, random, socket, subprocess, sys, time
 from datetime import datetime, date, timedelta
 
 import requests
 
 from . import privacy
 from . import opsec
+from . import nodeutil
 
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
 from .paths import ROOT
@@ -67,23 +68,60 @@ try:
                                    float(_v.get('longitude', CAMPUS[_k]['probe'][1])))
 except Exception:
     pass
-WORK.mkdir(parents=True, exist_ok=True)
+try:
+    WORK.mkdir(parents=True, exist_ok=True)
+except Exception:
+    pass
 LOG = WORK / 'sportrun_auto.log'
 STATE = WORK / 'sportrun_state.json'
+
+
+def reload_config():
+    """长驻进程（GUI）切换账号/设备后重新加载配置快照。"""
+    global _CFG, API, DATAKEY, OPENID, USERID, SCHOOL_ID, UA, PROXIES, HEADERS
+    try:
+        _CFG = json.loads(_CFG_PATH.read_text(encoding='utf-8'))
+    except Exception:
+        _CFG = {}
+    API = _CFG.get('api', 'https://go.sportoa.com')
+    DATAKEY = _CFG.get('datakey', '')
+    OPENID = _CFG.get('openid', '')
+    USERID = _CFG.get('userid', '')
+    SCHOOL_ID = _CFG.get('schoolId', 'SH001005')
+    UA = _CFG.get('ua') or UA
+    HEADERS = {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}
+    try:
+        for _k, _v in (_CFG.get('campus') or {}).items():
+            if _k in CAMPUS:
+                CAMPUS[_k]['areaNo'] = _v.get('areaNo', CAMPUS[_k]['areaNo'])
+                CAMPUS[_k]['probe'] = (float(_v.get('latitude', CAMPUS[_k]['probe'][0])),
+                                       float(_v.get('longitude', CAMPUS[_k]['probe'][1])))
+    except Exception:
+        pass
+    return _CFG
 
 
 def load_state():
     try:
         return json.loads(STATE.read_text(encoding='utf-8'))
-    except Exception:
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log('状态文件损坏（%s）：%s，已尝试备份' % (STATE, e))
+        try:
+            STATE.replace(STATE.with_suffix('.corrupt-%d.json' % int(time.time())))
+        except Exception:
+            pass
         return {}
 
 
 def save_state(obj):
     try:
-        STATE.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding='utf-8')
-    except Exception:
-        pass
+        tmp = STATE.with_suffix('.tmp')
+        tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(tmp, STATE)
+    except Exception as e:
+        log('保存状态失败: %s' % e)
 
 
 def today_state():
@@ -99,8 +137,14 @@ def mark_done(kind, info):
 
 def log(msg):
     line = privacy.mask_text('%s %s' % (datetime.now().strftime('%Y-%m-%d %H:%M:%S'), msg))
-    privacy.rotate_log(LOG)
-    print(line, flush=True)
+    try:
+        privacy.rotate_log(LOG)
+    except Exception:
+        pass
+    try:
+        print(line, flush=True)
+    except Exception:
+        pass
     try:
         with LOG.open('a', encoding='utf-8') as f:
             f.write(line + '\n')
@@ -147,18 +191,27 @@ def get_home():
     return post('/f/api/getHome', d)
 
 
+def _safe_json_request(path):
+    try:
+        r = _request('POST', API + path, headers={'User-Agent': UA}, timeout=30)
+    except Exception as e:
+        return {'retcode': 'NET_ERR', 'retmsg': str(e)}
+    if r.status_code != 200:
+        return {'retcode': 'HTTP_%d' % r.status_code, 'retmsg': r.text[:200]}
+    try:
+        return r.json()
+    except Exception:
+        return {'retcode': 'PARSE_ERR', 'raw': r.text[:300]}
+
+
 def get_personal():
-    r = _request('POST', API + '/f/api/getPersonaldata?openid=%s&userid=%s' % (OPENID, USERID),
-                       headers={'User-Agent': UA}, timeout=30)
-    return r.json()
+    return _safe_json_request('/f/api/getPersonaldata?openid=%s&userid=%s' % (OPENID, USERID))
 
 
 def get_time_status():
     ts = int(time.time())
-    url = '/f/api/getTimeStatus?mobileTime=%d&userid=%s&openid=%s&schoolId=%s&runType=1' % (
-        ts, USERID, OPENID, SCHOOL_ID)
-    r = _request('POST', API + url, headers={'User-Agent': UA}, timeout=30)
-    return r.json()
+    return _safe_json_request('/f/api/getTimeStatus?mobileTime=%d&userid=%s&openid=%s&schoolId=%s&runType=1' % (
+        ts, USERID, OPENID, SCHOOL_ID))
 
 
 def get_run_line(campus, apply_count=20):
@@ -171,56 +224,61 @@ def get_run_line(campus, apply_count=20):
 
 
 def get_wxlogin_code(timeout=60):
-    """通过 WMPFDebugger CDP 获取一次性 wx.login code。
-
-    服务端 /f/api/stopRun 的 openid 参数实际是 wx.login 的 code；
-    真实 openid 会被拒绝（999999 该用户不存在）。
-    """
+    """通过 WMPFDebugger CDP 获取一次性 wx.login code。"""
     script = ROOT / 'tools' / 'cdp_wxlogin.js'
+    node = nodeutil.resolve_node()
+    if not node:
+        log('未找到 Node.js >=22（可运行 sportrun bootstrap 下载便携版）')
+        return None
+    if not script.exists():
+        log('缺少 CDP 脚本: %s' % script)
+        return None
     try:
-        proc = subprocess.run(['node', str(script)], capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run([node, str(script)], capture_output=True, text=True,
+                              encoding='utf-8', errors='replace', timeout=timeout)
     except Exception as e:
         log('获取 wx.login code 异常: %s' % e)
         return None
-    output = (proc.stdout or '') + (proc.stderr or '')
+    output = ((proc.stdout or '') + (proc.stderr or '')).strip()
     for line in output.splitlines():
         line = line.strip()
-        if line.startswith('{') and '"code"' in line:
-            try:
-                code = json.loads(line).get('code')
-                if code:
-                    return code
-            except Exception:
-                pass
-    log('获取 wx.login code 失败（WMPFDebugger 未运行/小程序未打开）: %s' % output[-300:])
+        if not line.startswith('{'):
+            continue
+        try:
+            data = json.loads(line)
+        except Exception:
+            continue
+        if data.get('code'):
+            return data['code']
+        if data.get('error'):
+            log('获取 wx.login code 失败: %s' % data['error'])
+            return None
+    log('获取 wx.login code 失败: %s' % output[-300:])
     return None
 
 
-def plan_duration(pace_s_per_km, target_km, min_time, max_time, mileage_target):
-    """计算服务端允许的跑步时长（秒）。
-
-    注意：startRun 返回的 minTime/maxTime 单位是**分钟**。
-    同时满足：3-8 分钟/km 配速、服务端 min/max 窗口。
-    """
-    def to_seconds(v):
+def plan_duration(pace_s_per_km, target_km, min_time, max_time, mileage_target=None):
+    """计算服务端允许的跑步时长（秒）。minTime/maxTime 单位固定为分钟。"""
+    def minutes_to_sec(v):
         try:
             v = float(v)
-        except Exception:
-            return 0.0
-        if not v:
-            return 0.0
-        return v * 60.0 if v <= 30 else v
+        except (TypeError, ValueError):
+            return None
+        return v * 60.0 if v > 0 else None
 
-    lo = to_seconds(min_time)
-    hi = to_seconds(max_time)
+    lo = minutes_to_sec(min_time)
+    hi = minutes_to_sec(max_time)
+    if lo is not None and hi is not None and lo > hi:
+        raise ValueError('服务端 minTime > maxTime: %s > %s' % (min_time, max_time))
+    pace_lo = float(target_km) * 180.0
+    pace_hi = float(target_km) * 480.0
+    lower = max([x for x in (lo, pace_lo) if x is not None] or [60.0])
+    upper = min([x for x in (hi, pace_hi) if x is not None] or [10 ** 6])
     duration = float(pace_s_per_km) * float(target_km)
-    if lo:
-        duration = max(duration, lo + 5)
-    if hi:
-        duration = min(duration, hi - 5)
-    if mileage_target:
-        duration = max(duration, float(mileage_target) * 180.0 + 5)   # 不慢于 3min/km
-        duration = min(duration, float(mileage_target) * 480.0 - 5)   # 不慢于 8min/km 上限
+    duration = max(duration, lower + 5)
+    duration = min(duration, upper - 5)
+    if duration < lower:
+        duration = (lower + upper) / 2.0
     return max(60.0, duration)
 
 
@@ -277,6 +335,99 @@ def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swi
     return post('/f/api/stopRun', d)
 
 
+# ---------------- 运行互斥 / 前置检查 / 异常清理 ----------------
+_ACTIVE_DETAIL = None
+_RUN_LOCK_FILE = WORK / '.run.lock'
+try:
+    import msvcrt as _msvcrt
+except Exception:  # pragma: no cover - 非 Windows
+    _msvcrt = None
+
+
+def _port_open(port):
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.5)
+            return sock.connect_ex(('127.0.0.1', port)) == 0
+    except Exception:
+        return False
+
+
+def acquire_run_lock(timeout=5):
+    """跨进程互斥：同一时间只允许一个跑步/晨跑流程。"""
+    try:
+        WORK.mkdir(parents=True, exist_ok=True)
+        f = open(_RUN_LOCK_FILE, 'a+')
+    except Exception:
+        return None
+    deadline = time.time() + timeout
+    while True:
+        try:
+            if _msvcrt is not None:
+                f.seek(0)
+                _msvcrt.locking(f.fileno(), _msvcrt.LK_NBLCK, 1)
+            return f
+        except OSError:
+            if time.time() >= deadline:
+                try:
+                    f.close()
+                except Exception:
+                    pass
+                return None
+            time.sleep(0.5)
+
+
+def release_run_lock(handle):
+    if handle is None:
+        return
+    try:
+        if _msvcrt is not None:
+            handle.seek(0)
+            _msvcrt.locking(handle.fileno(), _msvcrt.LK_UNLCK, 1)
+    except Exception:
+        pass
+    try:
+        handle.close()
+    except Exception:
+        pass
+
+
+def stop_prereqs_ok():
+    """startRun 前确认 stopRun 所需条件（Node/CDP/wx.login）可用，避免残留跑。"""
+    node = nodeutil.resolve_node()
+    if not node:
+        log('前置检查失败：未找到 Node.js >=22（可运行 sportrun bootstrap）')
+        return False
+    if not _port_open(62000):
+        log('前置检查失败：WMPFDebugger CDP 端口 62000 未监听（请先启动调试器并打开 SportRun）')
+        return False
+    code = get_wxlogin_code(timeout=25)
+    if not code:
+        log('前置检查失败：无法获取 wx.login code（请确认小程序已打开、调试器在线）')
+        return False
+    log('前置检查通过：Node/CDP/wx.login 均可用')
+    return True
+
+
+def _abort_active_run():
+    """检测到 startRun 成功却未 stop 时，尽力自动结束，避免 000012 残留。"""
+    global _ACTIVE_DETAIL
+    detail_id = _ACTIVE_DETAIL
+    if not detail_id:
+        return
+    _ACTIVE_DETAIL = None
+    try:
+        log('检测到未结束的跑步 detailId=%s，尝试自动结束...' % detail_id)
+        r = stop_run(detail_id, int(time.time()), 0.0, [], 0, remarks='异常自动结束')
+        log('自动结束返回: %s %s' % (r.get('retcode'), r.get('retmsg')))
+    except Exception as e:
+        log('自动结束失败: %s（请在手机/小程序中手动结束，或保持调试器在线后运行一键修复）' % e)
+
+
+atexit.register(_abort_active_run)
+
+
+
 # ---------------- 模拟数据 ----------------
 def build_meters_array(duration_s, total_m, t0=None):
     """按 App 端逻辑生成每 30 秒一条的 metersArray。"""
@@ -289,7 +440,7 @@ def build_meters_array(duration_s, total_m, t0=None):
     for i in range(segs):
         m = base_m * random.uniform(0.94, 1.06)
         if i == segs - 1:
-            m = total_m - sum(x['meters'] for x in arr)
+            m = max(0.0, total_m - sum(x['meters'] for x in arr))
         times = base_seq
         seq = int(round(base_seq))
         speed = m / times
@@ -474,19 +625,25 @@ def upload_trajectory(detail_id, runpoints_text):
     files = {'fileImg': ('%s.txt' % detail_id, runpoints_text.encode('utf-8'), 'text/plain')}
     data = {'openid': OPENID, 'fileType': 2, 'imageType': 1, 'schoolId': '',
             'batchNo': batch, 'sign': sign, 'detailId': str(detail_id), 'uploadImagetype': ''}
-    try:
-        r = requests.post(API + '/f/api/uploadFile', files=files, data=data,
-                          headers={'User-Agent': UA}, timeout=30)
+    last = {}
+    for attempt in range(3):
         try:
-            return r.json()
-        except Exception:
-            return {'retcode': 'PARSE_ERR', 'raw': r.text[:300], 'http': r.status_code}
-    except Exception as e:
-        return {'retcode': 'EXC', 'retmsg': str(e)}
+            r = _request('POST', API + '/f/api/uploadFile', files=files, data=data,
+                         headers={'User-Agent': UA}, timeout=30)
+            try:
+                last = r.json()
+            except Exception:
+                last = {'retcode': 'PARSE_ERR', 'raw': r.text[:300], 'http': r.status_code}
+        except Exception as e:
+            last = {'retcode': 'EXC', 'retmsg': str(e)}
+        if last.get('retcode') == '000000' or attempt == 2:
+            return last
+        time.sleep(1.5)
+    return last
 
 
 # ---------------- 主流程 ----------------
-def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
+def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
     log('=== 开始 SportRun 健康跑模拟 ===')
     st = today_state()
     if st.get('health'):
@@ -526,6 +683,10 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
             time.sleep(60)
         log('已进入健康跑时间窗，继续执行')
 
+    if not stop_prereqs_ok():
+        log('停止条件预检不满足，未启动 startRun（避免产生无法结束的残留记录）')
+        return False
+
     res = start_run(campus, line, start_lat, start_lng)
     log('startRun: %s %s' % (res.get('retcode'), res.get('retmsg')))
     if res.get('retcode') == '000012':
@@ -544,11 +705,14 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
     if res.get('retcode') != '000000':
         log('startRun 失败，响应: %s' % json.dumps(res, ensure_ascii=False)[:800]); return False
 
+    global _ACTIVE_DETAIL
     detail_id = res['detailId']
+    _ACTIVE_DETAIL = detail_id
     start_ts = time.time()
     min_time = res.get('minTime')
     max_time = res.get('maxTime')
     mileage_target = float(res.get('mileageTarget') or 1.5)
+    target_km = max(float(target_km), mileage_target)
     duration = plan_duration(pace_s_per_km, target_km, min_time, max_time, mileage_target)
     log('detailId=%s minTime=%s maxTime=%s mileageTarget=%s 计划时长=%.0fs' % (
         detail_id, res.get('minTime'), res.get('maxTime'), res.get('mileageTarget'), duration))
@@ -563,6 +727,7 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
         at = duration * (i + 1) / (n + 1.0)
         plan.append((at, c))
     punched = set()
+    punch_fail = []
     t_run0 = time.time()
     for at, c in plan:
         wait_s = at - (time.time() - t_run0)
@@ -572,8 +737,14 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
                 time.sleep(min(5, max(0.2, at - (time.time() - t_run0))))
         r = punch_card(detail_id, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
         log('runPunchCard[%s] -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
+        if r.get('retcode') != '000000':
+            time.sleep(2)
+            r = punch_card(detail_id, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
+            log('runPunchCard[%s] retry -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
         if r.get('retcode') == '000000':
             punched.add(str(c.get('deviceId')))
+        else:
+            punch_fail.append(str(c.get('deviceId')))
 
     # 补足剩余时间
     remain = duration - (time.time() - t_run0)
@@ -586,6 +757,8 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
         total_m, mileage, times_sum, (times_sum / 60.0) / (total_m / 1000.0), seq_sum))
     end_ts = int(start_ts + times_sum)
     res2 = stop_run(detail_id, end_ts, mileage, ma, seq_sum)
+    if res2.get('retcode') == '000000':
+        _ACTIVE_DETAIL = None
     log('stopRun: %s %s' % (res2.get('retcode'), res2.get('retmsg')))
     log('stopRun 响应: %s' % json.dumps(res2, ensure_ascii=False)[:1000])
     trajectory = {}
@@ -609,7 +782,7 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
     artifact = {'date': date.today().isoformat(), 'time': datetime.now().isoformat(),
                 'campus': campus, 'detailId': detail_id, 'start_ts': start_ts,
                 'duration': duration, 'mileage': mileage, 'stop_resp': res2,
-                'trajectory_resp': trajectory,
+                'trajectory_resp': trajectory, 'punch_fail': punch_fail,
                 'run_resp': {k: res.get(k) for k in ('retcode', 'retmsg', 'detailId', 'minTime', 'maxTime', 'mileageTarget', 'polygonStatus') if k in res}}
     try:
         (WORK / ('sportrun_run_%s.json' % date.today().isoformat())).write_text(
@@ -624,6 +797,21 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
     except Exception:
         pass
     return ok
+
+
+def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
+    lock = acquire_run_lock()
+    if lock is None:
+        log('已有另一个跑步/晨跑流程正在运行，跳过本次（避免并发踩踏）')
+        return False
+    try:
+        return _do_run_inner(campus, pace_s_per_km, target_km, dry, wait)
+    except BaseException:
+        _abort_active_run()
+        raise
+    finally:
+        _abort_active_run()
+        release_run_lock(lock)
 
 
 def cmd_check(campus):
@@ -671,11 +859,16 @@ def main(argv=None):
     try:
         mm, ss = args.pace.split(':')
         pace_s = int(mm) * 60 + int(ss)
+        if not (180 <= pace_s <= 480) or int(ss) >= 60:
+            raise ValueError
     except Exception:
-        pace_s = 360
+        print('配速格式错误，应为 3:00-8:00 之间的 MM:SS')
+        return 2
+    if not (1.5 <= args.km <= 10):
+        print('里程超出范围 1.5-10 km')
+        return 2
     if args.check or not (args.run or args.auto):
-        cmd_check(args.campus)
-        return 0
+        return 0 if cmd_check(args.campus) else 1
     if args.run:
         return 0 if do_run(args.campus, pace_s, args.km, args.dry_run, wait=False) else 1
     if args.auto:

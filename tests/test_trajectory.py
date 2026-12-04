@@ -32,11 +32,11 @@ def test_upload_trajectory_multipart_and_sign(monkeypatch):
         def json(self):
             return {'retcode': '000000', 'fileId': 'f1'}
 
-    def fake_post(url, files=None, data=None, headers=None, timeout=None):
+    def fake_request(method, url, files=None, data=None, headers=None, timeout=None):
         captured.update({'url': url, 'files': files, 'data': data, 'headers': headers})
         return Resp()
 
-    monkeypatch.setattr(R.requests, 'post', fake_post)
+    monkeypatch.setattr(R, '_request', fake_request)
     res = R.upload_trajectory('detail1', '0,121.6,31.2,4,0.0,2026/12/4 18:00:00')
     assert res['retcode'] == '000000'
     d = captured['data']

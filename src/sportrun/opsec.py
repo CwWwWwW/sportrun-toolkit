@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """OPSEC：设备指纹一致性、可验证审计日志、运行时痕迹清理、服务端可见指纹报告。"""
-import hashlib, json, shutil, subprocess, sys, time
+import hashlib, json, shutil, subprocess, sys, threading, time
 from datetime import datetime
 
 from .paths import ROOT
@@ -95,18 +95,22 @@ def _last_hash():
         return 'GENESIS'
 
 
+_AUDIT_LOCK = threading.Lock()
+
+
 def audit_event(kind, detail=None):
     """追加防篡改哈希链事件：hash = sha256(prev_hash + 规范化内容)。"""
     from . import privacy
-    WORK.mkdir(parents=True, exist_ok=True)
-    prev = _last_hash()
-    body = {'ts': datetime.now().isoformat(timespec='seconds'), 'kind': kind,
-            'detail': privacy.redact_obj(detail or {}), 'prev': prev}
-    canon = json.dumps(body, ensure_ascii=False, sort_keys=True)
-    body['hash'] = _sha256(prev + canon)
-    with open(AUDIT, 'a', encoding='utf-8') as f:
-        f.write(json.dumps(body, ensure_ascii=False, sort_keys=True) + '\n')
-    return body['hash']
+    with _AUDIT_LOCK:
+        WORK.mkdir(parents=True, exist_ok=True)
+        prev = _last_hash()
+        body = {'ts': datetime.now().isoformat(timespec='seconds'), 'kind': kind,
+                'detail': privacy.redact_obj(detail or {}), 'prev': prev}
+        canon = json.dumps(body, ensure_ascii=False, sort_keys=True)
+        body['hash'] = _sha256(prev + canon)
+        with open(AUDIT, 'a', encoding='utf-8') as f:
+            f.write(json.dumps(body, ensure_ascii=False, sort_keys=True) + '\n')
+        return body['hash']
 
 
 def verify_audit():

@@ -124,7 +124,14 @@ def run_auto(opts):
     cfg = cfgmod.load()
     campus = opts.campus or cfg.get('campus_default') or 'shangchuan'
     pace_s = parse_pace(opts.pace or cfg.get('pace') or '6:00')
-    km = float(opts.km if opts.km is not None else (cfg.get('km') or 1.52))
+    try:
+        km = float(opts.km if opts.km is not None else (cfg.get('km') or 1.52))
+    except (TypeError, ValueError):
+        print('里程配置无效（应为数字，>=1.5）: %r' % (opts.km if opts.km is not None else cfg.get('km')))
+        return 2
+    if not (1.5 <= km <= 10):
+        print('里程超出范围 1.5-10 km: %s' % km)
+        return 2
     state = window_state()
     if not _banner(state, cfg):
         print('请先完成初始化: sportrun init')
@@ -164,7 +171,11 @@ def run_auto(opts):
         from . import morning
         rc = morning.main(['--now' if opts.now else '--watch'])
     else:
-        ok = R.do_run(campus, pace_s, km, dry_run=False, wait=(not opts.now))
+        try:
+            ok = R.do_run(campus, pace_s, km, dry=False, wait=(not opts.now))
+        except Exception as e:
+            print('健康跑执行异常: %s' % e)
+            ok = False
         rc = 0 if ok else 1
     try:
         opsec.audit_event('auto', {'kind': kind, 'campus': campus, 'rc': rc,
@@ -280,12 +291,23 @@ def init_wizard(opts):
         pace = opts.pace or cfg.get('pace') or '6:00'
         km = opts.km if opts.km is not None else (cfg.get('km') or 1.52)
     else:
-        campus = input('校区 [默认 %s，可选 shangchuan/wenxiang]: ' % default_campus).strip() or default_campus
+        try:
+            campus = input('校区 [默认 %s，可选 shangchuan/wenxiang]: ' % default_campus).strip() or default_campus
+        except (EOFError, RuntimeError):
+            campus = default_campus
         pace = input('配速 [默认 %s]: ' % (cfg.get('pace') or '6:00')).strip() or (cfg.get('pace') or '6:00')
         km = input('里程 [默认 %s]: ' % (cfg.get('km') or 1.52)).strip() or (cfg.get('km') or 1.52)
     cfg['campus_default'] = campus
     cfg['pace'] = pace
-    cfg['km'] = float(km)
+    try:
+        km_val = float(km)
+    except (TypeError, ValueError):
+        print('里程无效: %r' % (km,))
+        return 2
+    if not (1.5 <= km_val <= 10):
+        print('里程超出范围 1.5-10 km: %s' % km_val)
+        return 2
+    cfg['km'] = km_val
     cfg['stealth'] = True
     cfgmod.save(cfg)
     print('已保存配置: %s' % cfgmod.CONFIG_PATH)

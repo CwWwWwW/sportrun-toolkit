@@ -28,17 +28,30 @@ def snapshot():
     }
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--baseline', action='store_true', help='保存跑前基线')
     ap.add_argument('--compare', action='store_true', help='与最近基线对比')
     ap.add_argument('--watch', type=int, default=0, help='轮询间隔秒数，检测到有效次数变化即退出')
-    args = ap.parse_args()
-    snap = snapshot()
+    args = ap.parse_args(argv)
+    if args.baseline and args.compare:
+        print('--baseline 与 --compare 不能同时使用（先保存基线，次日再对比）')
+        return 2
+    if args.watch and args.watch < 5:
+        print('--watch 间隔至少 5 秒')
+        return 2
+    try:
+        snap = snapshot()
+    except Exception as e:
+        print('读取账号状态失败: %s' % e)
+        return 1
     print(json.dumps(snap, ensure_ascii=False, indent=1))
     if args.baseline:
         OUT.write_text(json.dumps({'baseline': snap}, ensure_ascii=False, indent=1), encoding='utf-8')
         print('baseline saved:', OUT)
+    if args.compare and not OUT.exists():
+        print('没有基线文件 %s，请先运行 sportrun verify --baseline' % OUT)
+        return 1
     if args.compare and OUT.exists():
         base = json.loads(OUT.read_text(encoding='utf-8')).get('baseline', {})
         bp = (base.get('personal') or {}).get('validCount')
@@ -58,10 +71,11 @@ def main():
             m = (s.get('personal') or {}).get('morningRunCount') or 0
             print(datetime.now().strftime('%H:%M:%S'), 'valid=%s morning=%s runScore=%s' % (
                 v, m, (s.get('home') or {}).get('runScore')))
-            if v > base_count or m > base_morning:
+            if v != base_count or m != base_morning:
                 print(json.dumps(s, ensure_ascii=False, indent=1))
                 OUT.write_text(json.dumps({'baseline': snap, 'after': s}, ensure_ascii=False, indent=1), encoding='utf-8')
                 return 0
+    return 0
 
 
 if __name__ == '__main__':

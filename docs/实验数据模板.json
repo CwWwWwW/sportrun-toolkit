@@ -3,8 +3,8 @@
   "config": {
     "openid": "$REPLACE_WITH_OPENID",
     "userid": "$REPLACE_WITH_USERID",
-    "datakey": "f8c2a6e0d4b1f9c3a7e5d0b6f2a8c4e1",
-    "linekey": "5d9b3f7a1c6e0d4b8f2a5c9e1d7b3f6a",
+    "datakey": "0123456789abcdef0123456789abcdef",
+    "linekey": "11111111111111111111111111111111",
     "schoolId": "SH001005",
     "ua": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 MiniProgramEnv/android",
     "campus": {

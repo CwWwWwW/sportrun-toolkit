@@ -8,8 +8,9 @@
 - 内置 10 个真实设备机型档案，一键统 brand/model/UA；
 - 保存后自动收紧配置 ACL 并写审计链。
 """
-import contextlib, html, json, secrets, sys, threading, time, traceback, urllib.parse, webbrowser
+import contextlib, html, json, os, secrets, sys, tempfile, threading, time, traceback, urllib.parse, webbrowser
 from datetime import datetime
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .paths import ROOT
@@ -56,28 +57,54 @@ FIELD_GROUPS = [
 ]
 
 
+CFG_LOCK = threading.RLock()
+ACCOUNTS_LOCK = threading.RLock()
+
+
+def _atomic_write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix='.tmp-', suffix='.json')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        except Exception:
+            pass
+
+
 def load_cfg():
     try:
         return json.loads(CONFIG.read_text(encoding='utf-8'))
-    except Exception:
+    except FileNotFoundError:
         return {}
+    except Exception as e:
+        raise RuntimeError('配置文件损坏（%s）：%s；请从备份恢复或重新填写配置' % (CONFIG, e))
 
 
 def save_cfg(cfg):
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+    with CFG_LOCK:
+        _atomic_write(CONFIG, json.dumps(cfg, ensure_ascii=False, indent=2))
 
 
 def load_accounts():
     try:
         return json.loads(ACCOUNTS.read_text(encoding='utf-8'))
-    except Exception:
+    except FileNotFoundError:
         return {'active': '', 'accounts': {}}
+    except Exception as e:
+        raise RuntimeError('账号文件损坏（%s）：%s' % (ACCOUNTS, e))
 
 
 def save_accounts(data):
-    ACCOUNTS.parent.mkdir(parents=True, exist_ok=True)
-    ACCOUNTS.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+    with ACCOUNTS_LOCK:
+        _atomic_write(ACCOUNTS, json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def get_nested(cfg, dotted, default=''):
@@ -104,7 +131,7 @@ def display_value(key, raw, kind):
     if kind == 'checkbox':
         return '开启' if raw else '关闭'
     if isinstance(raw, (dict, list)):
-        return json.dumps(raw, ensure_ascii=False)
+        return html.escape(json.dumps(raw, ensure_ascii=False))
     return html.escape(str(raw if raw not in (None, '') else '未设置'))
 
 
@@ -126,8 +153,12 @@ def render_fields(cfg, groups=None):
                     html.escape(str(o)), 'selected' if str(raw) == str(o) else '', html.escape(str(o))) for o in (options or []))
                 control = '<select name="%s">%s</select>' % (key, opts)
             else:
+                if isinstance(raw, (dict, list)):
+                    fill = json.dumps(raw, ensure_ascii=False)
+                else:
+                    fill = '' if raw is None else str(raw)
                 control = '<input type="text" name="%s" value="%s" placeholder="留空=不修改">' % (
-                    key, html.escape(str(raw or '')))
+                    key, html.escape(fill))
             out.append('<tr><td class="k">%s</td><td class="v full">%s</td><td>%s</td><td class="h">%s</td></tr>' % (
                 html.escape(label), shown, control, html.escape(help_text)))
         out.append('</table></section>')
@@ -166,8 +197,7 @@ def render_accounts(csrf):
             '<input type="hidden" name="csrf" value="%s">'
             '<input type="hidden" name="name" value="%s">'
             '<button>切换</button></form></td>'
-            '<td><form method="post" action="/account/delete" class="inline"'
-            ' onsubmit="return confirm(&#39;确认删除账号 %s？&#39;)">'
+            '<td><form method="post" action="/account/delete" class="inline del-account" data-name="%s">'
             '<input type="hidden" name="csrf" value="%s">'
             '<input type="hidden" name="name" value="%s">'
             '<button class="danger">删除</button></form></td></tr>' % (
@@ -254,7 +284,7 @@ def _server_view(cfg):
         return '<p class="muted">服务端可见信息渲染失败: %s</p>' % html.escape(str(e))
 
 
-def render_page(csrf, message='', panel=''):
+def render_page(csrf, message=''):
     cfg = load_cfg()
     banner = '<div class="flash">%s</div>' % html.escape(message) if message else ''
     page = PAGE
@@ -275,7 +305,6 @@ def render_page(csrf, message='', panel=''):
             ('{{time}}', datetime.now().strftime('%Y-%m-%d %H:%M:%S')),
             ('{{repair_buttons}}', render_repair_buttons()),
             ('{{status_grid}}', render_status_grid()),
-            ('{{initial_panel}}', ("showPanel('%s');" % panel) if panel in ('run', 'server', 'repair') else ''),
     ):
         page = page.replace(key, val)
     return page
@@ -286,6 +315,8 @@ from .gui_page import PAGE  # noqa: E402
 
 JOBS = {}
 JOBS_LOCK = threading.Lock()
+JOB_RUN_LOCK = threading.Lock()
+MAX_JOBS = 50
 LAST_LIVE = {}
 ACTION_FUNCS = {}
 ACTION_BUTTONS = []
@@ -307,9 +338,17 @@ class _JobWriter:
         pass
 
 
+def _prune_jobs():
+    finished = sorted((j for j in JOBS.values() if j.get('status') != 'running'),
+                      key=lambda j: j.get('finished') or 0, reverse=True)[MAX_JOBS:]
+    for job in finished:
+        JOBS.pop(job['id'], None)
+
+
 def _start_job(name, fn, timeout=None):
-    job_id = 'job-%d-%s' % (int(time.time() * 1000), secrets.token_hex(3))
+    job_id = 'job-%d-%s' % (int(time.time() * 1000), secrets.token_hex(8))
     with JOBS_LOCK:
+        _prune_jobs()
         JOBS[job_id] = {'id': job_id, 'name': name, 'status': 'running', 'output': '',
                         'started': time.time(), 'finished': None, 'result': None}
 
@@ -318,13 +357,20 @@ def _start_job(name, fn, timeout=None):
         status = 'done'
         result = None
         try:
-            with contextlib.redirect_stdout(writer), contextlib.redirect_stderr(writer):
-                result = fn()
+            # 串行执行：避免 contextlib.redirect_stdout 在多线程下互相劫持
+            with JOB_RUN_LOCK:
+                with contextlib.redirect_stdout(writer), contextlib.redirect_stderr(writer):
+                    result = fn()
         except Exception:
             status = 'failed'
             writer.write(chr(10) + '[异常]' + chr(10) + traceback.format_exc())
         with JOBS_LOCK:
-            JOBS[job_id].update(status=status, finished=time.time(), result=result)
+            job = JOBS.get(job_id)
+            if job is not None:
+                out = job.get('output') or ''
+                if len(out) > 80000:
+                    out = out[-80000:] + chr(10) + '[...输出已截断...]'
+                job.update(status=status, finished=time.time(), result=result, output=out)
 
     threading.Thread(target=runner, daemon=True).start()
     return job_id
@@ -340,6 +386,30 @@ def _fmt(data, limit=6000):
 def _api():
     from .api import SportRunAPI
     return SportRunAPI()
+
+
+def _runner_defaults():
+    """读取 GUI 的跑步默认参数（校区/配速/里程）。"""
+    cfg = load_cfg()
+    campus = cfg.get('campus_default') or 'shangchuan'
+    if campus not in ('shangchuan', 'wenxiang'):
+        campus = 'shangchuan'
+    try:
+        mm, ss = str(cfg.get('pace') or '6:00').split(':')
+        pace = int(mm) * 60 + int(ss)
+    except Exception:
+        pace = 360
+    try:
+        km = float(cfg.get('km') or 1.52)
+    except Exception:
+        km = 1.52
+    return campus, pace, km
+
+
+def _fresh_runner():
+    from . import runner
+    runner.reload_config()
+    return runner
 
 
 def _port_open(port):
@@ -358,7 +428,7 @@ def _live_status():
         home = api.get_home()
         personal = api.get_personal()
         ts = api.get_time_status()
-        line = api.get_run_line('shangchuan', 20)
+        line = api.get_run_line(_runner_defaults()[0], 20)
         out.update({
             'ok': home.get('retcode') == '000000',
             'home': {k: home.get(k) for k in ('retcode', 'retmsg', 'runScore', 'runTarget',
@@ -558,7 +628,7 @@ def act_fix_all():
     # 5. 残留跑步
     try:
         api = _api()
-        line = api.get_run_line('shangchuan', 20)
+        line = api.get_run_line(_runner_defaults()[0], 20)
         if line.get('retcode') == '000012':
             detail = line.get('detailId')
             code = None
@@ -618,19 +688,22 @@ def act_api_smoke():
 
 
 def act_run_check():
-    from . import runner
-    runner.cmd_check('shangchuan')
+    runner = _fresh_runner()
+    campus, _, _ = _runner_defaults()
+    runner.cmd_check(campus)
     return {'ok': True}
 
 
 def act_run_health():
-    from . import runner
-    ok = runner.do_run('shangchuan', 360, 1.52, dry=False, wait=False)
+    runner = _fresh_runner()
+    campus, pace, km = _runner_defaults()
+    ok = runner.do_run(campus, pace, km, dry=False, wait=False)
     print('健康跑结果: %s' % ok)
     return {'ok': bool(ok)}
 
 
 def act_morning_watch():
+    _fresh_runner()
     from . import morning
     rc = morning.main(['--watch'])
     return {'rc': rc}
@@ -643,6 +716,7 @@ def act_keys():
 
 
 def act_creds():
+    _fresh_runner()
     from . import credentials as cred_mod
     cred_mod.main([])
     return {}
@@ -746,6 +820,9 @@ def _register_actions():
 _register_actions()
 
 
+_AUDIT_CACHE = {'ts': 0.0, 'val': {}}
+
+
 def ui_status():
     cfg = load_cfg()
     status = {
@@ -763,8 +840,11 @@ def ui_status():
         'jobs': [],
     }
     try:
-        from . import opsec
-        status['audit'] = opsec.verify_audit()
+        if time.time() - _AUDIT_CACHE['ts'] > 10:
+            from . import opsec
+            _AUDIT_CACHE['val'] = opsec.verify_audit()
+            _AUDIT_CACHE['ts'] = time.time()
+        status['audit'] = _AUDIT_CACHE['val']
     except Exception:
         pass
     with JOBS_LOCK:
@@ -817,43 +897,73 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code, body, ctype='text/html; charset=utf-8'):
         data = body.encode('utf-8') if isinstance(body, str) else body
-        self.send_response(code)
-        self.send_header('Content-Type', ctype)
-        self.send_header('Content-Length', str(len(data)))
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Frame-Options', 'DENY')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(code)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError, OSError):
+            pass
+
+    def _host_ok(self):
+        host = (self.headers.get('Host') or '').lower()
+        port = self.server.server_address[1]
+        return host in ('127.0.0.1:%d' % port, 'localhost:%d' % port)
 
     def do_GET(self):
-        path = urllib.parse.urlparse(self.path).path
-        if path == '/favicon.ico':
-            self._send(204, b'')
+        if not self._host_ok():
+            self._send(403, 'Forbidden: invalid Host')
             return
-        if path == '/api/status':
-            self._send(200, json.dumps(ui_status(), ensure_ascii=False), 'application/json; charset=utf-8')
-            return
-        if path == '/api/job':
+        try:
+            path = urllib.parse.urlparse(self.path).path
+            if path == '/favicon.ico':
+                self._send(204, b'')
+                return
+            if path == '/api/status':
+                self._send(200, json.dumps(ui_status(), ensure_ascii=False), 'application/json; charset=utf-8')
+                return
+            if path == '/api/job':
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                job_id = (q.get('id') or [''])[0]
+                with JOBS_LOCK:
+                    job = dict(JOBS.get(job_id) or {})
+                self._send(200, json.dumps(job, ensure_ascii=False), 'application/json; charset=utf-8')
+                return
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            job_id = (q.get('id') or [''])[0]
-            with JOBS_LOCK:
-                job = dict(JOBS.get(job_id) or {})
-            self._send(200, json.dumps(job, ensure_ascii=False), 'application/json; charset=utf-8')
-            return
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        msg = (q.get('msg') or [''])[0]
-        panel = (q.get('panel') or [''])[0]
-        self._send(200, render_page(self.server.csrf, msg, panel))
+            msg = (q.get('msg') or [''])[0]
+            self._send(200, render_page(self.server.csrf, msg))
+        except Exception as e:
+            self._send(500, '页面读取失败: %s' % html.escape(str(e)))
 
     def _read_form(self):
-        length = int(self.headers.get('Content-Length') or 0)
+        raw_len = self.headers.get('Content-Length') or '0'
+        try:
+            length = int(raw_len)
+        except (TypeError, ValueError):
+            raise ValueError('非法 Content-Length')
+        if length < 0 or length > 1024 * 1024:
+            raise ValueError('Content-Length 超出允许范围')
         raw = self.rfile.read(length).decode('utf-8', 'replace') if length else ''
         return {k: v[0] for k, v in urllib.parse.parse_qs(raw, keep_blank_values=True).items()}
 
     def do_POST(self):
-        path = urllib.parse.urlparse(self.path).path
-        form = self._read_form()
+        if not self._host_ok():
+            self._send(403, 'Forbidden: invalid Host')
+            return
+        try:
+            path = urllib.parse.urlparse(self.path).path
+            form = self._read_form()
+        except ValueError as e:
+            self._send(400, '请求格式错误: %s' % html.escape(str(e)))
+            return
+        except Exception as e:
+            self._send(400, '请求读取失败: %s' % html.escape(str(e)))
+            return
         if form.get('csrf') != self.server.csrf:
             self._send(403, 'CSRF token 无效，请刷新页面重试。')
             return
@@ -899,28 +1009,64 @@ class Handler(BaseHTTPRequestHandler):
     def _save(self, form):
         cfg = load_cfg()
         changed = []
-        for group, fields in FIELD_GROUPS:
+        scope = form.get('scope', '')
+        account_groups = ('账号', '签名凭据', '设备与环境')
+        if scope == 'account':
+            groups = [g for g in FIELD_GROUPS if g[0] in account_groups]
+        elif scope == 'run':
+            groups = [g for g in FIELD_GROUPS if g[0] not in account_groups]
+        else:
+            groups = FIELD_GROUPS
+        for group, fields in groups:
             for key, label, kind, secret, help_text, options in fields:
-                if key not in form and kind != 'checkbox':
+                if kind == 'checkbox':
+                    old_val = bool(get_nested(cfg, key))
+                    val = bool(form.get(key))
+                    if val != old_val:
+                        set_nested(cfg, key, val)
+                        changed.append(label)
                     continue
-                if kind == 'secret':
-                    val = form.get(key, '')
-                    if not val:
-                        continue
+                if key not in form:
+                    continue
+                val = form.get(key, '').strip()
+                if not val:
+                    continue  # 留空=不修改
+                if key == 'km':
+                    try:
+                        num = float(val)
+                    except ValueError:
+                        return '保存失败：里程必须是数字'
+                    if not (1.5 <= num <= 10):
+                        return '保存失败：里程必须在 1.5-10 km 之间'
+                    set_nested(cfg, key, num)
+                elif key == 'pace':
+                    import re as _re
+                    mm = _re.fullmatch(r'(\d{1,2}):(\d{2})', val)
+                    if not mm:
+                        return '保存失败：配速格式应为 MM:SS'
+                    sec = int(mm.group(1)) * 60 + int(mm.group(2))
+                    if mm.group(2) >= '60' or not (180 <= sec <= 480):
+                        return '保存失败：配速需在 3:00-8:00 之间'
                     set_nested(cfg, key, val)
-                elif kind == 'checkbox':
-                    set_nested(cfg, key, bool(form.get(key)))
-                elif key == 'km':
-                    set_nested(cfg, key, float(form.get(key) or 0))
-                else:
-                    val = form.get(key, '').strip()
-                    if key == 'proxies' and val:
-                        val = json.loads(val)
-                    if key == 'ua' and val and 'MiniProgramEnv/android' not in val:
+                elif key == 'proxies':
+                    try:
+                        obj = json.loads(val)
+                    except ValueError:
+                        return '保存失败：代理必须是合法 JSON'
+                    if not isinstance(obj, dict):
+                        return '保存失败：代理必须是 JSON 对象'
+                    set_nested(cfg, key, obj)
+                elif key == 'ua':
+                    if 'MiniProgramEnv/android' not in val:
                         return '保存失败：UA 必须包含 MiniProgramEnv/android'
                     set_nested(cfg, key, val)
+                else:
+                    set_nested(cfg, key, val)
                 changed.append(label)
-        save_cfg(cfg)
+        try:
+            save_cfg(cfg)
+        except Exception as e:
+            return '保存失败：%s' % e
         try:
             from . import privacy
             privacy.harden_config(CONFIG)

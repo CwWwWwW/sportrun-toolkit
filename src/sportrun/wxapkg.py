@@ -66,10 +66,13 @@ def cmd_unpack(a):
         data = decrypt(data, a.appid)
     info1, index_len, body_len, entries = parse(data)
     out = Path(a.outdir)
+    root = out.resolve()
     print(f"info1=0x{info1:08X} index_len={index_len} body_len={body_len} files={len(entries)}")
     for name, off, size in entries:
         rel = name.lstrip("/")
-        dst = out / rel
+        dst = (out / rel).resolve()
+        if not dst.is_relative_to(root):
+            raise SystemExit('拒绝越界解包路径: %r' % name)
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(data[off:off + size])
     print("unpacked ->", out)

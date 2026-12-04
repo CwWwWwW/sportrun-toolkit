@@ -32,7 +32,7 @@ def test_validate_profile_rejects_windows_ua():
 
 
 def test_audit_chain_and_tamper_detection(sandbox):
-    h1 = opsec.audit_event('test', {'a': 1, 'openid': 'ori0t5WURq9DdHgFN84uJ1t4fWwk'})
+    h1 = opsec.audit_event('test', {'a': 1, 'openid': 'oriTEST0000000000000000000'})
     h2 = opsec.audit_event('test2', {'b': 2})
     assert h1 and h2 and h1 != h2
     ok = opsec.verify_audit()
@@ -47,9 +47,9 @@ def test_audit_chain_and_tamper_detection(sandbox):
 
 
 def test_audit_redacts_sensitive_detail(sandbox):
-    opsec.audit_event('test', {'openid': 'ori0t5WURq9DdHgFN84uJ1t4fWwk'})
+    opsec.audit_event('test', {'openid': 'oriTEST0000000000000000000'})
     text = opsec.AUDIT.read_text(encoding='utf-8')
-    assert 'ori0t5WURq9DdHgFN84uJ1t4fWwk' not in text
+    assert 'oriTEST0000000000000000000' not in text
 
 
 def test_purge_removes_runtime_artifacts(sandbox):

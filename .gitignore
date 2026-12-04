@@ -26,7 +26,7 @@ gh-config/
 # 系统/临时
 Thumbs.db
 .DS_Store
-# 注意：sportrun_config.json 内含测试账号 openid/userid 与签名 key，按项目要求保留在仓库中（仅限私密仓库）
+# 注意：config/sportrun.json 含本人账号 openid/userid 与签名 key；本项目为私密仓库，按用户要求保留（禁止公开/外发）
 # build / caches
 .pytest_cache/
 .ruff_cache/
@@ -37,3 +37,7 @@ dist/
 
 # PyInstaller runtime
 _MEI*/
+# PyInstaller 生成的 spec（构建时临时产物）
+*.spec
+# 多账号列表（含明文 openid/userid）
+config/accounts.json

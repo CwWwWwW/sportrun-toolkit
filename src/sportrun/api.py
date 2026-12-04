@@ -7,7 +7,7 @@ SportRun API 工具包（安全测试用）
 - 支持外部实验数据：--config / --run-file
 - 只读自检：--smoke
 """
-import argparse, hashlib, json, sys, time
+import argparse, copy, hashlib, json, sys, time
 from pathlib import Path
 
 import requests
@@ -61,7 +61,7 @@ def sort_key(d, key):
 
 class SportRunAPI:
     def __init__(self, config=None):
-        self.cfg = dict(DEFAULTS)
+        self.cfg = copy.deepcopy(DEFAULTS)
         self.log = []
         if CONFIG_PATH.exists():
             try:
@@ -161,8 +161,12 @@ class SportRunAPI:
                 merged[k] = self.cfg[k]
         sign_fields = sign_fields_override or e.get('sign_fields')
         sign_key = sign_key_override or e.get('sign_key')
-        if sign_fields and sign_key:
-            key = self.cfg.get(sign_key, sign_key)
+        if sign_fields and not sign_key:
+            print('[sign] 接口 %s 注册表缺少 sign_key，跳过签名（历史注册表数据问题）' % name)
+        elif sign_fields and sign_key:
+            key = self.cfg.get(sign_key)
+            if not key:
+                return {'retcode': 'NO_KEY', 'retmsg': '缺少签名密钥 %s（请先运行 sportrun keys）' % sign_key}
             base = {}
             for fld in sign_fields:
                 v = merged.get(fld)
@@ -257,12 +261,15 @@ def smoke(api):
         r = api.invoke(name)
         checks.append({'name': name, 'retcode': r.get('retcode') if isinstance(r, dict) else None,
                        'retmsg': r.get('retmsg') if isinstance(r, dict) else str(r)[:100]})
-    ok = all(c['retcode'] in ('000000', '000010', '000005', '000009', '000012', '000013', '000015', '999999') for c in checks)
+    ok_codes = ('000000', '000010', '000005', '000009', '000012', '000013', '000015', '999999')
+    cred_bad = any(c['retcode'] == '999999' and c['name'] in ('getHome', 'getPersonaldata', 'getTimeStatus')
+                   for c in checks)
+    ok = (not cred_bad) and all(c['retcode'] in ok_codes for c in checks)
     print(json.dumps({'all_ok': ok, 'checks': checks}, ensure_ascii=False, indent=1))
     return ok
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--config')
     ap.add_argument('--smoke', action='store_true')
@@ -275,7 +282,7 @@ def main():
     ap.add_argument('--method', default='POST')
     ap.add_argument('--run-file', help='批量实验数据 JSON')
     ap.add_argument('--no-redact', action='store_true', help='输出不脱敏（默认对 openid/userid/sign 等脱敏）')
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     cfg = json.loads(Path(args.config).read_text(encoding='utf-8')) if args.config else None
     api = SportRunAPI(cfg)
     if args.registry:
