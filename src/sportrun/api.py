@@ -209,7 +209,7 @@ class SportRunAPI:
         data['sign'] = md5(sort_key(base, self.cfg['datakey']))
         data.update({'lineId': line.get('lineId', 0), 'userid': self.cfg['userid'], 'batchNo': '',
                      'areaNo': c['areaNo'], 'brand': self.cfg['brand'], 'model': self.cfg['model'],
-                     'runEvidence': '', 'runSimilarity': ''})
+                     'runEvidence': '', 'runSimilarity': 0})
         return self.request('/f/api/startRun', data=data)
 
     def punch_card(self, detail_id, device_id, latitude, longitude):

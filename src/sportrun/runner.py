@@ -13,7 +13,7 @@ SportRun（思博特）PC 端模拟跑步机 —— 通过直连 SportRun 后端
   --km N         模拟里程（默认 1.52 km，须 >=1.5）
   --dry-run      只打印将要发送的数据，不真正调用 start/stop
 """
-import argparse, hashlib, json, random, sys, time
+import argparse, hashlib, json, random, subprocess, sys, time
 from datetime import datetime, date
 from pathlib import Path
 
@@ -165,13 +165,78 @@ def get_run_line(campus, apply_count=20):
     return post('/f/api/getRunLine', d)
 
 
+def get_wxlogin_code(timeout=60):
+    """通过 WMPFDebugger CDP 获取一次性 wx.login code。
+
+    服务端 /f/api/stopRun 的 openid 参数实际是 wx.login 的 code；
+    真实 openid 会被拒绝（999999 该用户不存在）。
+    """
+    script = Path(__file__).resolve().parents[2] / 'tools' / 'cdp_wxlogin.js'
+    try:
+        proc = subprocess.run(['node', str(script)], capture_output=True, text=True, timeout=timeout)
+    except Exception as e:
+        log('获取 wx.login code 异常: %s' % e)
+        return None
+    output = (proc.stdout or '') + (proc.stderr or '')
+    for line in output.splitlines():
+        line = line.strip()
+        if line.startswith('{') and '"code"' in line:
+            try:
+                code = json.loads(line).get('code')
+                if code:
+                    return code
+            except Exception:
+                pass
+    log('获取 wx.login code 失败（WMPFDebugger 未运行/小程序未打开）: %s' % output[-300:])
+    return None
+
+
+def plan_duration(pace_s_per_km, target_km, min_time, max_time, mileage_target):
+    """计算服务端允许的跑步时长（秒）。
+
+    注意：startRun 返回的 minTime/maxTime 单位是**分钟**。
+    同时满足：3-8 分钟/km 配速、服务端 min/max 窗口。
+    """
+    def to_seconds(v):
+        try:
+            v = float(v)
+        except Exception:
+            return 0.0
+        if not v:
+            return 0.0
+        return v * 60.0 if v <= 30 else v
+
+    lo = to_seconds(min_time)
+    hi = to_seconds(max_time)
+    duration = float(pace_s_per_km) * float(target_km)
+    if lo:
+        duration = max(duration, lo + 5)
+    if hi:
+        duration = min(duration, hi - 5)
+    if mileage_target:
+        duration = max(duration, float(mileage_target) * 180.0 + 5)   # 不慢于 3min/km
+        duration = min(duration, float(mileage_target) * 480.0 - 5)   # 不慢于 8min/km 上限
+    return max(60.0, duration)
+
+
+def clear_unfinished_run(detail_id, code=None):
+    """结束遗留的未结束跑步（getRunLine/startRun 返回 000012 时使用）。"""
+    if not code:
+        code = get_wxlogin_code()
+    if not code:
+        return {'retcode': 'NO_CODE', 'retmsg': '缺少 wx.login code，无法结束遗留跑步'}
+    log('尝试结束遗留跑步 detailId=%s ...' % detail_id)
+    return stop_run(detail_id, int(time.time()), 0.0, [], 0,
+                    remarks='结束上次跑步记录', stop_code=code)
+
+
 def start_run(campus, line, lat, lng, run_type=1):
     base = {'openid': OPENID, 'runType': str(run_type), 'longitude': str(lng), 'latitude': str(lat)}
     d = dict(base)
     d['sign'] = md5(sort_key(base, DATAKEY))
     d.update({'lineId': str(line.get('lineId', 0)), 'userid': USERID, 'batchNo': '',
               'areaNo': CAMPUS[campus]['areaNo'], 'brand': 'Xiaomi', 'model': 'M2012K11AC',
-              'runEvidence': '', 'runSimilarity': ''})
+              'runEvidence': '', 'runSimilarity': 0})
     return post('/f/api/startRun', d)
 
 
@@ -184,18 +249,25 @@ def punch_card(detail_id, device_id, lat, lng):
     return post('/f/api/runPunchCard', d)
 
 
-def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swipe_status=0):
-    base = {'openid': OPENID, 'detailId': str(detail_id), 'longitude': '', 'latitude': '',
+def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swipe_status=0,
+             remarks='999999', stop_code=None):
+    """结束跑步。openid 必须是 wx.login code（服务端用它换 openid），未传则自动获取。"""
+    code = stop_code
+    if not code:
+        code = get_wxlogin_code()
+    if not code:
+        return {'retcode': 'NO_CODE', 'retmsg': '缺少 wx.login code（WMPFDebugger 未运行或小程序未打开）'}
+    base = {'openid': code, 'detailId': str(detail_id), 'longitude': '', 'latitude': '',
             'endTime': str(end_time), 'mileage': str(mileage), 'runType': str(run_type)}
     d = dict(base)
     d['sign'] = md5(sort_key(base, DATAKEY))
     d.update({
         'brand': 'Xiaomi', 'model': 'M2012K11AC', 'extentStatus': 1,
         'checkType': 0, 'checkUpload': 2, 'continueCount': 0, 'positionCount': 0,
-        'seqNo': int(seq_no), 'fenceSum': 0, 'remarks': '999999',
+        'seqNo': int(seq_no), 'fenceSum': 0, 'remarks': remarks,
         'suspendTime': 0, 'suspendCount': 0, 'swipeStatus': int(swipe_status),
         'metersArray': json.dumps(meters_array, ensure_ascii=False),
-        'shakeSum': int(random.randint(6, 16)),  # App 存的是最近 5s 的步数，而非全程总和
+        'shakeSum': int(random.randint(6, 16)),
     })
     return post('/f/api/stopRun', d)
 
@@ -257,6 +329,11 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
     log('getRunLine[%s]: %s %s lineId=%s start=(%s,%s) searchDiam=%s' % (
         campus, line.get('retcode'), line.get('retmsg'), line.get('lineId'),
         line.get('latitude'), line.get('longitude'), line.get('searchDiam')))
+    if line.get('retcode') == '000012':
+        log('getRunLine 提示存在未结束跑步 detailId=%s，先结束它...' % line.get('detailId'))
+        clear_unfinished_run(line.get('detailId'))
+        line = get_run_line(campus, apply_count)
+        log('getRunLine(retry): %s %s' % (line.get('retcode'), line.get('retmsg')))
     if line.get('retcode') != '000000':
         log('!! 获取跑道失败，终止'); return False
 
@@ -296,13 +373,10 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
 
     detail_id = res['detailId']
     start_ts = time.time()
-    min_time = float(res.get('minTime') or 0)
-    max_time = float(res.get('maxTime') or 0)
+    min_time = res.get('minTime')
+    max_time = res.get('maxTime')
     mileage_target = float(res.get('mileageTarget') or 1.5)
-    duration = max(pace_s_per_km * target_km, min_time + 5 if min_time else 0)
-    if max_time:
-        duration = min(duration, max_time - 5)
-    duration = max(duration, mileage_target * 180.0 + 5)  # 不慢于 3min/km
+    duration = plan_duration(pace_s_per_km, target_km, min_time, max_time, mileage_target)
     log('detailId=%s minTime=%s maxTime=%s mileageTarget=%s 计划时长=%.0fs' % (
         detail_id, res.get('minTime'), res.get('maxTime'), res.get('mileageTarget'), duration))
 

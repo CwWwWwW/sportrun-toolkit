@@ -43,14 +43,14 @@ def test_cli_trace_maps_to_opsec_trace(monkeypatch):
 
 
 def test_autoflow_bare_exits_without_window_and_no_preflight(monkeypatch, capsys):
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     cfg = {'datakey': 'k', 'linekey': 'k', 'openid': 'ori0t5WURq9DdHgFN84uJ1t4fWwk',
            'userid': '20251117164316930964', 'campus_default': 'shangchuan',
            'pace': '6:00', 'km': 1.52, 'brand': 'Xiaomi', 'model': 'M2012K11AC',
            'ua': autoflow.opsec.PROFILE_PRESETS[0]['ua']}
     monkeypatch.setattr(autoflow.cfgmod, 'load', lambda: cfg)
-    far = datetime.now().replace(hour=8, minute=30, second=0, microsecond=0)
+    far = (datetime.now() + timedelta(days=1)).replace(hour=8, minute=30, second=0, microsecond=0)
     monkeypatch.setattr(autoflow, 'window_state', lambda dt=None: ('wait_health', far))
 
     def boom():

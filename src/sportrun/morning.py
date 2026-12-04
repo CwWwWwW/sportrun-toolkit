@@ -41,6 +41,11 @@ def attempt_run(pace_s_per_km=330, target_km=1.52):
     """返回 (状态, 详情)：0=成功；1=startRun 被拒；2=startRun 成功但后续失败。"""
     line = get_line_info()
     log_line(line)
+    if line.get('retcode') == '000012':
+        A.log('存在未结束跑步 detailId=%s，先结束它...' % line.get('detailId'))
+        A.clear_unfinished_run(line.get('detailId'))
+        line = get_line_info()
+        log_line(line)
     if line.get('retcode') != '000000':
         return 1, 'getRunLine failed: %s' % line.get('retmsg')
     sw = str(line.get('swipeStatus'))
@@ -48,13 +53,19 @@ def attempt_run(pace_s_per_km=330, target_km=1.52):
     res = A.start_run(CAMPUS, line, lat, lng, run_type=1)
     A.log('晨跑 startRun: %s %s | %s' % (res.get('retcode'), res.get('retmsg'),
                                         json.dumps(res, ensure_ascii=False)[:500]))
+    if res.get('retcode') == '000012':
+        A.log('startRun 提示存在未结束跑步 detailId=%s，先结束并重试...' % res.get('detailId'))
+        A.clear_unfinished_run(res.get('detailId'))
+        res = A.start_run(CAMPUS, line, lat, lng, run_type=1)
+        A.log('晨跑 startRun(retry): %s %s' % (res.get('retcode'), res.get('retmsg')))
     if res.get('retcode') != '000000':
         return 1, 'startRun rejected: %s %s' % (res.get('retcode'), res.get('retmsg'))
     detail = res['detailId']
     t0 = time.time()
     A.log('晨跑启动成功 detailId=%s minTime=%s maxTime=%s mileageTarget=%s swipeStatus=%s' % (
         detail, res.get('minTime'), res.get('maxTime'), res.get('mileageTarget'), sw))
-    duration = max(380.0, min(700.0, pace_s_per_km * target_km))
+    duration = A.plan_duration(pace_s_per_km, target_km, res.get('minTime'), res.get('maxTime'),
+                               res.get('mileageTarget'))
     cards = [c for c in (res.get('lineArray') or []) if str(c.get('deviceType')) != '3']
     plan = [(duration * (i + 1) / (len(cards) + 1.0), c) for i, c in enumerate(cards)]
     for at, c in plan:
