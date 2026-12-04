@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 CONFIG_DIR = ROOT / 'config'
 CONFIG_PATH = CONFIG_DIR / 'sportrun.json'
 EXAMPLE_PATH = CONFIG_DIR / 'sportrun.example.json'

@@ -23,7 +23,7 @@ from . import privacy
 from . import opsec
 
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 WORK = ROOT / 'work'
 _CFG_PATH = ROOT / 'config/sportrun.json'
 try:
@@ -125,8 +125,14 @@ def sort_key(d, key):
 
 def post(path, data, ua=True):
     hdr = dict(HEADERS) if ua else {'Content-Type': 'application/x-www-form-urlencoded'}
-    r = _request('POST', API + path, data=data, headers=hdr, timeout=30)
-    r.raise_for_status()
+    try:
+        r = _request('POST', API + path, data=data, headers=hdr, timeout=30)
+    except Exception as e:
+        log('请求异常 %s: %s' % (path, e))
+        return {'retcode': 'NET_ERR', 'retmsg': str(e)}
+    if r.status_code != 200:
+        log('HTTP %s %s: %s' % (r.status_code, path, r.text[:300]))
+        return {'retcode': 'HTTP_%d' % r.status_code, 'retmsg': r.text[:300], 'http': r.status_code}
     try:
         return r.json()
     except Exception:
@@ -171,7 +177,7 @@ def get_wxlogin_code(timeout=60):
     服务端 /f/api/stopRun 的 openid 参数实际是 wx.login 的 code；
     真实 openid 会被拒绝（999999 该用户不存在）。
     """
-    script = Path(__file__).resolve().parents[2] / 'tools' / 'cdp_wxlogin.js'
+    script = ROOT / 'tools' / 'cdp_wxlogin.js'
     try:
         proc = subprocess.run(['node', str(script)], capture_output=True, text=True, timeout=timeout)
     except Exception as e:

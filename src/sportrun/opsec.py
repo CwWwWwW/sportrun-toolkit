@@ -3,9 +3,8 @@
 """OPSEC：设备指纹一致性、可验证审计日志、运行时痕迹清理、服务端可见指纹报告。"""
 import hashlib, json, shutil, subprocess, sys, time
 from datetime import datetime
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 WORK = ROOT / 'work'
 CONFIG = ROOT / 'config/sportrun.json'
 AUDIT = WORK / 'audit.jsonl'

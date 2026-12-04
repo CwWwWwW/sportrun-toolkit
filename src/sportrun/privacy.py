@@ -11,7 +11,7 @@ import json, os, re, subprocess, sys, time
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 WORK = ROOT / 'work'
 CONFIG = ROOT / 'config/sportrun.json'
 

@@ -18,7 +18,7 @@ SportRun 工具链一键重建（bootstrap）
 import argparse, hashlib, json, os, re, shutil, socket, subprocess, sys, time, urllib.request, zipfile
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parents[2]
+from .paths import ROOT as BASE
 TOOLS = BASE / 'tools'
 WORK = BASE / 'work'
 CFG = BASE / 'config/sportrun.json'

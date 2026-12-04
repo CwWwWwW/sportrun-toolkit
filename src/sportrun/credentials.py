@@ -4,9 +4,8 @@
 前置条件：WMPFDebugger 已启动、PC 微信里 SportRun 小程序已打开（见 tools/refresh_credentials.md）。
 """
 import json, subprocess, sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 from . import runner as A
 from . import privacy
 

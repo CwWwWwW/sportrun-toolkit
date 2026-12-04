@@ -14,6 +14,23 @@
 - **一键重建**：缺环境/缺 key/缺工具时 sportrun bootstrap 自动补齐，点击类动作交给用户
 - **网页管理**：sportrun web 本地页面完整显示并管理全部配置/账号，内置 10 个设备机型档案
 
+## 快速部署（两种方式）
+
+**方式一：绿色版（下载即用）**
+
+1. Releases 下载 `sportrun-win-x64-v0.2.0.zip`；
+2. 解压，双击 `sportrun.exe`，自动打开本地控制台；
+3. 在「修复 / 重新部署」点「一键诊断」，按提示补齐环境。
+
+**方式二：源码方式**
+
+    git clone https://github.com/CwWwWwW/sportrun-toolkit.git
+    cd sportrun-toolkit
+    install.cmd
+    run_gui.cmd
+
+完整说明见 [部署指南](docs/部署指南.md)。
+
 ## 快速开始（日常只需一条命令）
 
     # 安装（可编辑模式）

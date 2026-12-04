@@ -6,7 +6,7 @@
 import json, os, re, sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 from . import srlib  # noqa
 from . import privacy
 

@@ -10,7 +10,7 @@
 import argparse, json, sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 CONFIG = ROOT / 'config/sportrun.json'
 ACCOUNTS = ROOT / 'config/accounts.json'
 

@@ -14,7 +14,7 @@ import requests
 
 from . import privacy
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+from .paths import ROOT as BASE_DIR
 CONFIG_PATH = BASE_DIR / 'config/sportrun.json'
 REGISTRY_PATH = BASE_DIR / 'data/sportrun_endpoints.json'
 

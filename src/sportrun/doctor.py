@@ -4,7 +4,7 @@
 import json, os, shutil, subprocess, sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from .paths import ROOT
 APPID = 'wx38e861eeabefe867'
 
 
