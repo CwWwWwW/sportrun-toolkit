@@ -34,3 +34,6 @@ Thumbs.db
 build/
 dist/
 .venv/
+
+# PyInstaller runtime
+_MEI*/

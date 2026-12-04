@@ -15,7 +15,6 @@ SportRun（思博特）PC 端模拟跑步机 —— 通过直连 SportRun 后端
 """
 import argparse, hashlib, json, math, random, subprocess, sys, time
 from datetime import datetime, date, timedelta
-from pathlib import Path
 
 import requests
 
