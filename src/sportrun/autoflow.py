@@ -208,6 +208,7 @@ def status(opts):
         },
         'profile_issues': opsec.validate_profile(cfg),
         'audit': opsec.verify_audit(),
+        'today_local': R.today_state(),
     }
     if not getattr(opts, 'offline', False):
         try:

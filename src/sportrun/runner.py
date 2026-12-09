@@ -129,14 +129,60 @@ def save_state(obj):
         log('保存状态失败: %s' % e)
 
 
+def _identity_key():
+    """本地每日状态按账号隔离：openid 优先，其次 userid。"""
+    return OPENID or ('user:%s' % USERID if USERID else 'unknown')
+
+
+def _legacy_archive(st, today):
+    """旧版状态没有账号归属，备份后清空，避免切号后误判为今日已跑。"""
+    try:
+        arch = STATE.with_name('sportrun_state.legacy-%s.json' % today.replace('-', ''))
+        if not arch.exists():
+            arch.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding='utf-8')
+        save_state({'date': today, 'accounts': {}})
+        log('检测到旧版本地状态没有账号归属，已归档到 %s，并按当前账号重新开始。' % arch.name)
+    except Exception as e:
+        log('旧版本地状态归档失败: %s' % e)
+    return {}
+
+
 def today_state():
     st = load_state()
-    return st if st.get('date') == date.today().isoformat() else {}
+    today = date.today().isoformat()
+    if st.get('date') != today:
+        return {}
+    accounts = st.get('accounts')
+    if isinstance(accounts, dict):
+        entry = accounts.get(_identity_key())
+        return entry if isinstance(entry, dict) else {}
+    owner = st.get('openid') or st.get('userid')
+    if owner:
+        return ({k: st[k] for k in ('health', 'morning') if k in st}
+                if owner in (OPENID, USERID) else {})
+    if st.get('health') or st.get('morning'):
+        return _legacy_archive(st, today)
+    return {}
 
 
 def mark_done(kind, info):
-    st = today_state() or {'date': date.today().isoformat()}
-    st[kind] = info
+    st = load_state()
+    today = date.today().isoformat()
+    if st.get('date') != today:
+        st = {'date': today, 'accounts': {}}
+    accounts = st.get('accounts')
+    if not isinstance(accounts, dict):
+        accounts = {}
+        st['accounts'] = accounts
+    entry = accounts.setdefault(_identity_key(), {})
+    payload = dict(info)
+    payload.setdefault('openid_tail', OPENID[-6:] if OPENID else '')
+    payload.setdefault('userid_tail', USERID[-4:] if USERID else '')
+    entry[kind] = payload
+    st.pop('health', None)
+    st.pop('morning', None)
+    st.pop('openid', None)
+    st.pop('userid', None)
     save_state(st)
 
 

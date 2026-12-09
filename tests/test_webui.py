@@ -25,6 +25,7 @@ def web(tmp_path, monkeypatch):
     monkeypatch.setattr(webui, 'CONFIG', cfg)
     monkeypatch.setattr(webui, 'ACCOUNTS', tmp_path / 'accounts.json')
     monkeypatch.setattr(webui, 'AUDIT', tmp_path / 'audit.jsonl')
+    monkeypatch.setattr(webui, 'LOCAL_STATE', tmp_path / 'sportrun_state.json')
     from sportrun import opsec
     monkeypatch.setattr(opsec, 'WORK', tmp_path)
     monkeypatch.setattr(opsec, 'AUDIT', tmp_path / 'audit.jsonl')

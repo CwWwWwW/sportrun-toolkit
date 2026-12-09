@@ -137,3 +137,13 @@
 
 前置条件：PC 微信已登录 + SportRun 小程序已打开 + WMPFDebugger 在线（62000 端口）。
 失败时不会修改配置；成功后可用 `sportrun account list` 查看已录入账号，`sportrun account use 别名` 切回旧账号。
+
+## 关于次数限制与“今日已跑步”
+
+程序**没有内置“每天只能跑 N 次”的次数上限**，只有两层限制：
+
+1. **本地防重复**：成功后把“今天已完成健康跑/晨跑”写入 work/sportrun_state.json，避免同一账号同一天重复跑；
+2. **服务端规则**：健康跑同一时段只允许一次（startRun 返回 000005），晨跑必须在 07:00-07:45 刷卡——这些程序无法绕过。
+
+> v0.2.4 起本地状态按 openid/userid **分账号隔离**；旧版无账号归属的今日状态会自动归档为 work/sportrun_state.legacy-YYYYMMDD.json，切换账号不会再继承上一账号的“今日已跑”。
+> GUI「修复/重新部署 → 实时状态对照」新增「本地今日记录」；命令行 sportrun status 的 today_local 也可查看。

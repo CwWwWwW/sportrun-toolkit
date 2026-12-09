@@ -1,12 +1,12 @@
-## SportRun 控制台 v0.2.3
+## SportRun 控制台 v0.2.4
 
-### 新增：当前微信凭据自动检测/同步
-- `sportrun creds`：检测当前登录微信的 openid/userid；与 config 不一致时自动切换，并自动录入 accounts.json（旧账号保留、可随时切回）；
-- `sportrun creds --detect`（或 --dry-run）：只检测并打印差异，不写文件；
-- `--name 别名`：自定义新账号别名；`--no-record`：只更新 config；
-- GUI：「个人账号与设备 → 当前生效账号」新增「检测并同步当前微信凭据」按钮，结果实时显示在下方；修复页对应按钮同步更新；
-- 失败（未登录微信/小程序未打开/调试器离线）时给出明确指引且绝不修改配置（真机实测过该路径）。
+### 修复：切换账号后仍显示“今日已跑步”
+- 根因：本地每日状态 work/sportrun_state.json 只按日期记录，不区分 openid/userid；换号后旧账号的“今日完成”标记仍会阻止新账号。
+- 修复：本地状态改为按 openid/userid 分账号隔离；
+- 旧版无账号归属的状态自动归档为 work/sportrun_state.legacy-YYYYMMDD.json，并清空当前状态（不会误删记录，只是解除误判）；
+- GUI「实时状态对照」新增「本地今日记录」；sportrun status 增加 today_local；
+- 明确说明：程序没有内置每日次数上限；服务端限制（同时段健康跑一次 000005、晨跑刷卡）仍存在。
 
 ### 其他
-- 版本号 0.2.3；发布包/文档同步更新；
-- 现有 P2 修复与测试保持：101 passed（新增凭据同步测试 5 项），ruff 全过。
+- 新增 3 个状态隔离测试；总计 104 passed，ruff 全过；
+- 凭据自动同步功能保持（sportrun creds / GUI 按钮）。

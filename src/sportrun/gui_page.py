@@ -168,7 +168,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
   </section>
   <section class="card" id="anchor-deploy"><h2>部署 / 重新部署指引</h2>
     <ol class="guide">
-      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64-v0.2.3.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
+      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64-v0.2.4.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
       <li><b>源码方式</b>：git clone → 双击 install.cmd（或 python -m pip install -e .）→ 双击 run_gui.cmd。</li>
       <li><b>缺环境/缺 key</b>：在页面点「环境重建检查」，或命令行运行 sportrun bootstrap（源码版；绿色版请用已有 config/work 迁移）。</li>
       <li><b>更新微信/小程序后</b>：点「一键诊断」→「一键修复」→「检测更新/状态诊断」。</li>
@@ -224,6 +224,11 @@ async function refreshStatus(){
     }
     setText('st-live', liveText);
     setText('run-status-live', liveText);
+    var tl = s.today_local || {};
+    var todayParts = [];
+    if (tl.health) { todayParts.push('健康跑 ' + (tl.health.detailId || '')); }
+    if (tl.morning) { todayParts.push('晨跑 ' + (tl.morning.detailId || '')); }
+    setText('st-today', todayParts.length ? todayParts.join('；') : '本账号今日无本地完成标记');
     var jobs = s.jobs || [];
     if (jobs.length) {
       setText('st-jobs', jobs.slice(0,5).map(function(j){ return j.name + '(' + j.status + ')'; }).join('；'));

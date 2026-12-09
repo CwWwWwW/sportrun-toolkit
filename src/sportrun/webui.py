@@ -19,6 +19,7 @@ _REAL_STDERR = sys.stderr
 CONFIG = ROOT / 'config/sportrun.json'
 ACCOUNTS = ROOT / 'config/accounts.json'
 AUDIT = ROOT / 'work/audit.jsonl'
+LOCAL_STATE = ROOT / 'work/sportrun_state.json'
 
 FIELD_GROUPS = [
     ('账号', [
@@ -414,6 +415,27 @@ def _fmt(data, limit=6000):
         return json.dumps(data, ensure_ascii=False, indent=1)[:limit]
     except Exception:
         return str(data)[:limit]
+
+
+def _local_today():
+    """读取当前账号的本地今日完成标记（按 openid 隔离）。"""
+    try:
+        cfg = load_cfg()
+        ident = cfg.get('openid') or ('user:%s' % cfg.get('userid') if cfg.get('userid') else '')
+        st = json.loads(LOCAL_STATE.read_text(encoding='utf-8'))
+        if st.get('date') != datetime.now().strftime('%Y-%m-%d'):
+            return {}
+        accounts = st.get('accounts')
+        if isinstance(accounts, dict):
+            entry = accounts.get(ident)
+            if isinstance(entry, dict):
+                return {k: entry[k] for k in ('health', 'morning') if k in entry}
+            return {}
+        if st.get('openid') == cfg.get('openid') and st.get('openid'):
+            return {k: st[k] for k in ('health', 'morning') if k in st}
+        return {}
+    except Exception:
+        return {}
 
 
 def _api():
@@ -874,6 +896,7 @@ def ui_status():
         'debugger': {'62000': _port_open(62000), '9421': _port_open(9421)},
         'audit': {},
         'last_live': LAST_LIVE,
+        'today_local': _local_today(),
         'jobs': [],
     }
     try:
@@ -916,7 +939,7 @@ def render_status_grid():
     rows = [
         ('配置/凭据', 'st-config'), ('账号 openid/userid', 'st-identity'), ('签名 key', 'st-keys'),
         ('设备型号', 'st-device'), ('WMPFDebugger', 'st-debugger'), ('审计链', 'st-audit'),
-        ('实时数据', 'st-live'), ('运行任务', 'st-jobs'),
+        ('实时数据', 'st-live'), ('本地今日记录', 'st-today'), ('运行任务', 'st-jobs'),
     ]
     return '<table><tr><th>项目</th><th>实时状态</th></tr>' + ''.join(
         '<tr><td>%s</td><td id="%s" class="muted">加载中…</td></tr>' % (html.escape(name), sid) for name, sid in rows) + '</table>'
