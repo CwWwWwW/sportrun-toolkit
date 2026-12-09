@@ -42,14 +42,21 @@ def main(argv=None):
         from . import __version__
         print('sportrun-toolkit %s' % __version__)
         return 0
-    # 每次启动检查主库/分库一致性（首次运行自动建主库）
+    try:
+        if hasattr(sys.stdout, 'reconfigure') and not sys.stdout.isatty():
+            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+    # 每次启动检查主库/分库一致性；检测/帮助类命令只读检查，不写库
+    read_only = bool(argv and argv[0].lstrip('-') in ('detect', 'help', '--help', '-h'))
     try:
         from . import db as dbmod
-        report = dbmod.startup_check()
+        report = dbmod.startup_check(apply=not read_only)
         if report.get('warnings'):
-            print('[db] 启动检查警告: %s' % '; '.join(report['warnings'][:3]))
+            print('[db] 启动检查警告: %s' % '; '.join(report['warnings'][:3]), file=sys.stderr)
     except Exception as e:
-        print('[db] 启动检查失败（不影响当前命令）: %s' % e)
+        print('[db] 启动检查失败（不影响当前命令）: %s' % e, file=sys.stderr)
     if not argv or argv[0].startswith('-'):
         from . import autoflow as auto
         return auto.main(['auto'] + argv) or 0

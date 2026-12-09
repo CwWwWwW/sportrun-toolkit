@@ -1,13 +1,22 @@
 PY ?= python
 export PYTHONPATH := src
 
-.PHONY: setup auto check api run morning verify privacy opsec doctor bootstrap test lint docs tasks
+.PHONY: setup auto check api run morning verify privacy opsec doctor bootstrap test lint docs tasks detect repair db multi
 
 setup:
 	$(PY) -m pip install -e ".[dev,tools]"
 
 repair:
-	$(PY) -m sportrun.cli web
+	$(PY) -m sportrun.cli repair --yes
+
+detect:
+	$(PY) -m sportrun.cli detect
+
+db:
+	$(PY) -m sportrun.cli db info
+
+multi:
+	$(PY) -m sportrun.cli multi --dry-run
 
 auto:
 	$(PY) -m sportrun.cli

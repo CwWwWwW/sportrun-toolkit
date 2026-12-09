@@ -71,9 +71,20 @@ def _attempt_run_inner(pace_s_per_km=None, target_km=None, campus=None):
         target_km = target_km if target_km is not None else cfg_km
     line = get_line_info(campus)
     log_line(line)
+    try:
+        ts = A.get_time_status()
+        A.LAST_RUN_RESULT = {'status': 'precheck', 'swipeStatus': ts.get('swipeStatus')}
+        if str(ts.get('swipeStatus')) == '2':
+            A.log('晨跑预检：尚未刷卡（swipeStatus=2），不启动 startRun')
+            return 1, 'swipe_required'
+    except Exception as e:
+        A.log('晨跑预检读取刷卡状态失败: %s' % e)
     if line.get('retcode') == '000012':
         A.log('存在未结束跑步 detailId=%s，先结束它...' % line.get('detailId'))
-        A.clear_unfinished_run(line.get('detailId'))
+        rr = A.clear_unfinished_run(line.get('detailId'))
+        if rr.get('retcode') != '000000':
+            A.LAST_RUN_RESULT = {'status': 'residual', 'error': 'clear_unfinished_run failed: %s' % rr.get('retcode')}
+            return 1, 'residual'
         line = get_line_info(campus)
         log_line(line)
     if line.get('retcode') != '000000':
@@ -91,9 +102,12 @@ def _attempt_run_inner(pace_s_per_km=None, target_km=None, campus=None):
         res = A.start_run(campus, line, lat, lng, run_type=1)
         A.log('晨跑 startRun(retry): %s %s' % (res.get('retcode'), res.get('retmsg')))
     if res.get('retcode') != '000000':
+        A.LAST_RUN_RESULT = {'status': 'start_failed', 'start_retcode': res.get('retcode'),
+                             'retmsg': res.get('retmsg', '')}
         return 1, 'startRun rejected: %s %s' % (res.get('retcode'), res.get('retmsg'))
     detail = res['detailId']
     A._ACTIVE_DETAIL = detail
+    A.LAST_RUN_RESULT = {'status': 'started', 'detailId': detail, 'start_retcode': res.get('retcode')}
     t0 = time.time()
     sw = str(line.get('swipeStatus'))
     A.log('晨跑启动成功 detailId=%s minTime=%s maxTime=%s mileageTarget=%s swipeStatus=%s' % (
@@ -208,7 +222,14 @@ def main(argv=None):
         A.log('今天晨跑已完成过（detailId=%s），跳过。' % (st.get('morning') or {}).get('detailId'))
         return 0
     if mode == 'now':
-        return 0 if attempt_run()[0] == 0 else 1
+        if not in_morning_window():
+            A.log('当前不在晨跑窗口（周二至五 07:00-08:00），跳过')
+            return 0
+        status, detail = attempt_run()
+        if status == 1 and detail == 'swipe_required':
+            A.log('未检测到刷卡，跳过（不启动 startRun）')
+            return 0
+        return 0 if status == 0 else 1
     A.log('等待进入 07:00 晨跑窗口...')
     while not in_morning_window():
         time.sleep(20)

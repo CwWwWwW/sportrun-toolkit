@@ -59,21 +59,12 @@
     sportrun opsec --trace       查看服务端可见指纹与本机痕迹（真实出站 header）
     # 详细证据见 docs/SERVER_VISIBLE.md
 
-## 四点半、网页版配置管理界面
+## 四点半、检测/修复/数据库/多账号命令
 
-    sportrun detect [target]     检测全部/指定对象（config/keys/creds/db/api/...）
-    sportrun repair [target]     修复全部/指定对象（config/device/keys/creds/state/tasks/privacy/audit/db）
-    sportrun db                  账号数据库（init/info/check/list/show/set/create/rename/transfer/import/export/query）
-    sportrun multi               多账号集中遍历执行跑步任务（自动检测/指定/全部）
-
-页面按分组**完整显示**所有配置（openid/userid/datakey/linekey/schoolkey 均不隐藏），
-支持直接编辑保存、套用 10 个内置机型档案、添加/行内切换/删除多账号，并提供账号切换分步指南、最近切换记录，以及「服务端能看到什么」区块（真实出站 header、本次将发送字段、metersArray 样例、已验证校验、未知项与差异）。
-
-## 四点半、换账号（多测试账号）
 
     sportrun account show                     查看当前账号（脱敏）
     sportrun account list                     列出已保存账号
-    sportrun account set --openid 或 --userid --name 别名   保存并切换
+    sportrun account set --openid OPENID --userid USERID --name 别名   保存并切换
     sportrun account use 别名                 切换到已保存账号
     sportrun account import accounts.json     批量导入
     sportrun account delete 别名              删除
@@ -148,4 +139,4 @@
 2. **服务端规则**：健康跑同一时段只允许一次（startRun 返回 000005），晨跑必须在 07:00-07:45 刷卡——这些程序无法绕过。
 
 > v0.2.4 起本地状态按 openid/userid **分账号隔离**；旧版无账号归属的今日状态会自动归档为 work/sportrun_state.legacy-YYYYMMDD.json，切换账号不会再继承上一账号的“今日已跑”。
-> GUI「修复/重新部署 → 实时状态对照」新增「本地今日记录」；命令行 sportrun status 的 today_local 也可查看。
+> 命令行 sportrun status 的 today_local 可查看本账号本地今日记录。

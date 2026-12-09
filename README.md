@@ -18,9 +18,9 @@
 
 **方式一：绿色版（下载即用）**
 
-1. Releases 下载 `sportrun-win-x64-v0.2.0.zip`；
+1. Releases 下载 `sportrun-win-x64-v0.3.0.zip`；
 2. 解压，双击 `sportrun.exe`，自动打开本地控制台；
-3. 在「修复 / 重新部署」点「一键诊断」，按提示补齐环境。
+3. 运行 `sportrun detect` 检测环境，缺项运行 `sportrun repair`。
 
 **方式二：源码方式**
 
@@ -66,7 +66,7 @@
     sportrun verify --baseline
     sportrun verify --compare
 
-    # 网页版个人配置管理界面（本地）
+    # 账号数据库与多账号执行
     sportrun repair     # 全部修复
 
     # 换账号 / 多账号管理
@@ -95,7 +95,7 @@
 | [一键重建](docs/README_一键重建.md) | 新机器从零重建 |
 | [架构说明](docs/ARCHITECTURE.md) | 目录结构、数据流、模块职责 |
 | [实验数据模板](docs/实验数据模板.json) | 批量接口测试数据格式 |
-| [使用引导](docs/USAGE.md) | 一键命令、首次配置、日常流程、网页配置界面、排障 |
+| [使用引导](docs/USAGE.md) | 一键命令、账号数据库、检测/修复、多账号执行、排障 |
 | [服务端可见内容](docs/SERVER_VISIBLE.md) | 证据版：服务端实际收到的请求/字段/可关联信息与已知差异 |
 | [隐私与痕迹](docs/PRIVACY_AND_TRACES.md) | 本机痕迹最小化、请求一致性、服务端不可消除痕迹说明 |
 | [OPSEC 矩阵](docs/OPSEC_MATRIX.md) | 每个阶段的痕迹清单、处置方式、不可消除项 |

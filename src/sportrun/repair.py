@@ -30,6 +30,7 @@ ALIASES = {'credentials': 'creds', 'key': 'keys', 'database': 'db', 'task': 'tas
            'debug': 'debugger', 'wmfp': 'debugger', 'local-state': 'state',
            'all': 'all', 'all-targets': 'all'}
 MANUAL_REPAIRS = {'node', 'debugger', 'api', 'env'}
+DESTRUCTIVE_REPAIRS = {'tasks', 'privacy', 'state', 'audit'}
 
 CFG_PATH = ROOT / 'config/sportrun.json'
 
@@ -205,7 +206,7 @@ def detect_privacy():
         res = privacy.check()
     except Exception as e:
         return _item('privacy', 'warn', str(e))
-    return _item('privacy', 'ok', json.dumps(res, ensure_ascii=False)[:400], 'sportrun repair privacy')
+    return _item('privacy', 'ok', json.dumps(res, ensure_ascii=False)[:400])
 
 
 def detect_env():
@@ -259,7 +260,8 @@ def repair_config():
         cfg['stealth'] = True
         changed.append('stealth')
     CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+    if changed or not CFG_PATH.exists():
+        CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
     if 'MiniProgramEnv/android' not in str(cfg.get('ua') or ''):
         try:
             from . import opsec
@@ -436,12 +438,16 @@ def run_detect(targets, as_json=False, offline=False, strict=False, quiet=False)
         except Exception as e:
             item = _item(target, 'fail', '检测异常: %s' % e)
         items.append(item)
-        _print_item(item, quiet)
+        if not as_json:
+            _print_item(item, quiet)
     fail = sum(1 for i in items if i['status'] == 'fail')
     warn = sum(1 for i in items if i['status'] == 'warn')
     if as_json:
         print(json.dumps({'command': 'detect', 'targets': items,
-                          'summary': {'ok': len(items) - fail - warn, 'warn': warn, 'fail': fail}},
+                          'summary': {'ok': sum(1 for i in items if i['status'] == 'ok'),
+                                      'warn': warn,
+                                      'skipped': sum(1 for i in items if i['status'] == 'skipped'),
+                                      'fail': fail}},
                          ensure_ascii=False, indent=1))
     elif not quiet:
         print('检测完成：%s' % ('全部通过' if fail == 0 else '%d 项失败，可运行 sportrun repair' % fail))
@@ -452,12 +458,15 @@ def run_detect(targets, as_json=False, offline=False, strict=False, quiet=False)
     return 0
 
 
-def run_repair(targets, as_json=False, force=False, dry_run=False, offline=False, quiet=False):
+def run_repair(targets, as_json=False, force=False, dry_run=False, offline=False, quiet=False, yes=False):
     if dry_run:
         return run_detect(targets, as_json=as_json, offline=offline, quiet=quiet)
     items = []
     for target in targets:
-        if target in MANUAL_REPAIRS:
+        if target in DESTRUCTIVE_REPAIRS and not yes and not force:
+            item = _item(target, 'warn', '有副作用，未执行；确认后加 --yes（或 --force）',
+                         'sportrun repair %s --yes' % target)
+        elif target in MANUAL_REPAIRS:
             item = _item(target, 'warn', '需要按检测提示手动处理（sportrun detect %s）' % target)
         else:
             fn = REPAIRS.get(target)
@@ -472,12 +481,14 @@ def run_repair(targets, as_json=False, force=False, dry_run=False, offline=False
                 except Exception as e:
                     item = _item(target, 'fail', '修复异常: %s' % e)
         items.append(item)
-        _print_item(item, quiet)
+        if not as_json:
+            _print_item(item, quiet)
     fail = sum(1 for i in items if i['status'] == 'fail')
     if as_json:
         print(json.dumps({'command': 'repair', 'targets': items,
                           'summary': {'ok': sum(1 for i in items if i['status'] == 'ok'),
                                       'warn': sum(1 for i in items if i['status'] == 'warn'),
+                                      'skipped': sum(1 for i in items if i['status'] == 'skipped'),
                                       'fail': fail}}, ensure_ascii=False, indent=1))
     elif not quiet:
         print('修复完成：%s' % ('无失败' if fail == 0 else '%d 项失败，请按提示处理' % fail))
@@ -510,6 +521,14 @@ def main(argv=None):
     if action not in ('repair', 'detect'):
         print('未知动作: %s（可用 repair/detect）' % argv[0])
         return 2
+    known = set(DETECT_TARGETS + REPAIR_TARGETS + list(ALIASES))
+    fixed_argv = [argv[0]]
+    for tok in argv[1:]:
+        if tok.startswith('--') and tok[2:] in known:
+            fixed_argv.extend(['--target', tok[2:]])
+        else:
+            fixed_argv.append(tok)
+    argv = fixed_argv
     ap = argparse.ArgumentParser(prog='sportrun ' + action, add_help=False)
     ap.add_argument('targets', nargs='*')
     ap.add_argument('--target', action='append', default=[])
@@ -529,7 +548,19 @@ def main(argv=None):
     if args.help:
         print(__doc__)
         return 0
-    raw = list(args.targets) + list(args.target)
+    extra_targets = []
+    cleaned = []
+    for tok in argv[1:]:
+        if tok.startswith('--') and tok[2:] in (DETECT_TARGETS + REPAIR_TARGETS + list(ALIASES)):
+            extra_targets.append(tok[2:])
+        else:
+            cleaned.append(tok)
+    if extra_targets:
+        try:
+            args = ap.parse_args(cleaned)
+        except SystemExit:
+            return 2
+    raw = list(args.targets) + list(args.target) + extra_targets
     if args.all:
         raw = []
     defaults = DETECT_TARGETS if action == 'detect' else REPAIR_TARGETS
@@ -542,7 +573,7 @@ def main(argv=None):
         return run_detect(targets, as_json=args.json, offline=args.offline,
                           strict=args.strict, quiet=args.quiet)
     return run_repair(targets, as_json=args.json, force=args.force,
-                      dry_run=args.dry_run, offline=args.offline, quiet=args.quiet)
+                      dry_run=args.dry_run, offline=args.offline, quiet=args.quiet, yes=args.yes)
 
 
 if __name__ == '__main__':

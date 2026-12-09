@@ -378,6 +378,11 @@ def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swi
     """结束跑步。openid 必须是 wx.login code（服务端用它换 openid），未传则自动获取。"""
     code = stop_code
     if not code:
+        ident = current_wechat_identity()
+        if ident and OPENID and ident.get('openid') != OPENID:
+            log('stopRun 前身份校验失败：当前微信 %s... 与配置 %s... 不一致，已中止 stop（可能残留）'
+                % ((ident.get('openid') or '')[-6:], (OPENID or '')[-6:]))
+            return {'retcode': 'IDENTITY_CHANGED', 'retmsg': '当前微信与配置账号不一致'}
         code = get_wxlogin_code()
     if not code:
         return {'retcode': 'NO_CODE', 'retmsg': '缺少 wx.login code（WMPFDebugger 未运行或小程序未打开）'}
@@ -398,6 +403,7 @@ def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swi
 
 # ---------------- 运行互斥 / 前置检查 / 异常清理 ----------------
 _ACTIVE_DETAIL = None
+LAST_RUN_RESULT = {}
 _RUN_LOCK_FILE = WORK / '.run.lock'
 try:
     import msvcrt as _msvcrt
@@ -748,6 +754,8 @@ def upload_trajectory(detail_id, runpoints_text):
 
 # ---------------- 主流程 ----------------
 def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
+    global LAST_RUN_RESULT
+    LAST_RUN_RESULT = {'status': 'preparing'}
     log('=== 开始 SportRun 健康跑模拟 ===')
     st = today_state()
     if st.get('health'):
@@ -789,6 +797,7 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
 
     if not stop_prereqs_ok():
         log('停止条件预检不满足，未启动 startRun（避免产生无法结束的残留记录）')
+        LAST_RUN_RESULT = {'status': 'preflight_failed'}
         return False
 
     res = start_run(campus, line, start_lat, start_lng)
@@ -800,18 +809,30 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
             try:
                 rr = stop_run(did, int(time.time()), 0.0, [], 0)
                 log('强制结束返回: %s %s' % (rr.get('retcode'), rr.get('retmsg')))
+                if rr.get('retcode') != '000000':
+                    LAST_RUN_RESULT = {'status': 'residual', 'detailId': did,
+                                       'stop_retcode': rr.get('retcode')}
+                    return False
             except Exception as e:
                 log('强制结束异常: %s' % e)
             res = start_run(campus, line, start_lat, start_lng)
             log('startRun(retry): %s %s' % (res.get('retcode'), res.get('retmsg')))
     if res.get('retcode') == '000010':
-        log('服务器时间窗拒绝，终止'); return False
+        log('服务器时间窗拒绝，终止')
+        LAST_RUN_RESULT = {'status': 'window_rejected', 'start_retcode': '000010',
+                           'retmsg': res.get('retmsg', '')}
+        return False
     if res.get('retcode') != '000000':
-        log('startRun 失败，响应: %s' % json.dumps(res, ensure_ascii=False)[:800]); return False
+        log('startRun 失败，响应: %s' % json.dumps(res, ensure_ascii=False)[:800])
+        LAST_RUN_RESULT = {'status': 'start_failed', 'start_retcode': res.get('retcode'),
+                           'retmsg': res.get('retmsg', '')}
+        return False
 
     global _ACTIVE_DETAIL
     detail_id = res['detailId']
     _ACTIVE_DETAIL = detail_id
+    LAST_RUN_RESULT = {'status': 'started', 'detailId': detail_id,
+                       'start_retcode': res.get('retcode')}
     start_ts = time.time()
     min_time = res.get('minTime')
     max_time = res.get('maxTime')
@@ -861,6 +882,9 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
         total_m, mileage, times_sum, (times_sum / 60.0) / (total_m / 1000.0), seq_sum))
     end_ts = int(start_ts + times_sum)
     res2 = stop_run(detail_id, end_ts, mileage, ma, seq_sum)
+    LAST_RUN_RESULT.update({'status': 'stopped' if res2.get('retcode') == '000000' else 'stop_failed',
+                            'stop_retcode': res2.get('retcode'), 'detailId': detail_id,
+                            'mileage': mileage})
     if res2.get('retcode') == '000000':
         _ACTIVE_DETAIL = None
     log('stopRun: %s %s' % (res2.get('retcode'), res2.get('retmsg')))
@@ -885,12 +909,19 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
     ok = res2.get('retcode') == '000000'
     artifact = {'date': date.today().isoformat(), 'time': datetime.now().isoformat(),
                 'campus': campus, 'detailId': detail_id, 'start_ts': start_ts,
+                'openid': OPENID, 'userid': USERID,
                 'duration': duration, 'mileage': mileage, 'stop_resp': res2,
                 'trajectory_resp': trajectory, 'punch_fail': punch_fail,
                 'run_resp': {k: res.get(k) for k in ('retcode', 'retmsg', 'detailId', 'minTime', 'maxTime', 'mileageTarget', 'polygonStatus') if k in res}}
     try:
-        (WORK / ('sportrun_run_%s.json' % date.today().isoformat())).write_text(
-            json.dumps(artifact, ensure_ascii=False, indent=1), encoding='utf-8')
+        art_path = WORK / ('sportrun_run_%s_%s_%s.json' % (
+            date.today().isoformat(), (OPENID or 'unknown')[-6:], str(detail_id)[-6:]))
+        art_path.write_text(json.dumps(artifact, ensure_ascii=False, indent=1), encoding='utf-8')
+        try:
+            from . import db
+            db.add_artifact(art_path, detail_id, OPENID, 'direct')
+        except Exception:
+            pass
     except Exception:
         pass
     if ok:
@@ -904,6 +935,8 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
 
 
 def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
+    global LAST_RUN_RESULT
+    LAST_RUN_RESULT = {'status': 'waiting_lock'}
     lock = acquire_run_lock()
     if lock is None:
         log('已有另一个跑步/晨跑流程正在运行，跳过本次（避免并发踩踏）')
@@ -911,6 +944,7 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
     try:
         return _do_run_inner(campus, pace_s_per_km, target_km, dry, wait)
     except BaseException:
+        LAST_RUN_RESULT.update({'status': 'exception'})
         _abort_active_run()
         raise
     finally:

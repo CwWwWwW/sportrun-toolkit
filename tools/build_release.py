@@ -67,14 +67,22 @@ def assemble(version):
     for name in ('cdp_wxlogin.js', 'WMPFDEBUGGER_PIN.json', 'flue_universal.py',
                  'dump_endpoints.py', 'extract_api_spec.py', 'build_registry.py', 'gen_api_doc.py'):
         shutil.copy2(ROOT / 'tools' / name, rel / 'tools' / name)
-    for script in ('run_health.cmd', 'run_morning.cmd', 'install_tasks.ps1', 'purge.ps1', 'uninstall.ps1'):
-        src = ROOT / 'scripts' / script
-        if src.exists():
-            shutil.copy2(src, rel / 'scripts' / script)
-    for doc in ('部署指南.md', 'USAGE.md', '程序依赖与已知问题清单.md', 'SERVER_VISIBLE.md'):
+    # 绿色版脚本直接调用 sportrun.exe，不依赖源码 Python
+    shutil.copy2(ROOT / 'scripts' / 'sportrun.cmd', rel / 'sportrun.cmd')
+    for target, source in (
+            ('run_health.cmd', 'frozen_run_health.cmd'),
+            ('run_morning.cmd', 'frozen_run_morning.cmd'),
+            ('purge.ps1', 'frozen_purge.ps1'),
+            ('uninstall.ps1', 'frozen_uninstall.ps1')):
+        shutil.copy2(ROOT / 'scripts' / source, rel / 'scripts' / target)
+    install_tasks = ROOT / 'scripts' / 'install_tasks.ps1'
+    if install_tasks.exists():
+        shutil.copy2(install_tasks, rel / 'scripts' / 'install_tasks.ps1')
+    for doc in ('部署指南.md', 'USAGE.md', '数据库.md', 'SERVER_VISIBLE.md'):
         src = ROOT / 'docs' / doc
-        if src.exists():
-            shutil.copy2(src, rel / 'docs' / doc)
+        if not src.exists():
+            raise SystemExit('missing doc: %s' % doc)
+        shutil.copy2(src, rel / 'docs' / doc)
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         src = ROOT / name
         if src.exists():
@@ -99,8 +107,11 @@ def make_zip(rel):
 
 
 def verify(rel, zpath):
-    required = ['sportrun.exe', 'config/sportrun.example.json', 'config/trajectory_template.json',
-                'data/sportrun_endpoints.json', 'tools/cdp_wxlogin.js', 'tools/WMPFDEBUGGER_PIN.json',
+    required = ['sportrun.exe', 'sportrun.cmd', 'config/sportrun.example.json',
+                'config/trajectory_template.json', 'data/sportrun_endpoints.json',
+                'tools/cdp_wxlogin.js', 'tools/WMPFDEBUGGER_PIN.json',
+                'scripts/run_health.cmd', 'scripts/run_morning.cmd', 'scripts/install_tasks.ps1',
+                'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
                 'README.txt', 'SHA256SUMS.txt', 'LICENSE']
     missing = [r for r in required if not (rel / r).exists()]
     if missing:
@@ -136,6 +147,9 @@ def main(argv=None):
     if ('version = "%s"' % version) not in pyproject:
         raise SystemExit('版本不一致：__init__=%s，pyproject 未同步' % version)
     print('版本:', version)
+    for extra in (ROOT / 'README.md', ROOT / 'docs' / '部署指南.md'):
+        if version not in extra.read_text(encoding='utf-8', errors='ignore'):
+            raise SystemExit('版本未同步: %s' % extra)
     if not args.skip_build:
         build_exe()
     rel = assemble(version)
