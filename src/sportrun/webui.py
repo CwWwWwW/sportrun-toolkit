@@ -751,8 +751,12 @@ def act_keys():
 def act_creds():
     _fresh_runner()
     from . import credentials as cred_mod
-    cred_mod.main([])
-    return {}
+    rc = cred_mod.main(['--sync'])
+    try:
+        _live_status()
+    except Exception:
+        pass
+    return {'rc': rc}
 
 
 def act_bootstrap_check():
@@ -834,7 +838,7 @@ def _register_actions():
         ('api_smoke', 'API 只读自检', 'sportrun api --smoke（34 个接口）', act_api_smoke, 'smoke'),
         ('doctor', '兼容性体检', 'sportrun doctor', act_doctor, 'doctor'),
         ('keys', '重新提取签名 key', 'sportrun keys', act_keys, 'keys'),
-        ('creds', '重新获取 openid/userid', 'sportrun creds（需要调试器+小程序）', act_creds, 'creds'),
+        ('creds', '检测并同步当前微信凭据', '自动读取当前登录微信 openid/userid；变化时切换并录入账号', act_creds, 'creds'),
         ('bootstrap_check', '环境重建检查', 'sportrun bootstrap --check', act_bootstrap_check, 'bootstrap'),
         ('verify_compare', '跑前跑后次数对比', 'sportrun verify --compare', act_verify_compare, 'verify'),
         ('verify_baseline', '记录当前基线', 'sportrun verify --baseline', act_verify_baseline, 'baseline'),

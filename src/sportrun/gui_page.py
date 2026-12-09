@@ -89,7 +89,12 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
 
 <!-- ================= 个人账号与设备 ================= -->
 <div class="panel active" id="panel-account">
-  <section class="card" id="anchor-current"><h2>当前生效账号</h2>{{current}}</section>
+  <section class="card" id="anchor-current"><h2>当前生效账号</h2>{{current}}
+    <div class="row"><button class="action-btn" data-action="creds">检测并同步当前微信凭据</button>
+      <span class="btn-state" id="state-creds-account"></span></div>
+    <p class="muted small">自动读取当前登录微信的 openid/userid；与配置不同就切换，旧账号保留、新账号自动录入 accounts.json。</p>
+    <pre class="code" id="syncOut">（检测结果会显示在这里；需要 WMPFDebugger + 微信已打开 SportRun）</pre>
+  </section>
   <section class="card"><h2>账号切换指南</h2>{{guide}}</section>
   <section class="card" id="anchor-accounts"><h2>多账号管理</h2>{{accounts}}
     <form method="post" action="/account/add" class="row">
@@ -163,7 +168,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
   </section>
   <section class="card" id="anchor-deploy"><h2>部署 / 重新部署指引</h2>
     <ol class="guide">
-      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64-v0.2.2.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
+      <li><b>新机器</b>：下载 Release 里的 sportrun-win-x64-v0.2.3.zip → 解压 → 双击 sportrun.exe（自动打开本页面）。</li>
       <li><b>源码方式</b>：git clone → 双击 install.cmd（或 python -m pip install -e .）→ 双击 run_gui.cmd。</li>
       <li><b>缺环境/缺 key</b>：在页面点「环境重建检查」，或命令行运行 sportrun bootstrap（源码版；绿色版请用已有 config/work 迁移）。</li>
       <li><b>更新微信/小程序后</b>：点「一键诊断」→「一键修复」→「检测更新/状态诊断」。</li>
@@ -290,6 +295,13 @@ document.body.addEventListener('click', function(e){
   var btn = e.target.closest ? e.target.closest('.action-btn') : null;
   if (btn) {
     var action = btn.getAttribute('data-action');
+    if (action === 'creds') {
+      showPanel('account');
+      var anc = document.getElementById('anchor-current');
+      if (anc) anc.scrollIntoView({behavior:'smooth', block:'start'});
+      runAction(action, 'syncOut');
+      return;
+    }
     var panelOut = document.getElementById('panel-repair').classList.contains('active') ? 'jobOut' : 'run-out';
     runAction(action, panelOut);
   }

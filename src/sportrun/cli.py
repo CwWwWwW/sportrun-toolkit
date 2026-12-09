@@ -19,7 +19,7 @@ USAGE = """sportrun CLI
   sportrun verify     [--baseline|--compare|--watch SEC]
   sportrun bootstrap  [--check] [--skip-credentials]
   sportrun keys       # 从本机小程序缓存重新提取 datakey/linekey/schoolkey
-  sportrun creds      # 通过 WMPFDebugger CDP 重新获取 openid/userid
+  sportrun creds      # 自动检测当前登录微信；变化时切换并录入账号（--detect 只检测）
   sportrun privacy    [--check|--harden|--scrub|--clipboard]  # 本机痕迹最小化
   sportrun opsec      [--check|--fix-profile|--audit-verify|--purge|--trace]  # 指纹/审计/清理
   sportrun account    [show|list|set --openid .. --userid ..|use NAME|import FILE|delete NAME]  # 换账号

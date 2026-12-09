@@ -1,54 +1,234 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""凭据恢复：通过 WMPFDebugger CDP 调 wx.login 取 code，再换 openid/userid 并更新配置。
-前置条件：WMPFDebugger 已启动、PC 微信里 SportRun 小程序已打开（见 tools/refresh_credentials.md）。
+"""凭据检测/同步：读取当前已登录微信的 openid/userid，并自动切换+录入账号。
+
+用法:
+  sportrun creds                 检测当前微信凭据；与配置不一致就切换并录入 accounts.json
+  sportrun creds --detect        只检测并打印（不写配置/账号）
+  sportrun creds --sync          同默认行为（显式指定）
+  sportrun creds --name 别名      同步时新账号使用的别名
+  sportrun creds --no-record     只更新 config，不写入 accounts.json
+
+前置条件：WMPFDebugger 已启动、PC 微信已登录、SportRun 小程序已打开。
 """
-import json, subprocess, sys
+import argparse
+import json
+import os
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
 
 from .paths import ROOT
 from . import runner as A
 from . import privacy
 
 CFG_PATH = ROOT / 'config/sportrun.json'
+ACCOUNTS_PATH = ROOT / 'config/accounts.json'
+
+USAGE = '''凭据检测/同步用法:
+  sportrun creds                 检测当前微信凭据，变化时自动切换并录入账号
+  sportrun creds --detect        只检测并打印（不写任何文件）
+  sportrun creds --sync          显式同步（默认行为）
+  sportrun creds --name 别名      指定新账号别名
+  sportrun creds --no-record     只更新 config，不写 accounts.json
+前置：WMPFDebugger 已启动 + 微信已登录 + SportRun 小程序已打开。'''
 
 
-def main(argv=None):
-    node = subprocess.run(['node', str(ROOT / 'tools' / 'cdp_wxlogin.js')],
-                          capture_output=True, text=True, errors='replace', timeout=60)
-    print(node.stdout.strip())
-    if node.returncode != 0:
-        print('获取 wx.login code 失败，请确认 WMPFDebugger 已启动且小程序已打开。')
-        return 1
+def _atomic_write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix='.tmp-', suffix='.json')
     try:
-        code = json.loads(node.stdout.strip().splitlines()[-1]).get('code')
-    except Exception:
-        print('解析 code 失败:', node.stdout); return 1
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        except Exception:
+            pass
+
+
+def _load_json(path, default):
+    try:
+        return json.loads(Path(path).read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return default
+    except Exception as e:
+        print('读取失败 %s: %s' % (path, e))
+        return default
+
+
+def _save_json(path, data):
+    _atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _mask(v):
+    return privacy.mask_text(str(v or ''))
+
+
+def detect_current_credential(timeout=60):
+    """读取当前登录微信的 openid/userid（不写文件）。"""
+    code = A.get_wxlogin_code(timeout=timeout)
     if not code:
-        print('code 为空'); return 1
-    print('wx.login code =', code[:12], '...')
-    r = A._request('GET', A.API + '/f/wx/authLogin?code=' + code,
-                   headers={'User-Agent': A.UA}, timeout=30)
+        return {'ok': False, 'retmsg': '无法获取 wx.login code：请确认微信已登录、SportRun 已打开、WMPFDebugger 在线'}
+    import urllib.parse
+    try:
+        r = A._request('GET', A.API + '/f/wx/authLogin?code=' + urllib.parse.quote(code),
+                       headers={'User-Agent': A.UA}, timeout=30)
+    except Exception as e:
+        return {'ok': False, 'retmsg': 'authLogin 请求失败: %s' % e}
     try:
         data = r.json()
     except Exception:
-        print('authLogin 返回非 JSON:', r.text[:300]); return 1
-    print('authLogin =>', privacy.redact_json(data)[:600])
+        return {'ok': False, 'retmsg': 'authLogin 返回非 JSON: %s' % r.text[:200]}
     if data.get('retcode') != '000000':
-        print('换 openid/userid 失败'); return 1
-    cfg = json.loads(CFG_PATH.read_text(encoding='utf-8')) if CFG_PATH.exists() else {}
-    old = (cfg.get('openid'), cfg.get('userid'))
-    cfg['openid'] = data.get('openid', cfg.get('openid'))
-    cfg['userid'] = data.get('userid', cfg.get('userid'))
-    CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
-    print('openid/userid:', privacy.mask_text(str(old)), '->', privacy.mask_text(str((cfg['openid'], cfg['userid']))))
-    print(privacy.clear_clipboard())
-    print('已更新', CFG_PATH)
+        return {'ok': False, 'retmsg': 'authLogin 失败: %s %s' % (data.get('retcode'), data.get('retmsg'))}
+    openid = data.get('openid') or ''
+    userid = data.get('userid') or ''
+    if not openid or not userid:
+        return {'ok': False, 'retmsg': 'authLogin 未返回 openid/userid'}
+    return {
+        'ok': True,
+        'openid': openid,
+        'userid': userid,
+        'schoolId': data.get('schoolId') or '',
+        'studentNo': data.get('studentNo') or '',
+        'auth': data,
+    }
+
+
+def _find_account_name(accounts, openid, userid):
+    for name, acc in (accounts or {}).items():
+        if acc.get('openid') == openid and acc.get('userid') == userid:
+            return name
+    return ''
+
+
+def _auto_alias(openid, userid):
+    tail = (openid or userid or 'unknown')[-6:]
+    return 'wechat-%s' % tail
+
+
+def sync_credential(dry_run=False, record=True, alias=''):
+    """检测当前微信凭据；变化时切换 config 并把旧/新账号录入 accounts.json。"""
+    cfg = _load_json(CFG_PATH, {})
+    old_openid = cfg.get('openid', '')
+    old_userid = cfg.get('userid', '')
+    det = detect_current_credential()
+    if not det.get('ok'):
+        print('[失败] %s' % det.get('retmsg'))
+        return {'ok': False, 'retmsg': det.get('retmsg')}
+
+    new_openid, new_userid = det['openid'], det['userid']
+    changed = (new_openid != old_openid) or (new_userid != old_userid)
+    data = _load_json(ACCOUNTS_PATH, {'active': '', 'accounts': {}})
+    accounts = data.setdefault('accounts', {})
+    if not isinstance(accounts, dict):
+        accounts = {}
+        data['accounts'] = accounts
+
+    old_name = _find_account_name(accounts, old_openid, old_userid)
+    new_name = alias.strip() or _find_account_name(accounts, new_openid, new_userid)
+    if not new_name:
+        new_name = _auto_alias(new_openid, new_userid)
+
+    result = {
+        'ok': True, 'changed': changed, 'dry_run': bool(dry_run),
+        'old_name': old_name, 'new_name': new_name,
+        'old_openid': _mask(old_openid), 'old_userid': _mask(old_userid),
+        'new_openid': _mask(new_openid), 'new_userid': _mask(new_userid),
+        'schoolId': det.get('schoolId', ''), 'studentNo': det.get('studentNo', ''),
+    }
+    print('当前微信凭据: %s / %s' % (_mask(new_openid), _mask(new_userid)))
+    if not changed:
+        print('与当前 config 一致，无需切换。')
+        if record and old_openid and old_name != new_name:
+            # 同一凭据但账号别名不同：只确保有账号记录并设为 active
+            if not old_name:
+                accounts[new_name] = {'openid': old_openid, 'userid': old_userid,
+                                      'schoolId': cfg.get('schoolId', ''),
+                                      'note': '自动同步（当前微信）',
+                                      'updated': datetime.now().isoformat(timespec='seconds')}
+                data['active'] = new_name
+                if not dry_run:
+                    _save_json(ACCOUNTS_PATH, data)
+                    print('已录入账号: %s' % new_name)
+        return result
+
+    if dry_run:
+        print('[dry-run] 检测到微信凭据与配置不同，未写入。旧账号: %s，新账号: %s' % (
+            old_name or '(config)', new_name))
+        return result
+
+    now = datetime.now().isoformat(timespec='seconds')
+    if record:
+        if old_openid and old_userid and old_name != new_name:
+            if not old_name:
+                old_name = 'previous-%s' % (old_openid or old_userid)[-6:]
+                while old_name in accounts:
+                    old_name += 'x'
+                accounts[old_name] = {'openid': old_openid, 'userid': old_userid,
+                                      'schoolId': cfg.get('schoolId', ''),
+                                      'note': '自动同步切换前的账号', 'updated': now}
+        accounts[new_name] = {'openid': new_openid, 'userid': new_userid,
+                              'schoolId': det.get('schoolId') or cfg.get('schoolId', ''),
+                              'note': '自动同步（当前微信）', 'updated': now}
+        data['active'] = new_name
+        _save_json(ACCOUNTS_PATH, data)
+
+    cfg['openid'] = new_openid
+    cfg['userid'] = new_userid
+    if det.get('schoolId') and not cfg.get('schoolId'):
+        cfg['schoolId'] = det.get('schoolId')
+    _save_json(CFG_PATH, cfg)
     try:
         from . import opsec
-        opsec.audit_event('credentials_refresh', {'openid_changed': old[0] != cfg.get('openid'), 'userid_changed': old[1] != cfg.get('userid')})
+        opsec.audit_event('credentials_sync', {
+            'changed': True,
+            'new_alias': new_name,
+            'old_tail': (old_openid or '')[-6:],
+            'new_tail': (new_openid or '')[-6:],
+            'record': bool(record),
+        })
     except Exception:
         pass
-    return 0
+    print('已切换: %s -> %s' % (old_name or '(config)', new_name))
+    print('已写入: %s' % CFG_PATH)
+    if record:
+        print('账号已录入: %s（旧账号已保留，可用 sportrun account use 切回）' % new_name)
+    try:
+        print(privacy.clear_clipboard())
+    except Exception:
+        pass
+    return result
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='检测/同步当前登录微信的凭据')
+    ap.add_argument('--sync', action='store_true', help='检测并同步（默认行为）')
+    ap.add_argument('--detect', '--dry-run', dest='detect', action='store_true',
+                    help='只检测并打印，不写文件')
+    ap.add_argument('--name', default='', help='同步时新账号别名')
+    ap.add_argument('--no-record', action='store_true', help='只更新 config，不写 accounts.json')
+    args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.detect:
+        det = detect_current_credential()
+        if not det.get('ok'):
+            print('[失败] %s' % det.get('retmsg'))
+            return 1
+        cfg = _load_json(CFG_PATH, {})
+        print('当前微信: %s / %s' % (_mask(det['openid']), _mask(det['userid'])))
+        print('config   : %s / %s' % (_mask(cfg.get('openid')), _mask(cfg.get('userid'))))
+        same = det['openid'] == cfg.get('openid') and det['userid'] == cfg.get('userid')
+        print('是否一致: %s' % ('是' if same else '否（执行 sportrun creds 可自动切换并录入）'))
+        return 0
+    result = sync_credential(dry_run=False, record=not args.no_record, alias=args.name)
+    return 0 if result.get('ok') else 1
 
 
 if __name__ == '__main__':

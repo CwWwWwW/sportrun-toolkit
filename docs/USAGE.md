@@ -127,3 +127,13 @@
 
 服务端请求日志、微信登录记录、跑步记录、校园卡刷卡记录由对方/学校持有，
 客户端无法也不应删除或混淆；本工具做的是**本机痕迹最小化 + 请求一致 + 如实报告**。
+
+## 凭据自动同步（当前登录微信）
+
+    sportrun creds              # 检测当前登录微信的 openid/userid；与 config 不同时自动切换，并把旧账号保留、新账号录入 accounts.json
+    sportrun creds --detect     # 只检测并打印，不写任何文件
+    sportrun creds --name 别名   # 同步时指定新账号别名
+    sportrun creds --no-record  # 只更新 config，不写 accounts.json
+
+前置条件：PC 微信已登录 + SportRun 小程序已打开 + WMPFDebugger 在线（62000 端口）。
+失败时不会修改配置；成功后可用 `sportrun account list` 查看已录入账号，`sportrun account use 别名` 切回旧账号。
