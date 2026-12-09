@@ -137,13 +137,7 @@ def _task_done(row, task):
         pass
     try:
         done = db.today_done(openid)
-        if task in done and done[task].get('detailId'):
-            return True
-        shown = db.show_account(row['openid'])
-        st = shown.get('status') or {}
-        from datetime import date
-        return bool(st.get('today_%s_date' % task) == date.today().isoformat()
-                    and st.get('today_%s' % task))
+        return bool(task in done and done[task].get('detailId'))
     except Exception:
         return False
 
@@ -172,12 +166,8 @@ def _run_one(row, task, campus, pace, km):
     state = R.today_state()
     key = 'health' if task == 'health' else 'morning'
     if state.get(key):
-        try:
-            db.set_status(row['openid'], 'last_skip_reason', 'done_today')
-        except Exception:
-            pass
         return {'account': row.get('alias') or row.get('openid'), 'status': 'skip',
-                'detail': '本账号今日已完成（%s）' % (state.get(key) or {}).get('detailId')}
+                'detail': '重复，跳过'}
     try:
         if task == 'morning':
             from . import morning
@@ -409,7 +399,7 @@ def main(argv=None):
         for row in selected:
             state = db.today_done(row['openid'])
             if state.get(task):
-                print('  %-18s -> skip: 今日已完成' % (row.get('alias') or row.get('openid')))
+                print('  %-18s -> skip: 重复（已有记录）' % (row.get('alias') or row.get('openid')))
             elif not _enabled(row):
                 print('  %-18s -> skip: 数据库禁用' % (row.get('alias') or row.get('openid')))
             else:
@@ -439,8 +429,8 @@ def main(argv=None):
                 continue
             if _task_done(row, task):
                 results.append({'account': row.get('alias') or row.get('openid'), 'status': 'skip',
-                                'detail': '本账号今日已完成'})
-                print('跳过：本账号今日已完成')
+                                'detail': '重复，跳过'})
+                print('跳过：重复（已有记录）')
                 continue
             ident = R.current_wechat_identity()
             if not ident:

@@ -499,16 +499,6 @@ def set_daily(openid, date_str, kind, detail_id='', mileage=0.0, ts=0.0, status=
         conn.commit()
     finally:
         conn.close()
-    # 兼容旧 status KV（today_health / today_health_date）
-    for key, value in (('today_%s' % kind, detail_id), ('today_%s_date' % kind, date_str)):
-        try:
-            conn = _sub_conn(name)
-            conn.execute('INSERT OR REPLACE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
-                         (openid, key, value, _now()))
-            conn.commit()
-            conn.close()
-        except Exception:
-            pass
     m = _master()
     try:
         m.execute(sql, values)
@@ -607,7 +597,8 @@ def show_account(account, db='master'):
     subdb = row.get('subdb') or db
     conn = _sub_conn(subdb) if subdb != 'master' else _master()
     try:
-        status = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM status WHERE openid=?', (openid,))}
+        status = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM status WHERE openid=?', (openid,))
+              if not r['key'].startswith('today_') and not (r['key'] == 'last_skip_reason' and r['value'] == 'done_today')}
         runs = [dict(r) for r in conn.execute('SELECT * FROM runs WHERE openid=? ORDER BY date DESC, id DESC LIMIT 50', (openid,))]
     finally:
         conn.close()
@@ -914,10 +905,36 @@ def import_data(path):
     return {'imported': sorted(set(imported)), 'count': len(set(imported)), 'report': report}
 
 
+def _purge_today_status():
+    # v0.3.1: 不再把“今日已完成”写入 status；历史键只清理，不新增
+    m = _master()
+    subs = []
+    try:
+        m.execute("DELETE FROM status WHERE key LIKE 'today_%' OR (key='last_skip_reason' AND value='done_today')")
+        m.commit()
+        subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]
+    finally:
+        m.close()
+    for sub in subs:
+        if not Path(sub['path']).exists():
+            continue
+        try:
+            conn = _connect(sub['path'])
+            try:
+                conn.execute("DELETE FROM status WHERE key LIKE 'today_%' OR (key='last_skip_reason' AND value='done_today')")
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception:
+            continue
+
+
 def check_consistency(fix=True, import_legacy=True):
     """启动/手动一致性检查：主库汇总所有分库账号，且无重复。"""
     report = {'ok': True, 'fixed': [], 'warnings': [], 'subdbs': 0, 'accounts': 0}
     ensure_master()
+    if fix:
+        _purge_today_status()
     m = _master()
     try:
         subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]

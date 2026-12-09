@@ -18,7 +18,7 @@
 
 **方式一：绿色版（下载即用）**
 
-1. Releases 下载 `sportrun-win-x64-v0.3.0.zip`；
+1. Releases 下载 `sportrun-win-x64-v0.3.1.zip`；
 2. 解压，双击 `sportrun.exe`，自动打开本地控制台；
 3. 运行 `sportrun detect` 检测环境，缺项运行 `sportrun repair`。
 

@@ -55,13 +55,14 @@ def test_create_rename_and_set_status(dbenv):
 def test_transfer_account_between_subdbs(dbenv):
     sub1 = db.ensure_account('openid-3', 'user-3')['subdb']
     db.create_subdb('target')
-    db.set_account('openid-3', {'status.today_health': 'detail-3'})
+    db.set_account('openid-3', {'status.note_test': 'detail-3'})
     db.add_run('openid-3', 'health', date.today().isoformat(), 'detail-3', 1.52, 1.0)
     result = db.transfer_account('openid-3', sub1, 'target')
     assert result['to'] == 'target'
     assert db._owner_of('openid-3') == 'target'
     shown = db.show_account('openid-3', 'target')
-    assert shown['status']['today_health'] == 'detail-3'
+    assert shown['status']['note_test'] == 'detail-3'
+    assert not any(k.startswith('today_') for k in shown['status'])
     assert shown['runs'][0]['detail_id'] == 'detail-3'
     assert all(a['openid'] != 'openid-3' for a in db.list_accounts(sub1))
 
@@ -97,7 +98,8 @@ def test_legacy_import_and_export_roundtrip(dbenv):
     assert report['accounts'] >= 2
     assert db._owner_of('cfg-openid')
     assert db._owner_of('acc-openid')
-    assert db.show_account('cfg-openid')['status'].get('today_health') == 'state-detail'
+    assert not any(k.startswith('today_') for k in db.show_account('cfg-openid')['status'])
+    assert db.today_done('cfg-openid')['health']['detailId'] == 'state-detail'
     out = dbenv / 'export.json'
     db.export_data('master', out)
     assert out.exists()
@@ -136,7 +138,7 @@ def test_legacy_artifacts_backfill_and_tombstone(dbenv):
          'duration': 400, 'stop_resp': {'retcode': '000000'}}), encoding='utf-8')
     db.check_consistency(fix=True, import_legacy=True)
     shown = db.show_account('openid-old')
-    assert shown['status'].get('today_health') == 'legacy-detail'
+    assert not any(k.startswith('today_') for k in shown['status'])
     assert db.today_done('openid-old', '2026-01-01').get('health', {}).get('detailId') == 'legacy-detail'
     # 删除后不应被 legacy 导入复活
     db.delete_account('openid-old')

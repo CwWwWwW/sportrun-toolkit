@@ -189,8 +189,6 @@ def mark_done(kind, info):
         db.ensure_account(OPENID, USERID, SCHOOL_ID, source='runner')
         db.add_run(OPENID, kind, today, payload.get('detailId') or '', payload.get('mileage') or 0,
                    payload.get('ts') or time.time(), {'source': 'runner'})
-        db.set_status(OPENID, 'today_%s' % kind, payload.get('detailId') or '')
-        db.set_status(OPENID, 'today_%s_date' % kind, today)
         db.set_daily(OPENID, today, kind, payload.get('detailId') or '', payload.get('mileage') or 0, payload.get('ts') or time.time())
     except Exception:
         pass
