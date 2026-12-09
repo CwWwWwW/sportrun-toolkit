@@ -184,6 +184,16 @@ def mark_done(kind, info):
     st.pop('openid', None)
     st.pop('userid', None)
     save_state(st)
+    try:
+        from . import db
+        db.ensure_account(OPENID, USERID, SCHOOL_ID, source='runner')
+        db.add_run(OPENID, kind, today, payload.get('detailId') or '', payload.get('mileage') or 0,
+                   payload.get('ts') or time.time(), {'source': 'runner'})
+        db.set_status(OPENID, 'today_%s' % kind, payload.get('detailId') or '')
+        db.set_status(OPENID, 'today_%s_date' % kind, today)
+        db.set_daily(OPENID, today, kind, payload.get('detailId') or '', payload.get('mileage') or 0, payload.get('ts') or time.time())
+    except Exception:
+        pass
 
 
 def log(msg):
@@ -443,7 +453,48 @@ def release_run_lock(handle):
         pass
 
 
+def current_wechat_identity(timeout=60):
+    """读取当前 PC 微信登录的 openid/userid（authLogin 权威结果）。"""
+    code = get_wxlogin_code(timeout=timeout)
+    if not code:
+        return None
+    import urllib.parse
+    try:
+        r = _request('GET', API + '/f/wx/authLogin?code=' + urllib.parse.quote(code),
+                     headers={'User-Agent': UA}, timeout=30)
+        data = r.json()
+    except Exception as e:
+        log('读取当前微信身份失败: %s' % e)
+        return None
+    if data.get('retcode') != '000000' or not data.get('openid'):
+        log('authLogin 失败: %s %s' % (data.get('retcode'), data.get('retmsg')))
+        return None
+    return {'openid': data.get('openid'), 'userid': data.get('userid', ''),
+            'schoolId': data.get('schoolId', ''), 'raw': data}
+
+
 def stop_prereqs_ok():
+    """startRun 前确认 stopRun 所需条件，并校验当前微信与配置账号一致。"""
+    node = nodeutil.resolve_node()
+    if not node:
+        log('前置检查失败：未找到 Node.js >=22（可运行 sportrun bootstrap）')
+        return False
+    if not _port_open(62000):
+        log('前置检查失败：WMPFDebugger CDP 端口 62000 未监听（请先启动调试器并打开 SportRun）')
+        return False
+    ident = current_wechat_identity()
+    if not ident:
+        log('前置检查失败：无法获取当前微信 openid（请确认微信已登录、SportRun 已打开）')
+        return False
+    if ident['openid'] != OPENID:
+        log('前置检查失败：当前 PC 微信登录的是 %s...，而配置账号是 %s...；'
+            'stopRun 会用当前微信的 code，继续可能把记录结束到其他账号。已中止。'
+            % (ident['openid'][-6:], (OPENID or '')[-6:]))
+        return False
+    log('前置检查通过：Node/CDP/微信登录与配置账号一致（%s...）' % ident['openid'][-6:])
+    return True
+
+
     """startRun 前确认 stopRun 所需条件（Node/CDP/wx.login）可用，避免残留跑。"""
     node = nodeutil.resolve_node()
     if not node:

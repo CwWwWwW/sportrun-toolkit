@@ -187,6 +187,14 @@ def sync_credential(dry_run=False, record=True, alias=''):
         cfg['schoolId'] = det.get('schoolId')
     _save_json(CFG_PATH, cfg)
     try:
+        from . import db
+        db.ensure_account(new_openid, new_userid, det.get('schoolId') or cfg.get('schoolId', ''),
+                          new_name, '自动同步（当前微信）', active=True, source='credentials-sync')
+        db.set_active(new_openid)
+        db.set_status(new_openid, 'last_sync', now)
+    except Exception:
+        pass
+    try:
         from . import opsec
         opsec.audit_event('credentials_sync', {
             'changed': True,

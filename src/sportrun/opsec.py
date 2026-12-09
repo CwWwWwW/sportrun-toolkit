@@ -4,6 +4,8 @@
 import hashlib, hmac, json, secrets, shutil, subprocess, sys, threading, time
 from datetime import datetime
 
+from pathlib import Path
+
 from .paths import ROOT
 WORK = ROOT / 'work'
 CONFIG = ROOT / 'config/sportrun.json'
@@ -60,7 +62,7 @@ def validate_profile(cfg):
     return issues
 
 
-def apply_profile(name=None):
+def apply_profile(name=None, config_path=None):
     preset = None
     for p in PROFILE_PRESETS:
         if name is None or p['name'] == name:
@@ -68,11 +70,12 @@ def apply_profile(name=None):
             break
     if preset is None:
         return {'ok': False, 'error': 'unknown profile: %s' % name}
-    cfg = json.loads(CONFIG.read_text(encoding='utf-8'))
+    path = Path(config_path) if config_path else CONFIG
+    cfg = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
     cfg['brand'] = preset['brand']
     cfg['model'] = preset['model']
     cfg['ua'] = preset['ua']
-    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+    path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
     return {'ok': True, 'profile': preset['name'], 'brand': preset['brand'], 'model': preset['model']}
 
 
@@ -286,7 +289,8 @@ def main(argv=None):
     if args.check or not (args.fix_profile or args.audit_verify or args.purge or args.trace):
         cfg = {}
         try:
-            cfg = json.loads(CONFIG.read_text(encoding='utf-8'))
+            path = CONFIG
+            cfg = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
         except Exception:
             pass
         out = {'profile': {'brand': cfg.get('brand'), 'model': cfg.get('model')},

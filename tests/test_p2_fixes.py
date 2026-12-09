@@ -28,16 +28,6 @@ def test_hmac_audit_roundtrip_and_tamper(tmp_path, monkeypatch):
     assert opsec.verify_audit()['ok'] is False
 
 
-def test_launcher_rotating_writer(tmp_path):
-    from sportrun.launcher import _RotatingWriter
-    writer = _RotatingWriter(tmp_path / 'gui.log', max_bytes=100, backups=2)
-    writer.write('x' * 150)
-    writer.write('y')
-    writer.flush()
-    assert (tmp_path / 'gui.log').exists()
-    assert (tmp_path / 'gui.log.1').exists()
-
-
 def test_paths_env_override(monkeypatch, tmp_path):
     import importlib
     from sportrun import paths

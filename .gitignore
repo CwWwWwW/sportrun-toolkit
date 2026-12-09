@@ -41,3 +41,5 @@ _MEI*/
 *.spec
 # 多账号列表（含明文 openid/userid）
 config/accounts.json
+# 账号数据库运行数据（主库/分库）
+data/db/

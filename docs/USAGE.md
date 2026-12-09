@@ -61,8 +61,10 @@
 
 ## 四点半、网页版配置管理界面
 
-    sportrun web                 打开 http://127.0.0.1:8765/（仅本机可访问）
-    sportrun web --port 9000 --no-browser
+    sportrun detect [target]     检测全部/指定对象（config/keys/creds/db/api/...）
+    sportrun repair [target]     修复全部/指定对象（config/device/keys/creds/state/tasks/privacy/audit/db）
+    sportrun db                  账号数据库（init/info/check/list/show/set/create/rename/transfer/import/export/query）
+    sportrun multi               多账号集中遍历执行跑步任务（自动检测/指定/全部）
 
 页面按分组**完整显示**所有配置（openid/userid/datakey/linekey/schoolkey 均不隐藏），
 支持直接编辑保存、套用 10 个内置机型档案、添加/行内切换/删除多账号，并提供账号切换分步指南、最近切换记录，以及「服务端能看到什么」区块（真实出站 header、本次将发送字段、metersArray 样例、已验证校验、未知项与差异）。

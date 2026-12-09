@@ -23,8 +23,11 @@ USAGE = """sportrun CLI
   sportrun privacy    [--check|--harden|--scrub|--clipboard]  # 本机痕迹最小化
   sportrun opsec      [--check|--fix-profile|--audit-verify|--purge|--trace]  # 指纹/审计/清理
   sportrun account    [show|list|set --openid .. --userid ..|use NAME|import FILE|delete NAME]  # 换账号
-  sportrun web        [--port 8765]  # 本地网页版个人配置/账号管理界面
-  sportrun doctor     # 兼容性体检（微信/WMPF/小程序更新后先跑这个）
+    sportrun doctor     # 兼容性体检（微信/WMPF/小程序更新后先跑这个）
+  sportrun detect     # 检测全部对象；sportrun detect config/keys/api/... 指定对象
+  sportrun repair     # 修复全部对象；sportrun repair config/keys/creds/... 指定对象（兼容 -detect/-repair）
+  sportrun db         # 账号数据库：init/info/check/list/show/set/create/rename/transfer/import/export/query
+  sportrun multi      # 多账号集中遍历执行跑步任务（自动检测/指定一个/多个/全部）
 """
 
 
@@ -33,10 +36,20 @@ def main(argv=None):
     if argv and argv[0] in ('-h', '--help', 'help'):
         print(USAGE)
         return 0
+    if argv and argv[0].lstrip('-') in ('repair', 'detect') and argv[0].startswith('-'):
+        argv = [argv[0].lstrip('-')] + argv[1:]
     if argv and argv[0] in ('-V', '--version', 'version'):
         from . import __version__
         print('sportrun-toolkit %s' % __version__)
         return 0
+    # 每次启动检查主库/分库一致性（首次运行自动建主库）
+    try:
+        from . import db as dbmod
+        report = dbmod.startup_check()
+        if report.get('warnings'):
+            print('[db] 启动检查警告: %s' % '; '.join(report['warnings'][:3]))
+    except Exception as e:
+        print('[db] 启动检查失败（不影响当前命令）: %s' % e)
     if not argv or argv[0].startswith('-'):
         from . import autoflow as auto
         return auto.main(['auto'] + argv) or 0
@@ -47,8 +60,9 @@ def main(argv=None):
     rest = argv[1:]
     modules = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verify',
                'bootstrap': 'bootstrap', 'keys': 'keys', 'creds': 'credentials',
-               'account': 'accounts', 'web': 'webui', 'doctor': 'doctor',
-               'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec'}
+               'account': 'accounts', 'doctor': 'doctor',
+               'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
+               'multi': 'multirun', 'repair': 'repair', 'detect': 'repair'}
     if cmd not in modules:
         print('未知命令: %s\n' % cmd + USAGE)
         return 2
@@ -62,6 +76,8 @@ def main(argv=None):
         return 3
     old_argv = sys.argv
     try:
+        if cmd in ('repair', 'detect'):
+            return mod.main([cmd] + rest) or 0
         sys.argv = [cmd] + rest
         return mod.main() or 0
     except SystemExit as e:

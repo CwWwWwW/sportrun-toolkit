@@ -15,6 +15,19 @@ CONFIG = ROOT / 'config/sportrun.json'
 ACCOUNTS = ROOT / 'config/accounts.json'
 
 
+
+def _db_account(openid, userid='', school='', alias='', note='', active=None):
+    try:
+        from . import db
+        info = db.ensure_account(openid, userid, school or '', alias or '', note or '',
+                                 active=active, source='account-cli')
+        if active:
+            db.set_active(openid)
+        return info
+    except Exception:
+        return None
+
+
 def mask(v):
     from . import privacy
     return privacy.mask_text(str(v or ''))
@@ -67,6 +80,8 @@ def activate(name):
     _save_config(cfg)
     data['active'] = name
     save_accounts(data)
+    _db_account(acc.get('openid', ''), acc.get('userid', ''), acc.get('schoolId', ''),
+                name, acc.get('note', ''), active=True)
     try:
         from . import privacy, opsec
         privacy.harden_config()
@@ -96,6 +111,7 @@ def cmd_set(args):
     if args.school:
         cfg['schoolId'] = args.school
     _save_config(cfg)
+    _db_account(args.openid, args.userid, cfg.get('schoolId', ''), name, args.note or '', active=True)
     try:
         from . import privacy, opsec
         privacy.harden_config()
@@ -148,6 +164,9 @@ def cmd_import(args):
             'note': acc.get('note', ''),
         }
     save_accounts(store)
+    for name, acc in (store.get('accounts') or {}).items():
+        _db_account(acc.get('openid', ''), acc.get('userid', ''), acc.get('schoolId', ''),
+                    name, acc.get('note', ''), active=(store.get('active') == name))
     print('已导入 %d 个账号' % len(store.get('accounts') or {}))
     return 0
 
@@ -155,10 +174,17 @@ def cmd_import(args):
 def cmd_delete(args):
     data = load_accounts()
     if args.name in (data.get('accounts') or {}):
+        acc = data['accounts'][args.name]
         del data['accounts'][args.name]
         if data.get('active') == args.name:
             data['active'] = ''
         save_accounts(data)
+        try:
+            from . import db
+            if acc.get('openid') and db._owner_of(acc['openid']):
+                db.delete_account(acc['openid'])
+        except Exception:
+            pass
         print('已删除账号: %s' % args.name)
         return 0
     print('账号不存在: %s' % args.name)

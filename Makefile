@@ -6,7 +6,7 @@ export PYTHONPATH := src
 setup:
 	$(PY) -m pip install -e ".[dev,tools]"
 
-web:
+repair:
 	$(PY) -m sportrun.cli web
 
 auto:

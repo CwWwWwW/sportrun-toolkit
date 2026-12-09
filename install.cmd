@@ -22,5 +22,5 @@ if errorlevel 1 (
   exit /b 1
 )
 echo [2/2] 安装完成。
-echo 以后双击 run_gui.cmd 打开图形界面；命令行可用 sportrun --help
+echo 安装完成：命令行运行 sportrun --help；检测: sportrun detect；修复: sportrun repair
 pause

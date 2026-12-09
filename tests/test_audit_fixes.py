@@ -71,20 +71,6 @@ def test_cdp_script_has_no_developer_paths():
     assert 'globalThis.WebSocket' in text or 'typeof WebSocket' in text
 
 
-def test_launcher_forwards_no_browser(monkeypatch):
-    from sportrun import launcher, webui
-
-    calls = {}
-    monkeypatch.setattr(launcher, '_free_port', lambda: 9123)
-    def fake_main(args):
-        calls['args'] = args
-        return 0
-
-    monkeypatch.setattr(webui, 'main', fake_main)
-    assert launcher.main(['--no-browser']) == 0
-    assert calls['args'] == ['--port', '9123', '--no-browser']
-
-
 def test_doctor_frozen_skips_optional_tools(monkeypatch):
     from sportrun import doctor
 

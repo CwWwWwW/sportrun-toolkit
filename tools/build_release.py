@@ -41,9 +41,9 @@ def run(cmd, **kw):
 
 def build_exe():
     run([sys.executable, '-m', 'pip', 'install', 'pyinstaller', '--disable-pip-version-check', '--quiet'])
-    run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--noconsole',
+    run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--console',
          '--name', 'sportrun', '--paths', str(ROOT / 'src'), '--collect-submodules', 'sportrun',
-         '--hidden-import', 'sportrun.gui_page', '--hidden-import', 'pefile', '--hidden-import', 'capstone',
+         '--hidden-import', 'pefile', '--hidden-import', 'capstone',
          '--runtime-tmpdir', '.', str(ROOT / 'release_entry.py')], cwd=ROOT)
 
 

@@ -21,7 +21,6 @@ dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 sportrun = "sportrun.cli:main"
-sportrun-gui = "sportrun.launcher:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

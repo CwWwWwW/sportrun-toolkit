@@ -12,7 +12,7 @@
 - **凭据/key 自动恢复**：从本机小程序包重新提取签名 key；通过调试协议重新拿 openid/userid
 - **兼容性体检**：sportrun doctor 检查微信版本/WMPF 运行时/偏移配置/小程序缓存/凭据/注册表/计划任务，更新后先跑它
 - **一键重建**：缺环境/缺 key/缺工具时 sportrun bootstrap 自动补齐，点击类动作交给用户
-- **网页管理**：sportrun web 本地页面完整显示并管理全部配置/账号，内置 10 个设备机型档案
+- **账号数据库**：一个主库 + 多个独立分库，完整增删改查/转移/迁移（sportrun db）
 
 ## 快速部署（两种方式）
 
@@ -27,7 +27,7 @@
     git clone https://github.com/CwWwWwW/sportrun-toolkit.git
     cd sportrun-toolkit
     install.cmd
-    run_gui.cmd
+    sportrun detect     # 全部检测
 
 完整说明见 [部署指南](docs/部署指南.md)。
 
@@ -67,7 +67,7 @@
     sportrun verify --compare
 
     # 网页版个人配置管理界面（本地）
-    sportrun web
+    sportrun repair     # 全部修复
 
     # 换账号 / 多账号管理
     sportrun account show
