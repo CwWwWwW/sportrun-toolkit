@@ -576,7 +576,7 @@
    "sign",
    "swipeStatus"
   ],
-  "sign_key": "5d9b3f7a1c6e0d4b8f2a5c9e1d7b3f6a",
+  "sign_key": "11111111111111111111111111111111",
   "sign_fields": [
    "applyCount",
    "areaNo",
@@ -1291,7 +1291,7 @@
    "suspendTime",
    "swipeStatus"
   ],
-  "sign_key": "c1e5a9d3f7b2c6e0a4f8d1b5c9e3a7f2",
+  "sign_key": "22222222222222222222222222222222",
   "sign_fields": [
    "brand",
    "continueCount",
