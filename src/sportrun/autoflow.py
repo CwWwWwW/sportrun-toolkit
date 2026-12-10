@@ -227,13 +227,15 @@ GUIDE = '''==================== SportRun 一键工具使用引导 ==============
 
 一、首次使用（只做一次）
   1. 安装依赖:      python -m pip install -e .
-  2. 配置向导:      sportrun init
+  2. 进入界面:      sportrun
+  3. 配置向导:      init
      （会检查凭据是否齐全；缺 key 用 sportrun bootstrap，缺 openid 用 sportrun creds）
   3. 自检:          sportrun status
      （看到 凭据 OK / 校区正确 / 审计链 ok 即可）
 
-二、日常使用（只有这一条）
-      sportrun
+二、日常使用
+      sportrun          进入交互界面（之后命令不带 sportrun 前缀）
+      auto              自动判断现在该干什么；也可直接 sportrun auto
   它会自动判断现在该干什么：
     - 周二至周五 07:00-08:00  晨跑流程（若还没刷卡会等你刷，检测到放行立刻开跑）
     - 周一至周五 08:30-21:00  健康跑，自动完成 1.5km 并提交
@@ -245,23 +247,23 @@ GUIDE = '''==================== SportRun 一键工具使用引导 ==============
   刷卡后 30 分钟内脚本会自动完成 1.5km 晨跑。你只刷卡，不用跑、不用操作电脑。
 
 四、查看状态 / 结果
-      sportrun status              当前窗口、账号进度、审计链状态
-      sportrun verify --compare    对比跑前跑后有效次数（+1 表示成功）
-      sportrun api --smoke         接口自检（排障用）
+      status              当前窗口、账号进度、审计链状态
+      verify --compare    对比跑前跑后有效次数（+1 表示成功）
+      api --smoke         接口自检（排障用）
 
 五、常见问题
-  - 显示"缺少凭据":     sportrun bootstrap   （一键重建环境/key/凭据）
-  - 提示 000016 环境异常: sportrun opsec --check  检查 UA 是否为 android
+  - 显示"缺少凭据":     bootstrap   （一键重建环境/key/凭据）
+  - 提示 000016 环境异常: opsec --check  检查 UA 是否为 android
   - 提示 000012 有未结束跑步: 等 10 分钟后重试，脚本会自动处理残留记录
   - 晨跑 startRun 被拒:  确认 07:00-07:45 已刷卡；脚本会每分钟重试到 07:45
-  - 想看服务端能看到什么: sportrun opsec --trace
+  - 想看服务端能看到什么: opsec --trace
 
 六、隐身 / 安全（默认全开，无需参数）
-  - 日志自动脱敏（openid/userid/sign/key 打码）、2MB 轮转、可 sportrun privacy --scrub
-  - 配置 ACL 仅当前用户可读；sportrun privacy --harden
-  - 设备指纹一致性：sportrun opsec --check；一键统一: sportrun opsec --fix-profile
-  - 审计链: sportrun opsec --audit-verify（防篡改的测试记录）
-  - 清理痕迹/卸载: sportrun opsec --purge；scripts/uninstall.ps1
+  - 日志自动脱敏（openid/userid/sign/key 打码）、2MB 轮转、可 privacy --scrub
+  - 配置 ACL 仅当前用户可读；privacy --harden
+  - 设备指纹一致性：opsec --check；一键统一: opsec --fix-profile
+  - 审计链: opsec --audit-verify（防篡改的测试记录）
+  - 清理痕迹/卸载: opsec --purge；scripts/uninstall.ps1
 
 七、边界（必须知道）
   服务端请求日志、微信登录记录、跑步记录、校园卡刷卡记录由对方/学校持有，
@@ -321,8 +323,8 @@ def init_wizard(opts):
         if script.exists():
             print('计划任务:', privacy.run_text(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script)], timeout=120)[:500])
     print()
-    print('初始化完成。以后每天只需要运行: sportrun')
-    print('完整说明: sportrun guide')
+    print('初始化完成。以后启动 sportrun 进入界面，输入 auto 即可自动执行；也可一次运行 sportrun auto。')
+    print('完整说明: sportrun guide（界面内直接输入 guide）')
     return 0
 
 

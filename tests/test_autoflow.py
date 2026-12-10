@@ -43,7 +43,7 @@ def test_parse_pace():
 def test_guide_text_has_core_steps(capsys):
     assert autoflow.guide() == 0
     out = capsys.readouterr().out
-    for token in ('sportrun init', 'sportrun', '刷卡', '审计链', '边界'):
+    for token in ('init', 'sportrun', 'auto', '刷卡', '审计链', '边界'):
         assert token in out
 
 

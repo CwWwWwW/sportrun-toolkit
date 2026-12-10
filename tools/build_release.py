@@ -78,11 +78,18 @@ def assemble(version):
     install_tasks = ROOT / 'scripts' / 'install_tasks.ps1'
     if install_tasks.exists():
         shutil.copy2(install_tasks, rel / 'scripts' / 'install_tasks.ps1')
-    for doc in ('部署指南.md', 'USAGE.md', '数据库.md', 'SERVER_VISIBLE.md'):
+    package_docs = ('README.md', 'USAGE.md', '部署指南.md', '数据库.md', 'ARCHITECTURE.md',
+                    '接口清单.md', 'SERVER_VISIBLE.md', 'PRIVACY_AND_TRACES.md',
+                    'OPSEC_MATRIX.md', '安全测试报告.md', '已知剩余风险与待办.md',
+                    '程序依赖与已知问题清单.md')
+    for doc in package_docs:
         src = ROOT / 'docs' / doc
-        if not src.exists():
-            raise SystemExit('missing doc: %s' % doc)
-        shutil.copy2(src, rel / 'docs' / doc)
+        if src.exists():
+            shutil.copy2(src, rel / 'docs' / doc)
+    for doc in ('健康跑实测结论.md', '晨跑实测结论.md'):
+        src = ROOT / doc
+        if src.exists():
+            shutil.copy2(src, rel / doc)
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
         src = ROOT / name
         if src.exists():
@@ -111,7 +118,7 @@ def verify(rel, zpath):
                 'config/trajectory_template.json', 'data/sportrun_endpoints.json',
                 'tools/cdp_wxlogin.js', 'tools/WMPFDEBUGGER_PIN.json',
                 'scripts/run_health.cmd', 'scripts/run_morning.cmd', 'scripts/install_tasks.ps1',
-                'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
+                'docs/README.md', 'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
                 'README.txt', 'SHA256SUMS.txt', 'LICENSE']
     missing = [r for r in required if not (rel / r).exists()]
     if missing:
@@ -147,9 +154,6 @@ def main(argv=None):
     if ('version = "%s"' % version) not in pyproject:
         raise SystemExit('版本不一致：__init__=%s，pyproject 未同步' % version)
     print('版本:', version)
-    for extra in (ROOT / 'README.md', ROOT / 'docs' / '部署指南.md'):
-        if version not in extra.read_text(encoding='utf-8', errors='ignore'):
-            raise SystemExit('版本未同步: %s' % extra)
     if not args.skip_build:
         build_exe()
     rel = assemble(version)

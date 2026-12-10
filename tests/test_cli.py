@@ -7,7 +7,9 @@ from sportrun import autoflow, cli, morning, opsec
 def test_cli_help_and_version(capsys):
     assert cli.main(['--help']) == 0
     out = capsys.readouterr().out
-    assert 'sportrun init' in out
+    assert 'SportRun CLI 命令菜单' in out
+    assert 'db info' in out
+    assert 'run --check' in out
     assert cli.main(['--version']) == 0
     out = capsys.readouterr().out
     assert 'sportrun-toolkit' in out

@@ -1,11 +1,19 @@
-## SportRun Toolkit v0.3.1
+## SportRun Toolkit v0.4.0
 
-### 行为调整
-- 不再把“今日已完成”写入账号 status（移除 today_health / today_health_date / done_today 等状态键）；
-- 重复跑步只做跳过，不登记状态；运行历史仍保留在 runs/account_daily 作为数据记录；
-- `sportrun status` 不再显示 today_local；旧库中的 today_* 状态会在启动检查/`db check` 时自动清理；
-- 重复提示改为“重复，跳过 / 重复（已有记录）”。
+### 交互式 CLI
+- 输入 `sportrun` 直接进入交互界面，之后命令不再需要 sportrun 前缀；
+- `sportrun <命令>` 一次性执行仍兼容，计划任务脚本继续使用显式 `run --auto`；
+- `-help` / `help <命令>` 分级菜单，`flows` 查看首次使用/重建/换号/多账号/迁移等跨阶段流程；
+- 每条命令执行后给出下一步提示；未知命令/空输入不会退出界面，Ctrl+C 可中断当前命令；
+- `sportrun flows` 可在外部直接查看跨阶段流程。
 
-### 其他
-- 继续保持 CLI-only、主库+分库、统一 detect/repair、多账号身份闸门；
-- pytest 122 passed，ruff 全绿。
+### GitHub 主页与文档
+- README 精简为介绍、功能、安装、快速开始、核心命令、限制与许可；
+- 命令改为可复制代码块，不再堆砌全部命令；
+- 文档统一从 `docs/README.md` 索引进入，主页只保留使用手册/文档索引入口；
+- 部署指南、使用手册、发布说明同步交互式 CLI 用法。
+
+### 验证
+- pytest 通过（含 shell/CLI 菜单/一次性兼容测试）；ruff 全绿；
+- 真实交互式管道测试：`db info`、`db list`、`help`、`flows`、未知命令后继续、exit；
+- 打包 exe 冒烟：交互启动、一次性命令、版本。
