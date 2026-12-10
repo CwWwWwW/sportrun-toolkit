@@ -43,3 +43,6 @@ _MEI*/
 config/accounts.json
 # 账号数据库运行数据（主库/分库）
 data/db/
+
+# 数据库自动备份（含账号数据，禁止提交）
+data/db-backups/

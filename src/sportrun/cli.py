@@ -35,7 +35,7 @@ USAGE = """SportRun CLI
 
 MODULES = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verify',
            'bootstrap': 'bootstrap', 'keys': 'keys', 'creds': 'credentials',
-           'account': 'accounts', 'doctor': 'doctor',
+           'account': 'accounts', 'group': 'groups', 'doctor': 'doctor',
            'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
            'multi': 'multirun', 'repair': 'repair', 'detect': 'repair'}
 SPECIAL = {'shell', 'flows', 'stages', 'auto', 'init', 'status', 'guide'}
@@ -249,17 +249,18 @@ def dispatch(argv, startup=True):
         return _usage_error(argv[0], str(e))
     cmd = argv[0]
     rest = argv[1:]
-    help_tokens = ('-h', '--help', '-help', 'help', '?')
-    help_pos = next((i for i, tok in enumerate(rest) if tok in help_tokens), None)
-    if help_pos is not None:
-        # 帮助是纯输出路径：不跑 startup_check、不 import 业务模块（避免建库/联网副作用）
-        if help_pos == 1 and cmd in ('db', 'account'):
-            startup = False  # 交给模块 argparse 输出子命令帮助
-        elif cmd in cli_help.COMMAND_NAMES:
+    help_tokens = ('-h', '--help', '-help', '?')
+    native_sub = cmd in ('db', 'account', 'group')
+    if native_sub:
+        # 原生 argparse 子命令：help flag 交给模块，但不做 startup 写库
+        if any(tok in help_tokens for tok in rest):
+            startup = False
+    elif any(tok in help_tokens for tok in rest):
+        # 非原生命令：-h/--help 一旦出现即纯帮助；不把选项值 "help" 当帮助
+        if cmd in cli_help.COMMAND_NAMES:
             return cli_help.print_command_help(cmd)
-        else:
-            cli_help.print_help()
-            return 0
+        cli_help.print_help()
+        return 0
     allowed = set(cli_help.COMMAND_NAMES) | set(MODULES) | SPECIAL | {'shell'}
     if cmd not in allowed and not cmd.startswith('-'):
         hint = cli_help.suggest(cmd)
@@ -272,7 +273,14 @@ def dispatch(argv, startup=True):
         print('用法错误（sportrun）: 未知选项: %s' % cmd, file=sys.stderr)
         print('输入 help 查看命令列表。', file=sys.stderr)
         return 2
-    read_only = cmd.lstrip('-') in ('detect', 'help', 'flows', 'guide', 'version')
+    read_only_subs = {'db': {'info', 'list', 'subdbs', 'show', 'verify', 'query'},
+                      'account': {'list', 'show'},
+                      'group': {'list', 'show'}}
+    subcmd = rest[0] if rest and not rest[0].startswith('-') else ''
+    read_only = cmd.lstrip('-') in ('detect', 'help', 'flows', 'guide', 'version', 'status', 'doctor')
+    read_only = read_only or subcmd in read_only_subs.get(cmd, set())
+    if cmd == 'multi' and (subcmd == 'plan' or '--dry-run' in rest):
+        read_only = True
     if '--dry-run' in rest:
         read_only = True  # dry-run 只读：不做数据库迁移等写操作
     if startup:
@@ -290,7 +298,7 @@ def dispatch(argv, startup=True):
             pass
     if cmd == 'shell':
         from . import shell
-        return shell.main(rest)
+        return shell.main(rest, startup=False)
     if cmd.startswith('-'):
         if cmd not in _AUTOFLOW_FLAGS:
             print('用法错误（sportrun）: 未知选项: %s' % cmd, file=sys.stderr)

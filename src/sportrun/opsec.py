@@ -277,6 +277,7 @@ def main(argv=None):
     ap.add_argument('--all', action='store_true', help='purge 时删除整个 work/')
     ap.add_argument('--remove-tasks', action='store_true')
     ap.add_argument('--trace', action='store_true')
+    ap.add_argument('--json', action='store_true', help='JSON 输出（兼容）')
     ap.add_argument('--egress', action='store_true')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     if args.fix_profile:

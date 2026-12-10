@@ -33,7 +33,7 @@ def test_delete_all_database(dbenv):
     db.create_subdb('manual')
     assert db.read_snapshot()['accounts'] == 1
     assert db.main(['delete', '--all', '--yes']) == 0
-    backups = list((dbenv / 'data' / 'db-backups').glob('*.json'))
+    backups = list(db.BACKUP_DIR.glob('*.json'))
     assert backups
     snap = db.read_snapshot()
     assert snap['exists'] is True

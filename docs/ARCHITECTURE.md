@@ -120,3 +120,13 @@
 - 删除整个数据库前自动 JSON 备份，删除失败/文件占用必须报错而不是静默成功；
 - 帮助/版本/`flows` 不建库、不联网、不 import 业务模块；
 - 程序只读写自身目录和用户显式指定的路径，不依赖任何外部代理/工作区的路径或权限。
+
+## v0.5 账号存储与分组架构
+
+- 主库 master.sqlite3 是 canonical：accounts(openid PK)、account_groups、group_members、tombstones、server_feedback。
+- 分库 sub-*.sqlite3 是账号数据物理分区，不承担身份/分组判定；主库与分库同步由 db 服务负责。
+- 逻辑分组与物理分库解耦：group 命令管理成员关系；一个账号可属于多个分组。
+- 账号注册统一走 db.register_account：校验 openid、幂等、userid 冲突显式报告、默认组、tombstone 不复活。
+- 账号切换统一走 db.switch_account：config + accounts.json + DB active 一次完成。
+- 执行判定与本地历史解耦：server_feedback 保存真实 retcode（字符串，保留前导零）；runs/account_daily/state 仅为诊断，不作为跳过依据。
+- startup 不隐式导入 legacy；db init / db check --import-legacy 是显式迁移入口。

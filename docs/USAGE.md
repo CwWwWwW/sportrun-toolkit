@@ -143,3 +143,21 @@ sportrun help db
 计划任务/脚本建议使用显式子命令（例如 `run auto`，或显式 `run start`），不要依赖裸启动的交互界面。数据库和日志默认在程序目录，可用 `SPORTRUN_DB_DIR` 重定向数据库。
 
 更多：`help <命令>` / `<命令> --help`；退出码：0 成功、1 运行失败、2 用法错误、3 命令加载失败、130 中断。
+
+
+## 账号/分组（v0.5+）
+
+```
+sportrun account discover --group default
+sportrun group create my-group
+sportrun group import master --to my-group
+sportrun multi run --group my-group --yes
+```
+
+逻辑分组存主库，账号仍以 openid 为唯一主键；删除分组不会删除账号。
+
+
+## v0.5 补充说明
+
+- 读命令（db list/show/info/subdbs/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开 v1 旧库仍会执行一次性 schema v2 迁移（迁移前备份）。
+- 

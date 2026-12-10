@@ -1,3 +1,36 @@
+## SportRun Toolkit v0.5.0
+
+### 账号存储 / 分组架构（schema v2）
+- 主库 master.sqlite3 作为 canonical store：`accounts.openid` 主键、`account_groups`、`group_members`、`tombstones`、`server_feedback`。
+- 物理分库 `sub-*.sqlite3` 降为账号数据分区，不再承担身份/分组判定。
+- 新增 `group` 命令：list/show/create/delete/add/remove/move/import；一个账号可属于多个逻辑分组，导入保留源分组，移动只移除源分组。
+- 新增统一注册服务 `db.register_account`：openid 校验、幂等、userid 冲突显式报告、默认分组、tombstone 不复活。
+- 账号切换统一收口到 `db.switch_account`（config + accounts.json + DB active）。
+- 新增 `account discover`：复用现有微信 authLogin 发现流程，注册 canonical 账号并可加入指定分组。
+- 新增 `db reconcile`：幂等对账主库/分组/悬空成员；启动扫描收养未登记分库时**登记原文件而非新建空库**。
+
+### 任务状态隔离
+- 本地 runs/account_daily/state 仅作诊断，不再作为执行判定依据；删除 `ignore_local_done` 死参数。
+- 新增 `server_feedback`：保存真实服务端 retcode（字符串保留前导零）、retmsg、detail_id、attempt_ts；不把超时/无响应/异常伪造为成功。
+- `runner/morning` 执行结束记录真实 start/stop 反馈；账号跳过只来自运行失败、用户手动跳过或服务端反馈。
+- startup 不再自动导入 legacy；`db init` / `db check --import-legacy` 为显式迁移入口。
+
+### 数据安全与迁移
+- v1→v2 迁移前 SQLite backup API 快照；schema_version 版本闸门；旧库缺列自动补齐。
+- export/import 包含 groups/members/server_feedback/tombstones；拒收未来版本；导入 tombstone 账号跳过。
+- 导入分库文件按原路径登记，不再产生“空壳分库”；主库字段不拿旧分库覆盖非空 canonical 值。
+- 删除账号保留主库历史 runs/daily/artifacts/server_feedback，写 tombstone，分组关系清理。
+- 备份目录跟随 `SPORTRUN_DB_DIR`；`data/db-backups/` gitignore。
+
+### CLI / 测试
+- 新增 group / account discover / account list --canonical / account show --openid / db reconcile。
+- 修复 `--` 后参数丢失、选项值 help 被误判为帮助（db/account/group 原生命令交 argparse）。
+- 只读命令（db list/info/show/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入；主库不存在时不自动建库。
+- pytest 215 passed；ruff 全绿。
+
+### 构建
+- 版本：v0.5.0；
+- 产物 SHA256：8602be72734c1bf2848f26bde3fb19678c5bc6f50691341e07d3efb9b6ff2772
 ## SportRun Toolkit v0.4.9
 
 ### 多账号遍历修正

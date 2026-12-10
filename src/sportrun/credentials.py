@@ -55,7 +55,8 @@ def _atomic_write(path, text):
 
 def _load_json(path, default):
     try:
-        return json.loads(Path(path).read_text(encoding='utf-8'))
+        from .config import read_json_file
+        return read_json_file(Path(path))
     except FileNotFoundError:
         return default
     except Exception as e:
@@ -150,6 +151,21 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
         print('当前微信凭据: %s / %s' % (new_openid, new_userid))
     if not changed:
         print('与当前 config 一致，无需切换。')
+        if record:
+            try:
+                from . import db
+                existing = db.get_account(new_openid)
+                reg = db.register_account({'openid': new_openid, 'userid': new_userid,
+                                           'schoolId': det.get('schoolId') or cfg.get('schoolId', ''),
+                                           'alias': (existing or {}).get('alias') or '', 'active': False},
+                                          source='credentials-sync', create_group_if_missing=False)
+                if not reg.get('ok'):
+                    print('[失败] 微信账号读取成功，但数据库注册失败: %s' % (reg.get('error') or reg.get('conflict')),
+                          file=sys.stderr)
+                    return {**result, 'ok': False, 'retmsg': '数据库注册失败', 'result': reg}
+            except Exception as e:
+                print('[失败] 微信账号读取成功，但数据库注册异常: %s' % e, file=sys.stderr)
+                return {**result, 'ok': False, 'retmsg': '数据库注册异常: %s' % e}
         if record and old_openid and old_name != new_name:
             # 同一凭据但账号别名不同：只确保有账号记录并设为 active
             if not old_name:
@@ -169,6 +185,28 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
         return result
 
     now = datetime.now().isoformat(timespec='seconds')
+    # 先完成 canonical 注册，失败时绝不写 config/accounts.json
+    try:
+        from . import db
+        if record and old_openid and old_userid and not db._tombstoned(old_openid):
+            try:
+                db.register_account({'openid': old_openid, 'userid': old_userid,
+                                     'schoolId': cfg.get('schoolId', ''),
+                                     'alias': old_name or ''}, source='credentials-sync',
+                                    create_group_if_missing=False)
+            except Exception:
+                pass
+        reg = db.register_account({'openid': new_openid, 'userid': new_userid,
+                                   'schoolId': det.get('schoolId') or cfg.get('schoolId', ''),
+                                   'alias': new_name, 'note': '自动同步（当前微信）'},
+                                  source='credentials-sync', create_group_if_missing=False)
+        if not reg.get('ok'):
+            print('[失败] 微信账号读取成功，但数据库注册失败: %s' % (reg.get('error') or reg.get('conflict')),
+                  file=sys.stderr)
+            return {**result, 'ok': False, 'retmsg': '数据库注册失败', 'result': reg}
+    except Exception as e:
+        print('[失败] 微信账号读取成功，但数据库注册异常: %s' % e, file=sys.stderr)
+        return {**result, 'ok': False, 'retmsg': '数据库注册异常: %s' % e}
     if record:
         if old_openid and old_userid and old_name != new_name:
             if not old_name:
@@ -190,13 +228,13 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
         cfg['schoolId'] = det.get('schoolId')
     _save_json(CFG_PATH, cfg)
     try:
-        from . import db
-        db.ensure_account(new_openid, new_userid, det.get('schoolId') or cfg.get('schoolId', ''),
-                          new_name, '自动同步（当前微信）', active=True, source='credentials-sync')
         db.set_active(new_openid)
         db.set_status(new_openid, 'last_sync', now)
-    except Exception:
-        pass
+        result['db'] = reg
+    except Exception as e:
+        print('[失败] 数据库 active/last_sync 写入异常: %s' % e, file=sys.stderr)
+        return {**result, 'ok': False, 'retmsg': '数据库切换异常: %s' % e}
+
     try:
         from . import opsec
         opsec.audit_event('credentials_sync', {

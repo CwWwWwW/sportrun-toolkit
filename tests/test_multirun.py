@@ -107,6 +107,7 @@ def test_unknown_account_returns_2(menv):
 
 def test_batch_lock_returns_4(menv, monkeypatch):
     monkeypatch.setattr(multirun, '_batch_lock', lambda: None)
+    monkeypatch.setattr(multirun.R, 'in_health_window', lambda: True)
     assert multirun.main(['run', '--task', 'health', '--accounts', 'all', '--yes']) == 4
 
 

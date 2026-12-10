@@ -1,6 +1,6 @@
 # CLI 参考（命令模板）
 
-> 版本：0.4.9（与 `pyproject.toml`、`src/sportrun/__init__.py`、`release_notes.md` 同步，由 `tools/check_version.py` 校验）
+> 版本：0.5.0（与 `pyproject.toml`、`src/sportrun/__init__.py`、`release_notes.md` 同步，由 `tools/check_version.py` 校验）
 >
 > 本页是命令的单一参考：命令结构参考热门 CLI（ruff / uv / cargo / git / gh）的官方帮助模板；规范子命令与旧参数写法并存，旧写法是兼容层。
 
@@ -30,8 +30,9 @@ sportrun --version              查看版本
 | 跑步 | `morning` | `sportrun morning watch\|test\|now` | `morning --watch` / `--test` / `--now` |
 | 跑步 | `multi` | `sportrun multi plan\|run` | `multi --dry-run` / `--yes` |
 | 跑步 | `verify` | `sportrun verify compare\|baseline\|watch 秒数` | `verify --compare` / `--baseline` / `--watch` |
-| 数据库与账号 | `db` | `sportrun db init/info/check/list/show/set/create/rename/delete/transfer/import/export/import-json/query/active` | — |
-| 数据库与账号 | `account` | `sportrun account show/list/set/use/import/delete` | — |
+| 数据库与账号 | `db` | `sportrun db init/info/check/verify/reconcile/backup/list/subdbs/show/set/create/rename/delete/transfer/import/export/import-json/query/active` | — |
+| 数据库与账号 | `account` | `sportrun account show/list/discover/set/use/import/delete`（canonical: `list --canonical`、`show --openid`） | — |
+| 数据库与账号 | `group` | `sportrun group list/show/create/delete/add/remove/move/import` | — |
 | 诊断与维护 | `status` / `doctor` | `sportrun status` / `sportrun doctor` | — |
 | 诊断与维护 | `api` | `sportrun api smoke\|registry\|invoke\|call` | `api --smoke` / `--registry` |
 | 诊断与维护 | `privacy` | `sportrun privacy check\|harden\|scrub\|clipboard` | `privacy --check` / `--harden` / `--scrub` |
@@ -62,6 +63,7 @@ sportrun --version              查看版本
 | 1 | 运行/业务失败 |
 | 2 | 用法/参数错误（argparse 与 `help 未知命令`） |
 | 3 | 命令加载失败（依赖缺失等） |
+| 4 | 已有批次/锁占用 |
 | 130 | 被 Ctrl+C 中断（128+SIGINT） |
 
 ## 5. 每个 part 的模板来源

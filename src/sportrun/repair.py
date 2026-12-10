@@ -243,7 +243,8 @@ def repair_config():
     # 损坏时先备份，不直接覆盖可能可恢复的内容
     if CFG_PATH.exists():
         try:
-            cfg = json.loads(CFG_PATH.read_text(encoding='utf-8'))
+            from .config import read_json_file
+            cfg = read_json_file(CFG_PATH)
         except Exception:
             import time
             backup = CFG_PATH.with_name(CFG_PATH.name + '.corrupt-%d' % int(time.time()))

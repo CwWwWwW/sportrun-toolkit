@@ -2,7 +2,7 @@ from sportrun import autoflow, multirun, opsec, runner
 
 
 def test_multi_rejects_bad_pace(monkeypatch, tmp_path):
-    monkeypatch.setattr(multirun, '_accounts', lambda: [{'openid': 'oriTEST0000000000000001', 'alias': 'a'}])
+    monkeypatch.setattr(multirun, '_accounts', lambda group=None: [{'openid': 'oriTEST0000000000000001', 'alias': 'a'}])
     assert multirun.main(['plan', '--accounts', 'all', '--pace', '6:75']) == 2
 
 

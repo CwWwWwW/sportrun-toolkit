@@ -110,3 +110,13 @@ ruff check src tests
 
 - 本仓库为私密仓库，含测试账号凭据与客户端签名 key，请勿公开；安全问题见 [SECURITY.md](SECURITY.md)。
 - MIT License，详见 [LICENSE](LICENSE)；第三方组件见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 账号与分组（v0.5+）
+
+- canonical 账号身份以 `openid` 为主键；`userid` 只是账号字段。
+- `sportrun account discover` 从当前微信读取账号并注册到主库/分组。
+- `sportrun group ...` 管理逻辑分组；一个账号可属于多个分组，移动不会删除其它成员关系。
+- 旧 `db create/transfer/import` 仍用于物理分库兼容；新流程用 `group`。
+- 本地历史跑步记录只作诊断，不作为跳过执行的依据；跳过只来自实际运行失败、用户手动跳过或服务端反馈。
+
+- 账号/分组/任务状态架构：[docs/ACCOUNT_ARCHITECTURE.md](docs/ACCOUNT_ARCHITECTURE.md)

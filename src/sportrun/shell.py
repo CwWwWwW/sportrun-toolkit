@@ -50,7 +50,9 @@ NEXT_HINTS = {
     'privacy': '下一步：privacy harden 收紧权限；opsec verify 验证审计。',
     'opsec': '下一步：需要彻底清理用 opsec purge（危险）；审计断链用 repair audit --force。',
     'keys': '下一步：detect keys 复核；仍缺则 bootstrap。',
-    'account': '下一步：db list 核对数据库；creds sync 同步当前微信。',
+    'account': '下一步：account list --canonical 看主库；account discover 发现当前微信账号。',
+    'group': '下一步：group list 查看分组；group add 加入账号；multi --group 只遍历该组。',
+    'db reconcile': '下一步：db verify / db info 复核；分组问题用 group list 查看。',
     'flows': '流程包含多个阶段；可逐条执行，也可按推荐顺序复制命令。',
     'help': '输入 help <命令> 查看详情；输入 help 返回命令列表。',
 }
@@ -128,19 +130,20 @@ def _ctx():
     return '> '
 
 
-def main(argv=None):
+def main(argv=None, startup=True):
     from . import cli
     cli._prepare_io()
     if argv:
         # 兼容 sportrun shell 之后的参数：直接执行一次后退出
         return cli.dispatch(list(argv), startup=True)
-    try:
-        from . import db
-        report = db.startup_check(apply=True)
-        for warning in report.get('warnings') or []:
-            print('[db] 启动检查警告: %s' % warning, file=sys.stderr)
-    except Exception as e:
-        print('[db] 启动检查失败（不影响命令）: %s' % e, file=sys.stderr)
+    if startup:
+        try:
+            from . import db
+            report = db.startup_check(apply=True)
+            for warning in report.get('warnings') or []:
+                print('[db] 启动检查警告: %s' % warning, file=sys.stderr)
+        except Exception as e:
+            print('[db] 启动检查失败（不影响命令）: %s' % e, file=sys.stderr)
     _banner()
     while True:
         try:

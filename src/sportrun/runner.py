@@ -27,7 +27,8 @@ from .paths import ROOT
 WORK = ROOT / 'work'
 _CFG_PATH = ROOT / 'config/sportrun.json'
 try:
-    _CFG = json.loads(_CFG_PATH.read_text(encoding='utf-8'))
+    from .config import read_json_file
+    _CFG = read_json_file(_CFG_PATH)
 except Exception:
     _CFG = {}
 API = _CFG.get('api', 'https://go.sportoa.com')
@@ -85,7 +86,8 @@ def reload_config():
     """长驻进程（GUI）切换账号/设备后重新加载配置快照。"""
     global _CFG, API, DATAKEY, OPENID, USERID, SCHOOL_ID, UA, PROXIES, HEADERS
     try:
-        _CFG = json.loads(_CFG_PATH.read_text(encoding='utf-8'))
+        from .config import read_json_file
+        _CFG = read_json_file(_CFG_PATH)
     except Exception:
         _CFG = {}
     API = _CFG.get('api', 'https://go.sportoa.com')
@@ -148,6 +150,7 @@ def _legacy_archive(st, today):
 
 
 def today_state():
+    """仅诊断/兼容旧状态，不得作为执行判定依据。"""
     st = load_state()
     today = date.today().isoformat()
     if st.get('date') != today:
@@ -186,7 +189,7 @@ def mark_done(kind, info):
     save_state(st)
     try:
         from . import db
-        db.ensure_account(OPENID, USERID, SCHOOL_ID, source='runner')
+        db.ensure_account(OPENID, USERID, SCHOOL_ID, source='runner', resurrect=False)
         db.add_run(OPENID, kind, today, payload.get('detailId') or '', payload.get('mileage') or 0,
                    payload.get('ts') or time.time(), {'source': 'runner'})
         db.set_daily(OPENID, today, kind, payload.get('detailId') or '', payload.get('mileage') or 0, payload.get('ts') or time.time())
@@ -458,23 +461,18 @@ def release_run_lock(handle):
 
 
 def current_wechat_identity(timeout=60):
-    """读取当前 PC 微信登录的 openid/userid（authLogin 权威结果）。"""
-    code = get_wxlogin_code(timeout=timeout)
-    if not code:
-        return None
-    import urllib.parse
+    """读取当前 PC 微信登录身份；统一委托 credentials.detect_current_credential。"""
     try:
-        r = _request('GET', API + '/f/wx/authLogin?code=' + urllib.parse.quote(code),
-                     headers={'User-Agent': UA}, timeout=30)
-        data = r.json()
+        from . import credentials
+        det = credentials.detect_current_credential(timeout=timeout)
+        if det.get('ok'):
+            return {'openid': det.get('openid', ''), 'userid': det.get('userid', ''),
+                    'schoolId': det.get('schoolId', ''), 'raw': det.get('auth') or det}
+        log('读取当前微信身份失败: %s' % det.get('retmsg'))
+        return None
     except Exception as e:
         log('读取当前微信身份失败: %s' % e)
         return None
-    if data.get('retcode') != '000000' or not data.get('openid'):
-        log('authLogin 失败: %s %s' % (data.get('retcode'), data.get('retmsg')))
-        return None
-    return {'openid': data.get('openid'), 'userid': data.get('userid', ''),
-            'schoolId': data.get('schoolId', ''), 'raw': data}
 
 
 def stop_prereqs_ok():
@@ -751,8 +749,7 @@ def upload_trajectory(detail_id, runpoints_text):
 
 
 # ---------------- 主流程 ----------------
-def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False,
-                 ignore_local_done=False):
+def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
     global LAST_RUN_RESULT
     LAST_RUN_RESULT = {'status': 'preparing'}
     log('=== 开始 SportRun 健康跑模拟 ===')
@@ -929,8 +926,22 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
     return ok
 
 
-def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False,
-           ignore_local_done=False):
+def _record_run_feedback():
+    """把真实服务端 start/stop retcode 写入 server_feedback；本地历史不作为完成依据。"""
+    retcode = LAST_RUN_RESULT.get('stop_retcode') or LAST_RUN_RESULT.get('start_retcode') or ''
+    if not retcode or retcode in ('NO_CODE', 'NET_ERR'):
+        return
+    try:
+        from . import db
+        db.record_server_feedback(OPENID, 'health', retcode,
+                                  LAST_RUN_RESULT.get('retmsg', ''),
+                                  LAST_RUN_RESULT.get('detailId', ''),
+                                  raw=LAST_RUN_RESULT)
+    except Exception:
+        pass
+
+
+def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
     global LAST_RUN_RESULT
     LAST_RUN_RESULT = {'status': 'waiting_lock'}
     lock = acquire_run_lock()
@@ -938,12 +949,13 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
         log('已有另一个跑步/晨跑流程正在运行，跳过本次（避免并发踩踏）')
         return False
     try:
-        return _do_run_inner(campus, pace_s_per_km, target_km, dry, wait, ignore_local_done)
+        return _do_run_inner(campus, pace_s_per_km, target_km, dry, wait)
     except BaseException:
         LAST_RUN_RESULT.update({'status': 'exception'})
         _abort_active_run()
         raise
     finally:
+        _record_run_feedback()
         _abort_active_run()
         release_run_lock(lock)
 

@@ -16,13 +16,14 @@ from . import db
 from . import errors
 from . import runner as R
 from .paths import ROOT
+from .config import read_json_file
 
 CFG_PATH = ROOT / 'config/sportrun.json'
 
 
 def _load_cfg():
     try:
-        return json.loads(CFG_PATH.read_text(encoding='utf-8'))
+        return read_json_file(CFG_PATH)
     except Exception:
         return {}
 
@@ -54,20 +55,14 @@ def _atomic_json(path, data):
             pass
 
 
-def _accounts():
+def _accounts(group=None):
     if not db.read_snapshot().get('exists'):
         return []
-    rows = db.list_accounts('master')
-    good, bad = [], []
-    for row in rows:
-        oid = row.get('openid') or ''
-        if not oid or '*' in oid:
-            bad.append(row)
-        else:
-            good.append(row)
-    for row in bad:
-        print('[警告] 跳过无效/打码账号: %s' % (row.get('alias') or row.get('openid') or '(空)'))
-    return good
+    try:
+        return db.enumerate_accounts(group)
+    except ValueError as e:
+        print('[multi] %s' % e)
+        return []
 
 
 def _find(rows, key):
@@ -114,23 +109,8 @@ def _enabled(row):
 
 
 def _set_account(row):
-    cfg = _load_cfg()
-    cfg['openid'] = row.get('openid') or ''
-    cfg['userid'] = row.get('userid') or ''
-    if row.get('school_id'):
-        cfg['schoolId'] = row['school_id']
-    _save_cfg(cfg)
-    db.set_active(row['openid'])
-    try:
-        apt = ROOT / 'config/accounts.json'
-        data = json.loads(apt.read_text(encoding='utf-8'))
-        for name, acc in (data.get('accounts') or {}).items():
-            if acc.get('openid') == row.get('openid'):
-                data['active'] = name
-                break
-        _atomic_json(apt, data)
-    except Exception:
-        pass
+    # 唯一账号切换入口：config + accounts.json + DB active 一次完成
+    db.switch_account(row['openid'])
     R.reload_config()
     try:
         from . import privacy
@@ -259,6 +239,7 @@ def main(argv=None):
     ap.add_argument('mode', nargs='?', choices=['run', 'plan'], default='run')
     ap.add_argument('--task', choices=['health', 'morning'], default='health')
     ap.add_argument('--accounts', default='')
+    ap.add_argument('--group', default='', help='只遍历指定逻辑分组')
     ap.add_argument('--campus', default='')
     ap.add_argument('--pace', default='')
     ap.add_argument('--km', type=float, default=0.0)
@@ -267,7 +248,7 @@ def main(argv=None):
     ap.add_argument('--no-restore', action='store_true')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
 
-    rows = _accounts()
+    rows = _accounts(args.group or None)
     if not rows:
         print('数据库中没有有效账号；请先 sportrun creds sync 或 sportrun account set 录入账号。')
         return errors.EXIT_USAGE
@@ -376,7 +357,7 @@ def main(argv=None):
                     else:
                         status, detail = 'failed', detail or '晨跑失败'
                 else:
-                    ok = R.do_run(campus, pace, km, dry=False, wait=False, ignore_local_done=True)
+                    ok = R.do_run(campus, pace, km, dry=False, wait=False)
                     last = getattr(R, 'LAST_RUN_RESULT', {}) or {}
                     if ok:
                         status, detail = 'ok', ''

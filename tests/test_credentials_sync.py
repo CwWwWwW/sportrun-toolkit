@@ -8,6 +8,11 @@ from sportrun import opsec
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
+    from sportrun import db
+    monkeypatch.setattr(db, 'DB_DIR', tmp_path / 'db')
+    monkeypatch.setattr(db, 'MASTER_PATH', tmp_path / 'db' / 'master.sqlite3')
+    monkeypatch.setattr(db, 'SUBS_DIR', tmp_path / 'db' / 'accounts')
+    monkeypatch.setattr(db, 'ROOT', tmp_path)
     cfg = tmp_path / 'sportrun.json'
     acc = tmp_path / 'accounts.json'
     cfg.write_text(json.dumps({'openid': 'old-openid', 'userid': 'old-userid',
@@ -78,3 +83,18 @@ def test_cli_detect_mode(env, monkeypatch, capsys):
     assert C.main(['--detect']) == 0
     out = capsys.readouterr().out
     assert '是否一致' in out
+
+
+def test_sync_tombstoned_account_does_not_write_config(env, monkeypatch):
+    cfg, acc = env
+    from sportrun import db
+    db.register_account({'openid': 'oriDEL000000000000000099', 'userid': 'U99'})
+    db.delete_account('oriDEL000000000000000099')
+    before = cfg.read_text(encoding='utf-8')
+    monkeypatch.setattr(C, 'detect_current_credential', lambda timeout=60: {
+        'ok': True, 'openid': 'oriDEL000000000000000099', 'userid': 'U99',
+        'schoolId': 'SH001005'})
+    result = C.sync_credential()
+    assert result['ok'] is False
+    assert cfg.read_text(encoding='utf-8') == before
+    assert not acc.exists()

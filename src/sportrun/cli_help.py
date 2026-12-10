@@ -167,11 +167,12 @@ COMMANDS = [
         'name': 'multi',
         'group': '跑步',
         'summary': '多账号遍历执行跑步任务（每个账号等待手动切微信）',
-        'usage': 'sportrun multi [run|plan] [--task 任务] [--accounts 账号] [--dry-run] [--yes]',
+        'usage': 'sportrun multi [run|plan] [--task 任务] [--accounts 账号] [--group 分组] [--dry-run] [--yes]',
         'subs': [('run', '实际执行（默认；逐账号等待手动切微信）'), ('plan', '预演计划，不执行（=--dry-run）')],
         'options': [
             ('--task health|morning', '任务类型（默认 health）'),
             ('--accounts all|别名,...', '账号选择（all=全部，或别名/openid 逗号分隔）'),
+            ('--group 分组', '只遍历该逻辑分组的账号（openid 唯一身份）'),
             ('--campus 校区', '覆盖校区'),
             ('--pace 配速', '覆盖配速'),
             ('--km 里程', '覆盖里程'),
@@ -209,6 +210,7 @@ COMMANDS = [
             ('info', '主库/分库概览'),
             ('check', '一致性检查并修复主库汇总'),
             ('verify', 'PRAGMA integrity_check 校验主库/全部分库'),
+            ('reconcile', '主库/分组一致性对账（幂等）'),
             ('list', '账号列表（默认完整 openid/userid）'),
             ('subdbs', '列出分库'),
             ('show --account 别名', '账号详情/状态/跑步记录'),
@@ -234,19 +236,43 @@ COMMANDS = [
         'related': ['account', 'multi', 'creds'],
     },
     {
+        'name': 'group',
+        'group': '数据库与账号',
+        'summary': '账号分组管理（逻辑分组；openid 仍是唯一身份）',
+        'usage': 'sportrun group <子命令> [选项]',
+        'subs': [
+            ('list', '列出分组'),
+            ('show 分组', '查看分组及成员'),
+            ('create 分组', '创建空分组'),
+            ('delete 分组', '删除分组（只删成员关系，不删账号）'),
+            ('add 账号 分组', '把账号加入分组'),
+            ('remove 账号 分组', '把账号移出分组（不删账号）'),
+            ('move 账号 --from A --to B', '移动账号所属分组'),
+            ('import [master|分组] --to 分组', '导入账号成员关系（保留源分组）'),
+        ],
+        'options': [('--yes', 'delete 非交互确认')],
+        'examples': ['sportrun group list', 'sportrun group create my-group',
+                     'sportrun group import master --to my-group'],
+        'compat': [],
+        'related': ['account', 'db', 'multi'],
+    },
+    {
         'name': 'account',
         'group': '数据库与账号',
         'summary': '旧版账号管理（数据库会自动同步）',
         'usage': 'sportrun account <子命令> [选项]',
         'subs': [
             ('show', '当前账号（默认完整 openid/userid）'),
+            ('discover --group 分组', '从当前微信发现账号并注册到分组'),
             ('list', '已保存账号列表'),
             ('set --openid ... --userid ...', '保存并切换账号'),
             ('use 名称', '切换到已保存账号'),
             ('import 文件', '从 JSON 导入账号'),
             ('delete 名称', '删除已保存账号'),
         ],
-        'options': [('--mask', 'show/list 打码显示 openid/userid（默认完整）')],
+        'options': [('--mask', 'show/list 打码显示 openid/userid（默认完整）'),
+                    ('--canonical', 'list 时读取主库 canonical 账号'),
+                    ('--openid OPENID', 'show 时按 canonical openid/别名查询')],
         'examples': ['sportrun account show', 'sportrun account list --mask'],
         'compat': [],
         'related': ['db', 'creds'],
@@ -514,9 +540,10 @@ def normalize_argv(argv):
             raise CliUsageError('%s 的模式只能选一个: %s' % (cmd, ' / '.join(f.replace('--', '') for f in selected)))
     # 短选项归一化（-- 之后不处理）
     converted = []
-    for tok in rest:
+    for i, tok in enumerate(rest):
         if tok == '--':
-            converted.append(tok)
+            # \`--\` 终止选项解析，但后续参数必须保留给模块 parser
+            converted.extend(rest[i:])
             break
         if tok in SHORT_OPTIONS and cmd in SHORT_SUPPORT.get(tok, set()):
             converted.append(SHORT_OPTIONS[tok])
@@ -570,7 +597,7 @@ def print_help(stream=None):
                  'sportrun db list --mask', 'sportrun help db'):
         print('  %s' % line, file=stream)
     print('', file=stream)
-    print('退出码: 0 成功 | 1 运行失败 | 2 用法/参数错误 | 3 命令加载失败 | 130 已中断', file=stream)
+    print('退出码: 0 成功 | 1 运行失败 | 2 用法/参数错误 | 3 命令加载失败 | 4 锁占用 | 130 已中断', file=stream)
     print('环境变量: SPORTRUN_DB_DIR（数据库目录） | SPORTRUN_ROOT（程序根目录） | PYTHONUTF8=1（管道/重定向 UTF-8）', file=stream)
     print('交互界面: 输入 -help 显示本帮助，help <命令> 查看详情，flows 查看流程，exit 退出。', file=stream)
     print('更多帮助: %s help <命令>    文档: docs/README.md' % BIN, file=stream)

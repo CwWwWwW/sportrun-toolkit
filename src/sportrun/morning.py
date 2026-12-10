@@ -177,6 +177,17 @@ def attempt_run(pace_s_per_km=None, target_km=None, campus=None):
         A._abort_active_run()
         raise
     finally:
+        try:
+            retcode = (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('stop_retcode') or \
+                (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('start_retcode') or ''
+            if retcode and retcode not in ('NO_CODE', 'NET_ERR'):
+                from . import db
+                db.record_server_feedback(A.OPENID, 'morning', retcode,
+                                          (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('retmsg', ''),
+                                          (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('detailId', ''),
+                                          raw=getattr(A, 'LAST_RUN_RESULT', {}))
+        except Exception:
+            pass
         A._abort_active_run()
         A.release_run_lock(lock)
 

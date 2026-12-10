@@ -5,31 +5,42 @@
 说明：
 - 切换账号只是把目标账号的 openid/userid 写入 config/sportrun.json，所有命令沿用该身份；
 - 账号必须是你本人有权限的测试账号；不提供任何获取他人 openid 的能力；
-- 输出默认脱敏；凭据只存本机私密配置。
+- 输出默认完整显示，可加 --mask 打码；凭据只存本机私密配置。
 """
 import argparse, json, sys
 from pathlib import Path
 
 from .paths import ROOT
+from .config import read_json_file
 CONFIG = ROOT / 'config/sportrun.json'
 ACCOUNTS = ROOT / 'config/accounts.json'
 
 
 
 def _valid_identity(openid, userid):
-    text = str(openid or '') + str(userid or '')
-    return bool(openid and userid) and '*' not in text and '...' not in text
+    try:
+        from . import db
+        return bool(db._valid_openid(openid)) and bool(userid) and '*' not in str(userid) and '...' not in str(userid)
+    except Exception:
+        text = str(openid or '') + str(userid or '')
+        return bool(openid and userid) and '*' not in text and '...' not in text
 
 
 def _db_account(openid, userid='', school='', alias='', note='', active=None):
     try:
         from . import db
-        info = db.ensure_account(openid, userid, school or '', alias or '', note or '',
-                                 active=active, source='account-cli')
+        info = db.register_account({'openid': openid, 'userid': userid, 'schoolId': school or '',
+                                    'alias': alias or '', 'note': note or '', 'active': active},
+                                   source='account-cli')
+        if not info.get('ok'):
+            print('[account] 数据库注册失败: %s' % (info.get('error') or info.get('conflict')),
+                  file=sys.stderr)
+            return None
         if active:
             db.set_active(openid)
         return info
-    except Exception:
+    except Exception as e:
+        print('[account] 数据库注册异常: %s' % e, file=sys.stderr)
         return None
 
 
@@ -40,7 +51,7 @@ def mask(v):
 
 def _load_config():
     try:
-        return json.loads(CONFIG.read_text(encoding='utf-8'))
+        return read_json_file(CONFIG)
     except Exception:
         return {}
 
@@ -51,7 +62,7 @@ def _save_config(cfg):
 
 def load_accounts():
     try:
-        return json.loads(ACCOUNTS.read_text(encoding='utf-8'))
+        return read_json_file(ACCOUNTS)
     except Exception:
         return {'active': '', 'accounts': {}}
 
@@ -77,16 +88,20 @@ def activate(name):
     if not acc:
         print('账号不存在: %s' % name)
         return 2
-    cfg = _load_config()
-    cfg['openid'] = acc.get('openid', cfg.get('openid'))
-    cfg['userid'] = acc.get('userid', cfg.get('userid'))
-    if acc.get('schoolId'):
-        cfg['schoolId'] = acc['schoolId']
-    _save_config(cfg)
+    if not _valid_identity(acc.get('openid'), acc.get('userid')):
+        print('账号无效或已打码，拒绝切换: %s' % name, file=sys.stderr)
+        return 2
+    reg = _db_account(acc.get('openid', ''), acc.get('userid', ''), acc.get('schoolId', ''),
+                      name, acc.get('note', ''), active=True)
+    if not reg:
+        print('数据库注册失败，未切换账号: %s' % name, file=sys.stderr)
+        return 1
+    from . import db
+    db.switch_account(acc.get('openid', ''), cfg_path=CONFIG, accounts_path=ACCOUNTS)
+    data = load_accounts()
     data['active'] = name
     save_accounts(data)
-    _db_account(acc.get('openid', ''), acc.get('userid', ''), acc.get('schoolId', ''),
-                name, acc.get('note', ''), active=True)
+    cfg = _load_config()
     try:
         from . import privacy, opsec
         privacy.harden_config()
@@ -105,6 +120,10 @@ def cmd_set(args):
         print('拒绝写入打码/占位账号: %s / %s' % (args.openid, args.userid), file=sys.stderr)
         return 2
     name = args.name or ('acct-%s' % args.userid[-4:] if args.userid else 'default')
+    school = args.school or _load_config().get('schoolId', 'SH001005')
+    if not _db_account(args.openid, args.userid, school, name, args.note or '', active=True):
+        print('数据库注册失败，未写入 config/accounts.json', file=sys.stderr)
+        return 1
     data = load_accounts()
     data.setdefault('accounts', {})[name] = {
         'openid': args.openid, 'userid': args.userid,
@@ -113,13 +132,8 @@ def cmd_set(args):
     }
     data['active'] = name
     save_accounts(data)
-    cfg = _load_config()
-    cfg['openid'] = args.openid
-    cfg['userid'] = args.userid
-    if args.school:
-        cfg['schoolId'] = args.school
-    _save_config(cfg)
-    _db_account(args.openid, args.userid, cfg.get('schoolId', ''), name, args.note or '', active=True)
+    from . import db
+    db.switch_account(args.openid, cfg_path=CONFIG, accounts_path=ACCOUNTS)
     try:
         from . import privacy, opsec
         privacy.harden_config()
@@ -158,7 +172,7 @@ def cmd_import(args):
         print('文件不存在: %s' % p)
         return 2
     try:
-        data = json.loads(p.read_text(encoding='utf-8'))
+        data = read_json_file(p)
     except Exception as e:
         print('解析失败: %s' % e)
         return 2
@@ -177,10 +191,15 @@ def cmd_import(args):
             'schoolId': acc.get('schoolId', _load_config().get('schoolId', 'SH001005')),
             'note': acc.get('note', ''),
         }
+    failed = []
+    for name, acc in list((store.get('accounts') or {}).items()):
+        if not _db_account(acc.get('openid', ''), acc.get('userid', ''), acc.get('schoolId', ''),
+                           name, acc.get('note', ''), active=(store.get('active') == name)):
+            failed.append(name)
     save_accounts(store)
-    for name, acc in (store.get('accounts') or {}).items():
-        _db_account(acc.get('openid', ''), acc.get('userid', ''), acc.get('schoolId', ''),
-                    name, acc.get('note', ''), active=(store.get('active') == name))
+    if failed:
+        print('数据库注册失败: %s' % ', '.join(failed), file=sys.stderr)
+        return 1
     print('已导入 %d 个账号' % len(store.get('accounts') or {}))
     return 0
 
@@ -225,8 +244,26 @@ def _display(value, use_mask):
 
 
 def cmd_show(args):
-    cur = current()
     use_mask = bool(getattr(args, 'mask', False))
+    query = getattr(args, 'openid', '') or ''
+    if query:
+        from . import db, privacy
+        if not db.MASTER_PATH.exists():
+            print('数据库尚未创建', file=sys.stderr)
+            return 2
+        try:
+            row = db.resolve_account(query)
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        out = dict(row)
+        out['groups'] = [m['group_name'] for m in db.group_memberships(row['openid'])]
+        if use_mask:
+            out['openid'] = privacy.mask_text(out.get('openid', ''))
+            out['userid'] = privacy.mask_text(out.get('userid', ''))
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        return 0
+    cur = current()
     print(json.dumps({'active': cur['active'], 'openid': _display(cur['openid'], use_mask),
                       'userid': _display(cur['userid'], use_mask),
                       'schoolId': cur['schoolId'], 'campus_default': cur['campus_default']},
@@ -234,10 +271,58 @@ def cmd_show(args):
     return 0
 
 
+def cmd_discover(args):
+    try:
+        from . import credentials, db, privacy
+        det = credentials.detect_current_credential(timeout=args.timeout)
+        if not det.get('ok'):
+            print(json.dumps({'ok': False, 'error': det.get('retmsg') or '微信账号发现失败'},
+                             ensure_ascii=False, indent=1), file=sys.stderr)
+            return 1
+        group = args.group or db.DEFAULT_GROUP
+        result = db.register_account(det, group=group, source='wechat-discover',
+                                     create_group_if_missing=bool(args.create_group))
+        if args.activate and result.get('ok'):
+            db.switch_account(det['openid'])
+        if args.mask:
+            result['openid'] = privacy.mask_text(result.get('openid', ''))
+            result['userid'] = privacy.mask_text(det.get('userid', ''))
+        else:
+            result['userid'] = det.get('userid', '')
+        print(json.dumps(result, ensure_ascii=False, indent=1))
+        return 0 if result.get('ok') else 1
+    except ValueError as e:
+        print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=1), file=sys.stderr)
+        return 2
+    except Exception as e:
+        print(json.dumps({'ok': False, 'error': '存储/发现失败: %s' % e},
+                         ensure_ascii=False, indent=1), file=sys.stderr)
+        return 1
+
+
+def cmd_canonical_list(args):
+    from . import db, privacy
+    if not db.MASTER_PATH.exists():
+        print(json.dumps({'accounts': [], 'count': 0}, ensure_ascii=False, indent=1))
+        return 0
+    rows = db.list_accounts('master')
+    out = []
+    for row in rows:
+        item = dict(row)
+        item['groups'] = [m['group_name'] for m in db.group_memberships(row['openid'])]
+        if args.mask:
+            item['openid'] = privacy.mask_text(item.get('openid', ''))
+            item['userid'] = privacy.mask_text(item.get('userid', ''))
+        out.append(item)
+    print(json.dumps({'accounts': out, 'count': len(out)}, ensure_ascii=False, indent=1))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='sportrun account', description='账号查看/切换/导入（仅限本人有权限的测试账号）')
     sub = ap.add_subparsers(dest='cmd')
-    p_show = sub.add_parser('show', help='查看当前账号（默认完整显示）')
+    p_show = sub.add_parser('show', help='查看当前/canonical 账号（默认完整显示）')
+    p_show.add_argument('--openid', default='', help='按 openid/别名查询主库 canonical 账号')
     p_show.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')
     sp = sub.add_parser('set', help='保存并切换账号')
     sp.add_argument('--openid', required=True)
@@ -246,11 +331,18 @@ def main(argv=None):
     sp.add_argument('--school', default='')
     sp.add_argument('--note', default='')
     p_list = sub.add_parser('list', help='列出已保存账号（默认完整显示）')
+    p_list.add_argument('--canonical', action='store_true', help='列主库 canonical 账号与分组')
     p_list.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')
     up = sub.add_parser('use', help='切换到已保存账号')
     up.add_argument('name')
     imp = sub.add_parser('import', help='从 JSON 导入账号')
     imp.add_argument('file')
+    disc = sub.add_parser('discover', help='从当前微信发现账号并注册到主库/分组')
+    disc.add_argument('--group', default='', help='目标分组（默认 default）')
+    disc.add_argument('--activate', action='store_true', help='同时切换当前 config 身份')
+    disc.add_argument('--create-group', action='store_true', help='目标分组不存在时自动创建')
+    disc.add_argument('--timeout', type=int, default=60)
+    disc.add_argument('--mask', action='store_true')
     dl = sub.add_parser('delete', help='删除已保存账号')
     dl.add_argument('name')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
@@ -258,13 +350,15 @@ def main(argv=None):
     if cmd == 'set':
         return cmd_set(args)
     if cmd == 'list':
-        return cmd_list(args)
+        return cmd_canonical_list(args) if getattr(args, 'canonical', False) else cmd_list(args)
     if cmd == 'use':
         return cmd_use(args)
     if cmd == 'import':
         return cmd_import(args)
     if cmd == 'delete':
         return cmd_delete(args)
+    if cmd == 'discover':
+        return cmd_discover(args)
     return cmd_show(args)
 
 
