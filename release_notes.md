@@ -1,9 +1,29 @@
+## SportRun Toolkit v0.4.3
+
+### 文档/帮助修正
+- 明确账号信息默认完整显示；`db list --mask`、`account list/show --mask` 打码；
+- 明确 `db list --show-secret` 为兼容旧参数，与 `--mask` 同时给出时以 `--mask` 为准；
+- README、使用手册、数据库、部署指南、`-help`/`help db`/`help account` 同步参数说明；
+- 修正 release notes 中 `db list` 显示范围（只显示 openid，不显示 userid）。
+
+### 构建校验
+- 版本：v0.4.3；pytest 138 passed；ruff 全绿；
+- 产物 SHA256：72b1aba3ee258bb3b239dc8aaac191829f21e0fc4b728062bb56d3a063441f3a
+
 ## SportRun Toolkit v0.4.2
 
 ### 行为调整
-- 账号信息默认显示完整 openid/userid：`db list`、`account show/list`、`account set/use` 回显、`creds`、`autoflow status/banner`、`run --check`；
-- `db list --mask` / `account show|list --mask` 可打码；`db list --show-secret` 保留为兼容旧参数（默认已完整）；
+- 账号信息默认完整显示：`db list` 显示完整 openid，`account show/list`、`account set/use` 回显、`creds`、`autoflow status/banner`、`run --check` 显示完整 openid/userid；
+- `db list --mask` / `account show|list --mask` 可打码；`db list --show-secret` 保留为兼容旧参数（默认已完整，与 `--mask` 同时给出时以 `--mask` 为准）；
 - 日志、审计事件与异常信息仍保持脱敏，不受影响。
+
+### 文档
+- USAGE/数据库/部署指南补充 `--mask` 与 `--show-secret` 参数说明、旧版 `account list/show --mask` 用法；`-help`/`help db`/`help account` 同步提示；
+- 修正发布说明中 `db list` 显示范围的表述，并归位 v0.4.2 构建校验段。
+
+### 构建校验
+- 版本：v0.4.2；pytest 138 passed；ruff 全绿；
+- 产物 SHA256：d2d5b51d9f68d7badce1233077bdb3bd8101b901e0d7bb1e20526fae97f3dfa6
 
 ## SportRun Toolkit v0.4.1
 
@@ -27,6 +47,3 @@
 ### 构建校验
 - 版本：v0.4.1；pytest 134 passed；ruff 全绿；
 - 产物 SHA256：ddba76c9038a6f3168ad2bdb9b07898f9e23f3b343460c36f99fea1ce800f7ca
-### 构建校验
-- 版本：v0.4.2；pytest 138 passed；ruff 全绿；
-- 产物 SHA256：d2d5b51d9f68d7badce1233077bdb3bd8101b901e0d7bb1e20526fae97f3dfa6

@@ -45,7 +45,7 @@ STAGES = [
         ('db import-json --in data/backup.json', '导入整套数据库'),
         ('db query --db master --sql "SELECT ..."', '只读 SQL 查询'),
         ('db active --account 别名', '切换当前账号'),
-        ('account list / show / set', '旧版账号列表/设置（数据库会自动同步）'),
+        ('account list / show / set', '旧版账号列表/设置（默认完整；list/show 可加 --mask 打码）'),
         ('creds', '检测当前微信并录入/切换账号'),
         ('multi --task health --accounts all --dry-run', '多账号遍历预演'),
     ]),
@@ -223,8 +223,12 @@ def _print_command_help(name, stream=None):
         print('子命令：init/info/check/list/subdbs/show/create/rename/set/delete/', file=stream)
         print('        transfer/import/export/import-json/query/active', file=stream)
         print('示例：db info / db list / db show --account 别名 / db set --field alias=新名', file=stream)
-        print('账号信息默认完整显示；db list --mask / account list --mask 可打码（--show-secret 兼容）。', file=stream)
+        print('账号信息默认完整显示；db list / account list / account show 可加 --mask 打码', file=stream)
+        print('（--show-secret 为兼容旧参数；它与 --mask 同时给出时以 --mask 为准）。', file=stream)
         print('跨阶段：db 同时服务于首次迁移、账号切换、多账号执行、备份迁移。', file=stream)
+    if key == 'account':
+        print('示例：account show / account show --mask / account list --mask', file=stream)
+        print('账号信息默认完整显示；account list/show 可加 --mask 打码（set/use 回显完整）。', file=stream)
     if key == 'run':
         print('示例：run --check / run --run / run --auto', file=stream)
     if key == 'multi':

@@ -74,6 +74,8 @@ exit                   退出
 | 多账号跑步 | `multi --task health --accounts all --dry-run` |
 | 全自动 / 状态 | `auto` / `status` / `verify --compare` |
 
+账号信息默认完整显示（openid/userid）；需要打码用 `db list --mask` / `account list|show --mask`，`--show-secret` 仅兼容旧用法。日志与审计仍自动脱敏。
+
 完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)。
 
 ## 使用前提与限制

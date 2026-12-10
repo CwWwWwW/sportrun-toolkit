@@ -72,6 +72,17 @@ db subdbs                            列出分库
 db show --account 别名               账号详情 + 状态 + 跑步记录
 ```
 
+旧版账号列表/详情（数据库会自动同步；默认完整显示 openid/userid）：
+
+```text
+account show                         当前账号（默认完整）
+account show --mask                  打码显示 openid/userid
+account list                         已保存账号列表（默认完整）
+account list --mask                  打码显示 openid/userid
+```
+
+参数说明：账号信息默认完整显示；`db list --mask` / `account show|list --mask` 打码；`db list --show-secret` 为兼容旧参数（默认已完整，与 `--mask` 同时给出时以 `--mask` 为准）。日志与审计仍自动脱敏。
+
 修改一项或多项：
 
 ```text
