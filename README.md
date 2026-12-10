@@ -31,6 +31,45 @@
 
 完整说明见 [部署指南](docs/部署指南.md)。
 
+## 账号数据库怎么调用
+
+数据库文件在程序目录的 `data/db/master.sqlite3`（首次运行自动创建），所有操作都用 `sportrun db`：
+
+```bat
+:: 源码/已加入 PATH
+sportrun db --help          :: 看全部子命令
+sportrun db init            :: 创建主库并首次迁移
+sportrun db info            :: 主库/分库概览
+sportrun db subdbs          :: 列出全部分库
+sportrun db list            :: 列出账号（默认打码）
+sportrun db list --show-secret
+sportrun db show --account previous-p9fTPo
+sportrun db check           :: 一致性检查
+```
+
+```bat
+:: 绿色版先进入解压目录
+cd /d D:\sportrun
+sportrun.exe db --help
+sportrun.exe db info
+```
+
+常用写操作：
+
+```bat
+sportrun db set --account wechat-t4fWwk --field alias=新别名 --field status.enabled=0
+sportrun db create --name 新分库
+sportrun db rename --old 新分库 --new 新分库2
+sportrun db transfer --account previous-p9fTPo --from previous-p9fTPo --to 新分库2
+sportrun db export --out data/backup.json
+sportrun db import-json --in data/backup.json
+sportrun db query --db master --sql "SELECT openid,alias,enabled FROM accounts"
+sportrun db active --account wechat-t4fWwk
+```
+
+如果 `sportrun` 不在 PATH：源码版在仓库根目录用 `python -m sportrun.cli db ...`；绿色版用同目录 `sportrun.exe db ...`。完整说明：[docs/数据库.md](docs/数据库.md)。
+
+
 ## 快速开始（日常只需一条命令）
 
     # 安装（可编辑模式）
