@@ -16,7 +16,7 @@ def store(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_set_switches_config_and_masks_output(store, capsys):
+def test_set_switches_config_and_shows_full_output(store, capsys):
     code = accounts.main(['set', '--openid', 'oriTEST0000000000000000000',
                           '--userid', '20250101000000000000', '--name', 'test-a'])
     out = capsys.readouterr().out
@@ -24,7 +24,7 @@ def test_set_switches_config_and_masks_output(store, capsys):
     cfg = json.loads((store / 'sportrun.json').read_text(encoding='utf-8'))
     assert cfg['openid'] == 'oriTEST0000000000000000000'
     assert cfg['userid'] == '20250101000000000000'
-    assert 'oriTEST0000000000000000000' not in out
+    assert 'oriTEST0000000000000000000' in out
 
 
 def test_list_and_use(store, capsys):
@@ -36,7 +36,11 @@ def test_list_and_use(store, capsys):
     assert accounts.main(['list']) == 0
     out = capsys.readouterr().out
     assert 'a' in out and '*' in out
-    assert 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA' not in out
+    assert 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA' in out
+    assert accounts.main(['list', '--mask']) == 0
+    masked = capsys.readouterr().out
+    assert 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA' not in masked
+    assert '****' in masked
 
 
 def test_import_file(store, capsys):
@@ -54,6 +58,62 @@ def test_delete(store):
 
 
 def test_show(store, capsys):
+    accounts.main(['set', '--openid', 'oriTEST0000000000000000000',
+                   '--userid', '20250101000000000000', '--name', 'test-a'])
+    capsys.readouterr()
     assert accounts.main(['show']) == 0
     out = capsys.readouterr().out
-    assert 'openid' in out
+    assert 'openid' in out and 'oriTEST0000000000000000000' in out
+    assert accounts.main(['show', '--mask']) == 0
+    masked = capsys.readouterr().out
+    assert 'oriTEST0000000000000000000' not in masked
+    assert '****' in masked
+
+def test_credentials_detect_shows_full_identifiers(store, monkeypatch, capsys):
+    from sportrun import credentials as C
+    openid, userid = 'oriTEST0000000000000000000', '20250101000000000000'
+    monkeypatch.setattr(C, 'CFG_PATH', store / 'sportrun.json')
+    monkeypatch.setattr(C, 'detect_current_credential', lambda timeout=60: {
+        'ok': True, 'openid': openid, 'userid': userid, 'schoolId': 'SH001005'})
+    assert C.main(['--detect']) == 0
+    out = capsys.readouterr().out
+    assert openid in out and userid in out
+
+
+def test_autoflow_banner_and_status_show_full_identifiers(monkeypatch, capsys):
+    from datetime import datetime
+    from sportrun import autoflow
+    openid, userid = 'oriTEST0000000000000000000', '20250101000000000000'
+    cfg = {'datakey': 'k', 'linekey': 'k', 'openid': openid, 'userid': userid,
+           'campus_default': 'shangchuan', 'pace': '6:00', 'km': 1.52}
+    autoflow._banner(('health_now', datetime.now()), cfg)
+    out = capsys.readouterr().out
+    assert openid in out and userid in out
+    monkeypatch.setattr(autoflow.cfgmod, 'load', lambda: cfg)
+    monkeypatch.setattr(autoflow, 'window_state', lambda dt=None: ('health_now', datetime.now()))
+    monkeypatch.setattr(autoflow.opsec, 'validate_profile', lambda c: [])
+    monkeypatch.setattr(autoflow.opsec, 'verify_audit', lambda: {})
+
+    class _Opts:
+        offline = True
+
+    assert autoflow.status(_Opts()) == 0
+    out = capsys.readouterr().out
+    assert openid in out and userid in out
+
+
+def test_runner_check_shows_full_identity(monkeypatch, capsys):
+    from sportrun import runner
+    openid, userid = 'oriTEST0000000000000000000', '20250101000000000000'
+    monkeypatch.setattr(runner, 'OPENID', openid)
+    monkeypatch.setattr(runner, 'USERID', userid)
+    monkeypatch.setattr(runner, 'get_home', lambda: {'retcode': '000000'})
+    monkeypatch.setattr(runner, 'get_time_status', lambda: {'retcode': '000000'})
+    monkeypatch.setattr(runner, 'get_personal', lambda: {})
+    monkeypatch.setattr(runner, 'get_run_line', lambda campus: {'retcode': '000001'})
+    monkeypatch.setattr(runner, 'in_health_window', lambda: False)
+    monkeypatch.setattr(runner.opsec, 'audit_event', lambda *a, **k: None)
+    assert runner.cmd_check('shangchuan') is True
+    out = capsys.readouterr().out
+    assert openid in out and userid in out
+

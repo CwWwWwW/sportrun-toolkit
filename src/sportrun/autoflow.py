@@ -95,8 +95,8 @@ def preflight():
 def _banner(state, cfg):
     ident_ok = all(bool(cfg.get(k)) for k in ('datakey', 'linekey', 'openid', 'userid'))
     print('=' * 62)
-    print('SportRun 一键自动模式（日常只需这一条命令）')
-    print('  账号: %s / %s' % (privacy.mask_text(str(cfg.get('openid', ''))), privacy.mask_text(str(cfg.get('userid', '')))))
+    print('SportRun 自动模式（交互界面内输入 auto；也可一次运行 sportrun auto）')
+    print('  账号: %s / %s' % (cfg.get('openid', ''), cfg.get('userid', '')))
     print('  凭据: %s | 校区: %s | 配速: %s/km | 里程: %s km' % (
         'OK' if ident_ok else '缺少',
         cfg.get('campus_default', 'shangchuan'), cfg.get('pace', '6:00'), cfg.get('km', 1.52)))
@@ -199,8 +199,8 @@ def status(opts):
         'window': kind,
         'next_window': start.isoformat(timespec='minutes'),
         'config': {
-            'openid': privacy.mask_text(str(cfg.get('openid', ''))),
-            'userid': privacy.mask_text(str(cfg.get('userid', ''))),
+            'openid': cfg.get('openid', ''),
+            'userid': cfg.get('userid', ''),
             'keys_present': all(bool(cfg.get(k)) for k in ('datakey', 'linekey')),
             'campus_default': cfg.get('campus_default'),
             'pace': cfg.get('pace'),

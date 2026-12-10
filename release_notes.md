@@ -1,3 +1,10 @@
+## SportRun Toolkit v0.4.2
+
+### 行为调整
+- 账号信息默认显示完整 openid/userid：`db list`、`account show/list`、`account set/use` 回显、`creds`、`autoflow status/banner`、`run --check`；
+- `db list --mask` / `account show|list --mask` 可打码；`db list --show-secret` 保留为兼容旧参数（默认已完整）；
+- 日志、审计事件与异常信息仍保持脱敏，不受影响。
+
 ## SportRun Toolkit v0.4.1
 
 ### 修复（基于交互式 CLI 审计）
@@ -20,3 +27,6 @@
 ### 构建校验
 - 版本：v0.4.1；pytest 134 passed；ruff 全绿；
 - 产物 SHA256：ddba76c9038a6f3168ad2bdb9b07898f9e23f3b343460c36f99fea1ce800f7ca
+### 构建校验
+- 版本：v0.4.2；pytest 138 passed；ruff 全绿；
+- 产物 SHA256：d2d5b51d9f68d7badce1233077bdb3bd8101b901e0d7bb1e20526fae97f3dfa6

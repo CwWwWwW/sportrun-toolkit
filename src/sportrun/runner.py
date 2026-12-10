@@ -952,7 +952,7 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
 
 def cmd_check(campus):
     print('=' * 60)
-    print('SportRun 账号:', privacy.mask_text(OPENID), privacy.mask_text(USERID))
+    print('SportRun 账号:', OPENID, USERID)
     h = get_home()
     try:
         opsec.audit_event('check', {'campus': campus, 'runScore': h.get('runScore'), 'retcode': h.get('retcode')})

@@ -66,8 +66,8 @@ morning --watch     值守；本人到现场刷卡后自动完成
 db init                              首次创建主库并迁移旧数据
 db info                              主库/分库概览
 db check                             一致性检查并修复主库汇总
-db list                              账号列表（默认打码）
-db list --show-secret                显示完整 openid
+db list                              账号列表（默认显示完整 openid）
+db list --mask                       打码显示 openid（--show-secret 兼容旧用法）
 db subdbs                            列出分库
 db show --account 别名               账号详情 + 状态 + 跑步记录
 ```

@@ -1335,7 +1335,8 @@ def main(argv=None):
     sub.add_parser('check', help='一致性检查并修复主库汇总')
     p = sub.add_parser('list', help='列出账号')
     p.add_argument('--db', default='master')
-    p.add_argument('--show-secret', action='store_true', help='显示完整 openid（默认打码）')
+    p.add_argument('--show-secret', action='store_true', help='兼容旧参数（默认已显示完整 openid）')
+    p.add_argument('--mask', action='store_true', help='打码显示 openid（默认完整显示）')
     p = sub.add_parser('subdbs', help='列出分库')
     p = sub.add_parser('show', help='查看账号详情/状态/记录')
     p.add_argument('--account', required=True)
@@ -1398,7 +1399,7 @@ def main(argv=None):
             from . import privacy
             for r in rows:
                 oid = r.get('openid') or ''
-                shown = oid if args.show_secret else privacy.mask_text(oid)
+                shown = privacy.mask_text(oid) if getattr(args, 'mask', False) else oid
                 print('%-6s %-8s %-12s %s' % (r.get('active', 0), r.get('alias') or '(无别名)',
                                               r.get('subdb'), shown))
             print('共 %d 个账号' % len(rows))

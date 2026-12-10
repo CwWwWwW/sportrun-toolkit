@@ -88,7 +88,7 @@ def activate(name):
         opsec.audit_event('account_switch', {'name': name})
     except Exception:
         pass
-    print('已切换到账号: %s (%s / %s)' % (name, mask(cfg.get('openid')), mask(cfg.get('userid'))))
+    print('已切换到账号: %s (%s / %s)' % (name, cfg.get('openid') or '', cfg.get('userid') or ''))
     return 0
 
 
@@ -118,22 +118,25 @@ def cmd_set(args):
         opsec.audit_event('account_set', {'name': name})
     except Exception:
         pass
-    print('已保存并切换账号: %s (%s / %s)' % (name, mask(args.openid), mask(args.userid)))
+    print('已保存并切换账号: %s (%s / %s)' % (name, args.openid, args.userid))
     return 0
 
 
 def cmd_list(args):
     data = load_accounts()
     active = data.get('active') or ''
+    use_mask = bool(getattr(args, 'mask', False))
     print('%-16s %-12s %-12s %s' % ('名称', 'openid', 'userid', '备注'))
     print('-' * 64)
     for name, acc in (data.get('accounts') or {}).items():
         flag = ' *' if name == active else ''
-        print('%-16s %-12s %-12s %s%s' % (name, mask(acc.get('openid')), mask(acc.get('userid')),
+        print('%-16s %-12s %-12s %s%s' % (name, _display(acc.get('openid'), use_mask),
+                                          _display(acc.get('userid'), use_mask),
                                           acc.get('note', ''), flag))
     if not data.get('accounts'):
+        cfg = _load_config()
         print('(暂无已保存账号；当前身份来自 config/sportrun.json: %s / %s)' % (
-            mask(_load_config().get('openid')), mask(_load_config().get('userid'))))
+            _display(cfg.get('openid'), use_mask), _display(cfg.get('userid'), use_mask)))
     return 0
 
 
@@ -191,24 +194,33 @@ def cmd_delete(args):
     return 2
 
 
+def _display(value, use_mask):
+    return mask(value) if use_mask else str(value or '')
+
+
 def cmd_show(args):
     cur = current()
-    print(json.dumps({'active': cur['active'], 'openid': mask(cur['openid']), 'userid': mask(cur['userid']),
-                      'schoolId': cur['schoolId'], 'campus_default': cur['campus_default']}, ensure_ascii=False, indent=1))
+    use_mask = bool(getattr(args, 'mask', False))
+    print(json.dumps({'active': cur['active'], 'openid': _display(cur['openid'], use_mask),
+                      'userid': _display(cur['userid'], use_mask),
+                      'schoolId': cur['schoolId'], 'campus_default': cur['campus_default']},
+                     ensure_ascii=False, indent=1))
     return 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='账号查看/切换/导入（仅限本人有权限的测试账号）')
     sub = ap.add_subparsers(dest='cmd')
-    sub.add_parser('show', help='查看当前账号（脱敏）')
+    p_show = sub.add_parser('show', help='查看当前账号（默认完整显示）')
+    p_show.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')
     sp = sub.add_parser('set', help='保存并切换账号')
     sp.add_argument('--openid', required=True)
     sp.add_argument('--userid', required=True)
     sp.add_argument('--name', default='')
     sp.add_argument('--school', default='')
     sp.add_argument('--note', default='')
-    sub.add_parser('list', help='列出已保存账号（脱敏）')
+    p_list = sub.add_parser('list', help='列出已保存账号（默认完整显示）')
+    p_list.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')
     up = sub.add_parser('use', help='切换到已保存账号')
     up.add_argument('name')
     imp = sub.add_parser('import', help='从 JSON 导入账号')

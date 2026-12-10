@@ -33,7 +33,7 @@ STAGES = [
     ]),
     ('2. 账号 / 数据库', [
         ('db info', '主库+分库概览'),
-        ('db list', '账号列表（默认打码）'),
+        ('db list', '账号列表（默认完整显示，--mask 打码）'),
         ('db show --account 别名', '账号详情/状态/跑步记录'),
         ('db init', '首次创建主库并迁移旧数据'),
         ('db set --account 别名 --field alias=新名', '修改一项或多项数据'),
@@ -223,6 +223,7 @@ def _print_command_help(name, stream=None):
         print('子命令：init/info/check/list/subdbs/show/create/rename/set/delete/', file=stream)
         print('        transfer/import/export/import-json/query/active', file=stream)
         print('示例：db info / db list / db show --account 别名 / db set --field alias=新名', file=stream)
+        print('账号信息默认完整显示；db list --mask / account list --mask 可打码（--show-secret 兼容）。', file=stream)
         print('跨阶段：db 同时服务于首次迁移、账号切换、多账号执行、备份迁移。', file=stream)
     if key == 'run':
         print('示例：run --check / run --run / run --auto', file=stream)

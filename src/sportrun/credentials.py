@@ -144,7 +144,7 @@ def sync_credential(dry_run=False, record=True, alias=''):
         'new_openid': _mask(new_openid), 'new_userid': _mask(new_userid),
         'schoolId': det.get('schoolId', ''), 'studentNo': det.get('studentNo', ''),
     }
-    print('当前微信凭据: %s / %s' % (_mask(new_openid), _mask(new_userid)))
+    print('当前微信凭据: %s / %s' % (new_openid, new_userid))
     if not changed:
         print('与当前 config 一致，无需切换。')
         if record and old_openid and old_name != new_name:
@@ -230,8 +230,8 @@ def main(argv=None):
             print('[失败] %s' % det.get('retmsg'))
             return 1
         cfg = _load_json(CFG_PATH, {})
-        print('当前微信: %s / %s' % (_mask(det['openid']), _mask(det['userid'])))
-        print('config   : %s / %s' % (_mask(cfg.get('openid')), _mask(cfg.get('userid'))))
+        print('当前微信: %s / %s' % (det['openid'], det['userid']))
+        print('config   : %s / %s' % (cfg.get('openid', ''), cfg.get('userid', '')))
         same = det['openid'] == cfg.get('openid') and det['userid'] == cfg.get('userid')
         print('是否一致: %s' % ('是' if same else '否（执行 sportrun creds 可自动切换并录入）'))
         return 0

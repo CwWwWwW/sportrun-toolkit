@@ -121,6 +121,19 @@ def test_cli_basic(dbenv, capsys):
     assert db.main(['list']) == 0
     assert 'openid-cli' in capsys.readouterr().out
     assert db.main(['query', '--sql', 'delete from accounts']) == 2
+def test_cli_list_default_full_and_mask(dbenv, capsys):
+    db.ensure_account('oriTESTLIST000000000000000000', '20250101000000000000', 'SH001005', 'full-a')
+    assert db.main(['list']) == 0
+    out = capsys.readouterr().out
+    assert 'oriTESTLIST000000000000000000' in out
+    assert db.main(['list', '--show-secret']) == 0
+    assert 'oriTESTLIST000000000000000000' in capsys.readouterr().out
+    assert db.main(['list', '--mask']) == 0
+    masked = capsys.readouterr().out
+    assert 'oriTESTLIST000000000000000000' not in masked
+    assert '****' in masked
+
+
 def test_legacy_artifacts_backfill_and_tombstone(dbenv):
     import json
     # 先造 previous 账号（模拟自动同步切换前）
