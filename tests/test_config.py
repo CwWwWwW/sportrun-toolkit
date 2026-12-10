@@ -25,3 +25,14 @@ def test_save_roundtrip(tmp_path):
     p = tmp_path / 'cfg.json'
     config.save({'a': 1}, p)
     assert json.loads(p.read_text(encoding='utf-8')) == {'a': 1}
+
+def test_config_reads_gbk_and_bom(tmp_path):
+    import json as _json
+    from sportrun import config
+    data = {'openid': 'oriGBK000000000000000001', 'userid': '20250101000000000055'}
+    gbk = tmp_path / 'gbk.json'
+    gbk.write_bytes(_json.dumps(data, ensure_ascii=False).encode('gbk'))
+    assert config.read_json_file(gbk)['openid'] == data['openid']
+    bom = tmp_path / 'bom.json'
+    bom.write_bytes(b'\xef\xbb\xbf' + _json.dumps(data).encode('utf-8'))
+    assert config.read_json_file(bom)['userid'] == data['userid']

@@ -1,6 +1,6 @@
 # CLI 参考（命令模板）
 
-> 版本：0.4.7（与 `pyproject.toml`、`src/sportrun/__init__.py`、`release_notes.md` 同步，由 `tools/check_version.py` 校验）
+> 版本：0.4.8（与 `pyproject.toml`、`src/sportrun/__init__.py`、`release_notes.md` 同步，由 `tools/check_version.py` 校验）
 >
 > 本页是命令的单一参考：命令结构参考热门 CLI（ruff / uv / cargo / git / gh）的官方帮助模板；规范子命令与旧参数写法并存，旧写法是兼容层。
 

@@ -8,12 +8,24 @@ CONFIG_PATH = CONFIG_DIR / 'sportrun.json'
 EXAMPLE_PATH = CONFIG_DIR / 'sportrun.example.json'
 
 
+def read_json_file(path):
+    """读取 JSON：兼容 UTF-8 BOM 与 GBK/ANSI（记事本默认）。"""
+    raw = Path(path).read_bytes()
+    last = None
+    for enc in ('utf-8-sig', 'utf-8', 'gbk'):
+        try:
+            return json.loads(raw.decode(enc))
+        except Exception as e:
+            last = e
+    raise last
+
+
 def load(path=None):
     """读取配置：example 作为默认值，真实 config 覆盖。"""
     cfg = {}
     for p in (EXAMPLE_PATH, CONFIG_PATH if path is None else Path(path)):
         try:
-            cfg.update(json.loads(Path(p).read_text(encoding='utf-8')))
+            cfg.update(read_json_file(p))
         except Exception:
             pass
     return cfg

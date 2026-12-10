@@ -981,7 +981,8 @@ def cmd_check(campus, mask=False):
             line.get('lineId'), line.get('latitude'), line.get('longitude'),
             [(c.get('deviceId'), c.get('latitude'), c.get('longitude')) for c in line.get('lineArray', [])]))
     print('=' * 60)
-    return True
+    return (h.get('retcode') in ('000000', '000012')
+            and ts.get('retcode') == '000000')
 
 
 def main(argv=None):

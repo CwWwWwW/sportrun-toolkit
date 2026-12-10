@@ -272,6 +272,8 @@ def main(argv=None):
     ap.add_argument('--fix-profile', nargs='?', const='xiaomi-m2012k11ac')
     ap.add_argument('--audit-verify', action='store_true')
     ap.add_argument('--purge', action='store_true')
+    ap.add_argument('--yes', action='store_true', help='purge 时跳过确认')
+    ap.add_argument('--dry-run', action='store_true', help='purge 只显示计划')
     ap.add_argument('--all', action='store_true', help='purge 时删除整个 work/')
     ap.add_argument('--remove-tasks', action='store_true')
     ap.add_argument('--trace', action='store_true')
@@ -282,6 +284,23 @@ def main(argv=None):
     if args.audit_verify:
         print(json.dumps(verify_audit(), ensure_ascii=False))
     if args.purge:
+        if args.dry_run:
+            print(json.dumps({'action': 'purge', 'all': bool(args.all),
+                              'remove_tasks': bool(args.remove_tasks), 'dry_run': True},
+                             ensure_ascii=False))
+            return 0
+        if not args.yes:
+            if not sys.stdin.isatty():
+                print('opsec purge 需要显式 --yes（非交互模式）', file=sys.stderr)
+                return 2
+            try:
+                answer = input('确认清理本机痕迹%s？输入 YES: ' % ('（含整个 work/）' if args.all else ''))
+            except (EOFError, OSError):
+                print('opsec purge 需要显式 --yes（无法读取确认输入）', file=sys.stderr)
+                return 2
+            if answer.strip() != 'YES':
+                print('已取消。')
+                return 0
         print(json.dumps(purge(args.all, args.remove_tasks), ensure_ascii=False))
     if args.trace:
         from .api import SportRunAPI

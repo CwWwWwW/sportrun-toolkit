@@ -139,28 +139,38 @@ def _set_account(row):
         pass
 
 
+def _load_accounts_raw():
+    try:
+        apt = ROOT / 'config/accounts.json'
+        return json.loads(apt.read_text(encoding='utf-8')) if apt.exists() else None
+    except Exception:
+        return None
+
+
 def _restore(snapshot):
-    cfg = _load_cfg()
-    for key in ('openid', 'userid', 'schoolId'):
-        if snapshot.get(key):
-            cfg[key] = snapshot[key]
+    """按批次前快照恢复整份 config / accounts.json / DB active。"""
+    cfg = dict(snapshot.get('config') or {})
     _save_cfg(cfg)
+    apt = ROOT / 'config/accounts.json'
+    accounts = snapshot.get('accounts')
+    try:
+        if accounts is None:
+            if apt.exists():
+                apt.unlink()
+        else:
+            _atomic_json(apt, accounts)
+    except Exception:
+        pass
     try:
         R.reload_config()
     except Exception:
         pass
     try:
-        row = _find(_accounts(), snapshot.get('openid') or '')
-        if row:
-            db.set_active(row['openid'])
-            apt = ROOT / 'config/accounts.json'
-            if apt.exists():
-                data = json.loads(apt.read_text(encoding='utf-8'))
-                for name, acc in (data.get('accounts') or {}).items():
-                    if acc.get('openid') == row['openid']:
-                        data['active'] = name
-                        break
-                _atomic_json(apt, data)
+        openid = cfg.get('openid') or ''
+        if openid and _find(_accounts(), openid):
+            db.set_active(openid)
+        elif not openid:
+            db.clear_active()
     except Exception:
         pass
 
@@ -287,6 +297,9 @@ def main(argv=None):
             return 2
         selected = _select(rows)
     if not selected:
+        if not sys.stdin.isatty():
+            print('非交互模式必须指定 --accounts（all 或别名）')
+            return 2
         print('未选择账号，退出。')
         return 0
 
@@ -294,6 +307,8 @@ def main(argv=None):
     campus = args.campus or cfg.get('campus_default') or 'shangchuan'
     try:
         mm, ss = str(args.pace or cfg.get('pace') or '6:00').split(':')
+        if int(ss) >= 60:
+            raise ValueError
         pace = int(mm) * 60 + int(ss)
         km = args.km if args.km else float(cfg.get('km') or 1.52)
     except Exception:
@@ -331,7 +346,7 @@ def main(argv=None):
     if lock is None:
         print('已有另一个多账号批次在运行，请稍后再试。')
         return errors.EXIT_LOCK
-    original = _load_cfg()
+    original = {'config': _load_cfg(), 'accounts': _load_accounts_raw()}
     activated = False
     results = []
     aborted = False
@@ -350,29 +365,32 @@ def main(argv=None):
                 aborted = True
                 print('无法继续：当前终端无法等待手动切换微信，批次中止。')
                 break
-            _set_account(row)
-            activated = True
-            if args.task == 'morning':
-                st, detail = morning.attempt_run(pace, km, campus)
-                if st == 0:
-                    status, detail = 'ok', ''
-                elif detail in ('swipe_required', 'out_of_window'):
-                    status = 'skip'
+            try:
+                _set_account(row)
+                activated = True
+                if args.task == 'morning':
+                    st, detail = morning.attempt_run(pace, km, campus)
+                    if st == 0:
+                        status, detail = 'ok', ''
+                    elif detail in ('swipe_required', 'out_of_window'):
+                        status = 'skip'
+                    else:
+                        status, detail = 'failed', detail or '晨跑失败'
                 else:
-                    status, detail = 'failed', detail or '晨跑失败'
-            else:
-                ok = R.do_run(campus, pace, km, dry=False, wait=False, ignore_local_done=True)
-                last = getattr(R, 'LAST_RUN_RESULT', {}) or {}
-                if ok:
-                    status, detail = 'ok', ''
-                elif last.get('start_retcode') == '000005':
-                    status, detail = 'skip', '服务端提示该时段已完成（000005）'
-                else:
-                    status, detail = 'failed', str(last.get('status') or '跑步失败')
+                    ok = R.do_run(campus, pace, km, dry=False, wait=False, ignore_local_done=True)
+                    last = getattr(R, 'LAST_RUN_RESULT', {}) or {}
+                    if ok:
+                        status, detail = 'ok', ''
+                    elif last.get('start_retcode') == '000005':
+                        status, detail = 'skip', '服务端提示该时段已完成（000005）'
+                    else:
+                        status, detail = 'failed', str(last.get('status') or '跑步失败')
+            except KeyboardInterrupt:
+                raise
+            except Exception as e:
+                status, detail = 'failed', '运行异常: %s' % e
             results.append({'account': alias, 'status': status, 'detail': detail})
             print('结果: %s' % json.dumps(results[-1], ensure_ascii=False))
-            if status == 'failed':
-                print('该账号失败；是否继续下一个账号？（将在下一个账号继续等待手动切换）')
     except KeyboardInterrupt:
         print('已中断，恢复原账号...')
         aborted = True

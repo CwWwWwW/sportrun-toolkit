@@ -137,3 +137,16 @@ def test_runner_check_shows_full_identity(monkeypatch, capsys):
     assert openid not in masked and userid not in masked
     assert '****' in masked
 
+
+def test_rejects_masked_identity(store, capsys):
+    assert accounts.main(['set', '--openid', 'ori0****', '--userid', '2025****64']) == 2
+    assert not json.loads((store / 'sportrun.json').read_text(encoding='utf-8')).get('openid')
+
+
+def test_delete_active_clears_config(store):
+    assert accounts.main(['set', '--openid', 'oriDEL0000000000000000001',
+                          '--userid', '20250101000000000044', '--name', 'del']) == 0
+    assert json.loads((store / 'sportrun.json').read_text(encoding='utf-8'))['openid'] == 'oriDEL0000000000000000001'
+    assert accounts.main(['delete', 'del']) == 0
+    cfg = json.loads((store / 'sportrun.json').read_text(encoding='utf-8'))
+    assert 'openid' not in cfg and 'userid' not in cfg

@@ -1,6 +1,6 @@
 ﻿param([switch]$All, [switch]$Tasks)
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$cmd = @("-m", "sportrun.cli", "opsec", "--purge")
+$cmd = @("-m", "sportrun.cli", "opsec", "--purge","--yes")
 if ($All) { $cmd += "--all" }
 if ($Tasks) { $cmd += "--remove-tasks" }
 $py = "python"; $pyArgs = @()
@@ -11,3 +11,5 @@ Set-Location $Root
 if ($LASTEXITCODE -ne 0) { Write-Error "清理失败 (exit=$LASTEXITCODE)"; exit $LASTEXITCODE }
 Write-Output "清理完成"
 exit 0
+
+

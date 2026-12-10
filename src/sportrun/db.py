@@ -402,6 +402,12 @@ def set_account(openid, fields):
     """修改账号字段或状态；fields 支持 status.xxx 与普通账号列。"""
     name = _owner_of(openid)
     if not name:
+        for row in list_accounts('master'):
+            if openid in (row.get('alias'), row.get('userid')):
+                openid = row['openid']
+                name = row.get('subdb') or _owner_of(openid)
+                break
+    if not name:
         raise ValueError('账号不存在: %s' % openid)
     conn = _sub_conn(name)
     try:
@@ -571,6 +577,67 @@ def set_active(openid):
         except Exception:
             continue
     return {'active': openid}
+
+
+def switch_account(account):
+    """切换当前账号：原子写 config、accounts.json、DB active，并保持 schoolId 一致。"""
+    row = show_account(account, 'master')['account']
+    cfg_path = ROOT / 'config/sportrun.json'
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding='utf-8')) if cfg_path.exists() else {}
+    except Exception:
+        cfg = {}
+    cfg['openid'] = row['openid']
+    cfg['userid'] = row.get('userid', '')
+    if row.get('school_id'):
+        cfg['schoolId'] = row['school_id']
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cfg_path.with_name(cfg_path.name + '.tmp')
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
+    os.replace(tmp, cfg_path)
+    try:
+        apt = ROOT / 'config/accounts.json'
+        if apt.exists():
+            data = json.loads(apt.read_text(encoding='utf-8'))
+            for name, acc in (data.get('accounts') or {}).items():
+                if acc.get('openid') == row['openid']:
+                    data['active'] = name
+                    break
+            tmp = apt.with_name(apt.name + '.tmp')
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+            os.replace(tmp, apt)
+    except Exception:
+        pass
+    set_active(row['openid'])
+    try:
+        from . import privacy
+        privacy.harden_config(cfg_path)
+    except Exception:
+        pass
+    return row
+
+
+def clear_active():
+    """清除所有库的 active 标记（恢复“原账号不存在”状态）。"""
+    ensure_master()
+    m = _master()
+    try:
+        subs = [r['name'] for r in m.execute('SELECT name FROM subdbs')]
+        m.execute('UPDATE accounts SET active=0')
+        m.commit()
+    finally:
+        m.close()
+    for name in subs:
+        try:
+            c = _sub_conn(name)
+            try:
+                c.execute('UPDATE accounts SET active=0')
+                c.commit()
+            finally:
+                c.close()
+        except Exception:
+            pass
+    return {'active': ''}
 
 
 def list_accounts(db='master'):
@@ -833,11 +900,11 @@ def import_data(path):
     for sub in sub_entries:
         base = (sub.get('name') or 'imported').strip()
         name = base
-        idx = 2
-        while get_subdb(name):
-            name = '%s-%d' % (base, idx)
-            idx += 1
-        create_subdb(name, note=sub.get('note', ''))
+        if get_subdb(name):
+            # 幂等合并：同名分库已存在时复用，不再创建 name-2/name-3
+            pass
+        else:
+            create_subdb(name, note=sub.get('note', ''))
         data = sub.get('data') or {}
         conn = _sub_conn(name)
         try:
@@ -1362,14 +1429,38 @@ def backup_database(out=None):
             'size': out.stat().st_size if out.exists() else 0}
 
 
+def _backup_delete_files(paths):
+    """删除前复制所有将被删除的 DB 文件（含未登记分库），返回备份目录。"""
+    import datetime as _dt
+    import shutil
+    stamp = _dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    dest_dir = ROOT / 'data/db-backups' / ('delete-%s' % stamp)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    for path in dict.fromkeys(str(Path(x)) for x in paths):
+        src = Path(path)
+        for suffix in ('', '-wal', '-shm'):
+            f = Path(str(src) + suffix)
+            if not f.exists():
+                continue
+            dest = dest_dir / (f.name + suffix.replace('-', '_'))
+            try:
+                if suffix == '' and f.suffix == '.sqlite3':
+                    src_conn = sqlite3.connect(str(f))
+                    dst_conn = sqlite3.connect(str(dest))
+                    try:
+                        src_conn.backup(dst_conn)
+                    finally:
+                        dst_conn.close()
+                        src_conn.close()
+                else:
+                    shutil.copy2(f, dest)
+            except Exception as e:
+                raise RuntimeError('备份 %s 失败: %s' % (f, e))
+    return str(dest_dir)
+
+
 def delete_all_databases(backup=True):
-    """删除主库和全部分库文件，并重建空主库；默认先自动备份。"""
-    backup_path = ''
-    if backup:
-        try:
-            backup_path = backup_database()['backup']
-        except Exception as e:
-            raise ValueError('自动备份失败，取消删除: %s' % e)
+    """删除主库和全部分库：先备份，再移入 trash，全部移动成功后才提交。"""
     ensure_master()
     m = _master()
     try:
@@ -1378,35 +1469,59 @@ def delete_all_databases(backup=True):
         m.close()
     paths = [MASTER_PATH] + [Path(x['path']) for x in subs]
     paths += list(SUBS_DIR.glob('sub-*.sqlite3'))
-    deleted = []
-    for path in paths:
-        path = Path(path)
-        for suffix in ('', '-wal', '-shm'):
-            target = Path(str(path) + suffix)
+    paths = list(dict.fromkeys(str(Path(x)) for x in paths))
+    backup_path = ''
+    backup_json = ''
+    if backup:
+        try:
+            backup_json = backup_database()['backup']
+            backup_path = _backup_delete_files(paths)
+        except Exception as e:
+            raise ValueError('自动备份失败，取消删除: %s' % e)
+    import datetime as _dt
+    trash = ROOT / 'data/db-backups' / ('trash-%s' % _dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
+    trash.mkdir(parents=True, exist_ok=True)
+    moved = []
+    targets = []
+    try:
+        for path in paths:
+            for suffix in ('', '-wal', '-shm'):
+                src = Path(str(path) + suffix)
+                if not src.exists():
+                    continue
+                dest = trash / (src.name + ('-%d' % len(moved)))
+                src.replace(dest)
+                moved.append((dest, src))
+                targets.append(str(src))
+        ensure_master()
+        m = _master()
+        try:
+            m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_import_disabled','1')")
+            m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_sources_hash',?)",
+                      (_legacy_sources_hash(),))
+            m.commit()
+        finally:
+            m.close()
+    except Exception as e:
+        for dest, src in reversed(moved):
             try:
-                if target.exists():
-                    target.unlink()
-                    deleted.append(str(target))
+                dest.replace(src)
             except Exception:
                 pass
-    checks = []
-    for path in paths:
-        for suffix in ('', '-wal', '-shm'):
-            checks.append(Path(str(path) + suffix))
-    remaining = [str(x) for x in checks if x.exists()]
-    if remaining:
-        raise RuntimeError('数据库文件被占用，删除未完成: %s' % ', '.join(remaining))
-    ensure_master()
-    m = _master()
+        try:
+            if trash.exists():
+                import shutil
+                shutil.rmtree(trash)
+        except Exception:
+            pass
+        raise RuntimeError('数据库删除失败，已回滚: %s' % e)
     try:
-        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_import_disabled','1')")
-        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_sources_hash',?)",
-                  (_legacy_sources_hash(),))
-        m.commit()
-    finally:
-        m.close()
-    return {'deleted': sorted(set(deleted)), 'master': str(MASTER_PATH), 'backup': backup_path,
-            'accounts': 0, 'subdbs': 0}
+        import shutil
+        shutil.rmtree(trash)
+    except Exception:
+        pass
+    return {'deleted': sorted(targets), 'master': str(MASTER_PATH), 'backup': backup_path,
+            'backup_json': backup_json, 'accounts': 0, 'subdbs': 0}
 
 
 def verify_all():
@@ -1532,11 +1647,11 @@ def main(argv=None):
                              ensure_ascii=False, indent=1))
             return 0 if report.get('ok') else 0
         if cmd == 'verify':
-            result = verify_all()
-            print(json.dumps(result, ensure_ascii=False, indent=1))
-            return 0 if result.get('ok') else 1
-        if cmd == 'verify':
-            result = verify_all()
+            try:
+                result = verify_all()
+            except Exception as e:
+                print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=1))
+                return 1
             print(json.dumps(result, ensure_ascii=False, indent=1))
             return 0 if result.get('ok') else 1
         if cmd == 'check':
@@ -1586,7 +1701,7 @@ def main(argv=None):
             if getattr(args, 'all', False):
                 if not args.yes:
                     if not sys.stdin.isatty():
-                        print('删除整个数据库需要显式 --yes（非交互模式）')
+                        print('删除整个数据库需要显式 --yes（非交互模式）', file=sys.stderr)
                         return 2
                     try:
                         answer = input('确认删除整个数据库（主库+全部分库，不可恢复）？输入 YES: ')
@@ -1627,7 +1742,10 @@ def main(argv=None):
                 moved.append(info)
                 print('已转移 %s: %s -> %s' % (info['moved'], info['from'], info['to']))
             if moved and not args.no_prompt:
-                import_more = input('检测到 %d 个账号已导入。是否立即遍历执行这些账号的跑步任务？[y/N]: ' % len(moved)).strip().lower()
+                try:
+                    import_more = input('检测到 %d 个账号已导入。是否立即遍历执行这些账号的跑步任务？[y/N]: ' % len(moved)).strip().lower()
+                except (EOFError, OSError):
+                    import_more = ''
                 if import_more in ('y', 'yes'):
                     from . import multirun
                     return multirun.main(['--accounts', ','.join(m['moved'] for m in moved)])
@@ -1644,7 +1762,7 @@ def main(argv=None):
             return 0
         if cmd == 'query':
             if not args.sql.strip().lower().startswith(('select', 'pragma', 'with', 'explain')):
-                print('query 仅允许只读 SQL（SELECT/PRAGMA/WITH/EXPLAIN）；修改请用 set')
+                print('query 仅允许只读 SQL（SELECT/PRAGMA/WITH/EXPLAIN）；修改请用 set', file=sys.stderr)
                 return 2
             conn = _master() if args.db == 'master' else _sub_conn(args.db)
             try:
@@ -1656,17 +1774,11 @@ def main(argv=None):
             print(json.dumps(rows, ensure_ascii=False, indent=1))
             return 0
         if cmd == 'active':
-            cfg_path = ROOT / 'config/sportrun.json'
-            cfg = json.loads(cfg_path.read_text(encoding='utf-8')) if cfg_path.exists() else {}
-            row = show_account(args.account, 'master')['account']
-            cfg['openid'] = row['openid']
-            cfg['userid'] = row.get('userid', '')
-            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
-            set_active(row['openid'])
+            row = switch_account(args.account)
             print('已激活: %s (%s)' % (row.get('alias') or row['openid'], row.get('subdb')))
             return 0
     except Exception as e:
-        print('[db] 失败: %s' % e)
+        print('[db] 失败: %s' % e, file=sys.stderr)
         return 1
     return 2
 

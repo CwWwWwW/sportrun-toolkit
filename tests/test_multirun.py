@@ -121,3 +121,12 @@ def test_disabled_flag_does_not_skip_kernel(menv, monkeypatch):
     monkeypatch.setattr(multirun.R, 'do_run', lambda *a, **k: called.append(1) or True)
     assert multirun.main(['run', '--task', 'health', '--accounts', rows[0]['alias'], '--yes']) == 0
     assert called
+
+def test_restore_with_no_initial_account(menv, monkeypatch):
+    multirun.CFG_PATH.write_text('{}', encoding='utf-8')
+    monkeypatch.setattr(multirun, '_wait_switch', lambda row: 'ok')
+    monkeypatch.setattr(multirun.R, 'in_health_window', lambda: True)
+    monkeypatch.setattr(multirun.R, 'do_run', lambda *a, **k: True)
+    assert multirun.main(['run', '--task', 'health', '--accounts', 'acct-a', '--yes']) == 0
+    assert json.loads(multirun.CFG_PATH.read_text(encoding='utf-8')) == {}
+    assert all(row['active'] == 0 for row in db.list_accounts('master'))

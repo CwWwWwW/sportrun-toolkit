@@ -300,10 +300,21 @@ def init_wizard(opts):
     else:
         try:
             campus = input('校区 [默认 %s，可选 shangchuan/wenxiang]: ' % default_campus).strip() or default_campus
-        except (EOFError, RuntimeError):
-            campus = default_campus
-        pace = input('配速 [默认 %s]: ' % (cfg.get('pace') or '6:00')).strip() or (cfg.get('pace') or '6:00')
-        km = input('里程 [默认 %s]: ' % (cfg.get('km') or 1.52)).strip() or (cfg.get('km') or 1.52)
+            pace = input('配速 [默认 %s]: ' % (cfg.get('pace') or '6:00')).strip() or (cfg.get('pace') or '6:00')
+            km = input('里程 [默认 %s]: ' % (cfg.get('km') or 1.52)).strip() or (cfg.get('km') or 1.52)
+        except (EOFError, OSError, RuntimeError):
+            campus, pace, km = default_campus, cfg.get('pace') or '6:00', cfg.get('km') or 1.52
+    if campus not in getattr(R, 'CAMPUS', {}):
+        print('未知校区: %s' % campus)
+        return 2
+    try:
+        pm, ps = str(pace).split(':')
+        pace_s = int(pm) * 60 + int(ps)
+        if int(ps) >= 60 or not (180 <= pace_s <= 480):
+            raise ValueError
+    except Exception:
+        print('配速无效，应为 3:00-8:00 之间的 MM:SS')
+        return 2
     cfg['campus_default'] = campus
     cfg['pace'] = pace
     try:

@@ -177,3 +177,33 @@ def test_legacy_artifacts_backfill_and_tombstone(dbenv):
     db.delete_account('openid-old')
     db.check_consistency(fix=True, import_legacy=True)
     assert db._owner_of('openid-old') == ''
+
+def test_set_by_alias_and_active_switch_consistent(dbenv):
+    import json
+    db.ensure_account('oriSWA0000000000000000001', '20250101000000000011', 'SH001005', 'acct-a')
+    db.ensure_account('oriSWB0000000000000000002', '20250101000000000022', 'SH002001', 'acct-b')
+    (dbenv / 'config').mkdir(exist_ok=True)
+    (dbenv / 'config/accounts.json').write_text(json.dumps(
+        {'active': 'acct-a', 'accounts': {
+            'acct-a': {'openid': 'oriSWA0000000000000000001'},
+            'acct-b': {'openid': 'oriSWB0000000000000000002'}}}), encoding='utf-8')
+    assert db.set_account('acct-a', {'note': 'by-alias'})['openid'] == 'oriSWA0000000000000000001'
+    assert db.main(['active', '--account', 'acct-b']) == 0
+    cfg = json.loads((dbenv / 'config/sportrun.json').read_text(encoding='utf-8'))
+    assert cfg['openid'] == 'oriSWB0000000000000000002'
+    assert cfg['schoolId'] == 'SH002001'
+    active = {r['openid']: r['active'] for r in db.list_accounts('master')}
+    assert active['oriSWB0000000000000000002'] == 1
+    assert active['oriSWA0000000000000000001'] == 0
+    accounts = json.loads((dbenv / 'config/accounts.json').read_text(encoding='utf-8'))
+    assert accounts['active'] == 'acct-b'
+
+def test_import_json_is_idempotent(dbenv):
+    db.ensure_account('oriIDEM000000000000000001', '20250101000000000033', alias='idem')
+    out = dbenv / 'bundle.json'
+    db.export_data('master', out)
+    first = db.import_data(out)
+    second = db.import_data(out)
+    assert first['count'] == second['count'] == 1
+    assert len(db.list_subdbs()) == 1
+    assert len(db.list_accounts('master')) == 1

@@ -1,3 +1,22 @@
+## SportRun Toolkit v0.4.8
+
+### 审计后修复（全量 bug 扫尾）
+- **db delete --all 备份补全**：按“所有将被删除文件”逐一备份，包含未登记/孤儿分库文件；删除改用“先移入 trash、全部成功才提交”，文件占用时回滚，不再删一半/假成功。
+- **多账号恢复**：批次前完整快照 config、accounts.json、DB active；即使原 config 无 openid，结束后也恢复原状，不再残留最后一个账号身份。
+- **账号状态一致**：db active 原子同步 config（含 schoolId）、accounts.json.active、DB active；db set 支持别名；import-json 幂等复用同名分库，重复导入不再产生 dup-a-2/3。
+- **账号写入保护**：account set/import 拒绝打码/占位 openid/userid；删除当前账号时清除 config，避免后续命令继续用已删身份。
+- **危险操作确认**：opsec purge 新增 --yes/--dry-run 与确认闸门；NUL/管道 stdin 下优雅 rc2；uninstall/purge 脚本显式 --yes。
+- **输入/编码鲁棒性**：config 兼容 UTF-8 BOM 与 GBK/ANSI；init 输入 EOF 不再 traceback，校验 campus/配速/里程；multi 拒绝 6:75、非交互无账号 rc2；db import EOF 不再异常；run --check 对 NET_ERR 返回失败。
+- **错误流**：db delete 非交互、query 写拒绝、db 顶层异常改为 stderr；db verify 损坏库返回 JSON。
+- 清理任务计划脚本参数，修复 opsec 重复 --all。
+
+### 验证
+- pytest **178 passed**；ruff/compileall 全绿；
+- 隔离真实矩阵 112/112（CLI/DB 删除备份/编码/本地链/exe 发布包）；
+- 真实微信登录/刷卡/联网链路仍需本机人工验收，本轮未伪造。
+
+### 构建
+- 版本：v0.4.8；
 ## SportRun Toolkit v0.4.7
 
 ### 多账号遍历（按“只加循环”重构）
@@ -26,7 +45,7 @@
 ### 验证
 - pytest 167 passed；ruff/compileall 全绿；
 - 源码 CLI 实测：db verify/backup、db delete --all（隔离根）、迁移打码 artifact、multi plan、非交互切号失败路径；
-- 发布包 exe 待构建验证。
+- 发布包 exe 已构建验证。
 
 ### 构建校验
 - 版本：v0.4.7；

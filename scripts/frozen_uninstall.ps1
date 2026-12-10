@@ -1,2 +1,3 @@
-$ErrorActionPreference = 'Continue'
-& "$PSScriptRoot\..\sportrun.exe" opsec --purge --remove-tasks
+﻿$ErrorActionPreference = 'Continue'
+& "$PSScriptRoot\..\sportrun.exe" opsec --purge --yes --remove-tasks
+

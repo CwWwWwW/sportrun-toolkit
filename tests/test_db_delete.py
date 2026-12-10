@@ -25,7 +25,7 @@ def test_ensure_account_rejects_masked_identity():
 def test_delete_all_database_requires_yes_noninteractive(monkeypatch, capsys):
     monkeypatch.setattr('sys.stdin.isatty', lambda: False)
     assert db.main(['delete', '--all']) == 2
-    assert '--yes' in capsys.readouterr().out
+    assert '--yes' in capsys.readouterr().err
 
 
 def test_delete_all_database(dbenv):
@@ -84,11 +84,25 @@ def test_masked_artifact_becomes_orphan_not_crash(dbenv):
 def test_delete_all_reports_locked_files(dbenv, monkeypatch):
     from pathlib import Path
     db.ensure_account('oriLOCK0000000000000000001', '20250101000000000003', alias='lock')
-    original = Path.unlink
-    def fake_unlink(self, *args, **kwargs):
+    original = Path.replace
+    def fake_replace(self, target):
         if self.name == 'master.sqlite3':
             raise PermissionError('locked')
-        return original(self, *args, **kwargs)
-    monkeypatch.setattr(Path, 'unlink', fake_unlink)
+        return original(self, target)
+    monkeypatch.setattr(Path, 'replace', fake_replace)
     with pytest.raises(RuntimeError):
         db.delete_all_databases(backup=False)
+
+def test_delete_all_backs_up_unregistered_subdb(dbenv):
+    import sqlite3
+    db.ensure_account('oriREG00000000000000000001', '20250101000000000004', alias='reg')
+    orphan = dbenv / 'db' / 'accounts' / 'sub-orphan-test.sqlite3'
+    conn = sqlite3.connect(str(orphan))
+    conn.execute('CREATE TABLE accounts(openid TEXT PRIMARY KEY, alias TEXT)')
+    conn.execute("INSERT INTO accounts(openid,alias) VALUES('oriORPHAN00000000000001','orphan')")
+    conn.commit()
+    conn.close()
+    result = db.delete_all_databases(backup=True)
+    backup_dir = dbenv / result['backup']
+    assert backup_dir.exists()
+    assert (backup_dir / 'sub-orphan-test.sqlite3').exists()

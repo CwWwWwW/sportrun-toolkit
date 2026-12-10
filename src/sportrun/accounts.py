@@ -16,6 +16,11 @@ ACCOUNTS = ROOT / 'config/accounts.json'
 
 
 
+def _valid_identity(openid, userid):
+    text = str(openid or '') + str(userid or '')
+    return bool(openid and userid) and '*' not in text and '...' not in text
+
+
 def _db_account(openid, userid='', school='', alias='', note='', active=None):
     try:
         from . import db
@@ -96,6 +101,9 @@ def cmd_set(args):
     if not args.openid or not args.userid:
         print('用法: sportrun account set --openid <OPENID> --userid <USERID> [--name 别名] [--school SH001005]')
         return 2
+    if not _valid_identity(args.openid, args.userid):
+        print('拒绝写入打码/占位账号: %s / %s' % (args.openid, args.userid), file=sys.stderr)
+        return 2
     name = args.name or ('acct-%s' % args.userid[-4:] if args.userid else 'default')
     data = load_accounts()
     data.setdefault('accounts', {})[name] = {
@@ -161,6 +169,9 @@ def cmd_import(args):
         if not acc.get('openid') or not acc.get('userid'):
             print('跳过 %s: 缺少 openid/userid' % name)
             continue
+        if not _valid_identity(acc.get('openid'), acc.get('userid')):
+            print('跳过 %s: 打码/占位账号' % name, file=sys.stderr)
+            continue
         store.setdefault('accounts', {})[name] = {
             'openid': acc['openid'], 'userid': acc['userid'],
             'schoolId': acc.get('schoolId', _load_config().get('schoolId', 'SH001005')),
@@ -179,7 +190,8 @@ def cmd_delete(args):
     if args.name in (data.get('accounts') or {}):
         acc = data['accounts'][args.name]
         del data['accounts'][args.name]
-        if data.get('active') == args.name:
+        was_active = data.get('active') == args.name
+        if was_active:
             data['active'] = ''
         save_accounts(data)
         try:
@@ -188,6 +200,20 @@ def cmd_delete(args):
                 db.delete_account(acc['openid'])
         except Exception:
             pass
+        if was_active:
+            remain = list((data.get('accounts') or {}).keys())
+            if remain:
+                activate(remain[0])
+            else:
+                cfg = _load_config()
+                cfg.pop('openid', None)
+                cfg.pop('userid', None)
+                _save_config(cfg)
+                try:
+                    from . import db
+                    db.clear_active()
+                except Exception:
+                    pass
         print('已删除账号: %s' % args.name)
         return 0
     print('账号不存在: %s' % args.name)

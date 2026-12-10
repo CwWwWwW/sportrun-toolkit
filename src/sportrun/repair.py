@@ -37,7 +37,8 @@ CFG_PATH = ROOT / 'config/sportrun.json'
 
 def _cfg():
     try:
-        return json.loads(CFG_PATH.read_text(encoding='utf-8'))
+        from .config import read_json_file
+        return read_json_file(CFG_PATH)
     except Exception:
         return {}
 
