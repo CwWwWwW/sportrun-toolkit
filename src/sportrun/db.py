@@ -320,6 +320,10 @@ def ensure_account(openid, userid='', school_id='', alias='', note='', active=No
     """确保账号存在；新账号自动创建独立分库并写入主库。resurrect=False 时跳过已删除账号。"""
     if not openid:
         raise ValueError('openid 不能为空')
+    if '*' in str(openid) or '...' in str(openid):
+        raise ValueError('openid 是打码/占位值，拒绝写入数据库: %s' % openid)
+    if userid and '*' in str(userid):
+        raise ValueError('userid 是打码值，拒绝写入数据库: %s' % userid)
     if _tombstoned(openid):
         if not resurrect:
             return {'created': False, 'skipped': True, 'tombstoned': True, 'openid': openid}
@@ -1107,16 +1111,21 @@ def _previous_candidates():
     return out
 
 
+def _valid_identity(value):
+    text = str(value or '')
+    return bool(text) and '*' not in text and '...' not in text and len(text) >= 8
+
+
 def _infer_owner(detail_id, run_date, artifact, candidates):
     for field in ('openid', 'userid'):
         val = (artifact or {}).get(field) or ''
-        if val:
+        if val and _valid_identity(val):
             if field == 'openid':
                 return val, 'artifact-openid'
             row = next((r for r in list_accounts('master') if r.get('userid') == val), None)
             if row:
                 return row['openid'], 'artifact-userid'
-    if len(candidates) == 1:
+    if len(candidates) == 1 and _valid_identity(candidates[0].get('openid')):
         return candidates[0]['openid'], 'inferred-previous'
     return '', 'unattributed'
 
@@ -1126,9 +1135,12 @@ def _import_legacy():
     source_hash = _legacy_sources_hash()
     m = _master()
     try:
+        disabled = m.execute("SELECT value FROM meta WHERE key='legacy_import_disabled'").fetchone()
         done = m.execute("SELECT value FROM meta WHERE key='legacy_sources_hash'").fetchone()
     finally:
         m.close()
+    if disabled and str(disabled['value']) == '1':
+        return {'skipped': True, 'reason': 'legacy import disabled after database delete'}
     if done and done['value'] == source_hash:
         return {'skipped': True, 'reason': 'sources unchanged'}
     out = {'accounts_json': 0, 'config_account': False, 'state_runs': 0,
@@ -1213,14 +1225,18 @@ def _import_legacy():
             af, art = artifacts.get(detail, (None, {}))
             owner, attribution = _infer_owner(detail, run_date, art, candidates)
             if owner:
-                add_run(owner, kind, run_date, detail, info.get('mileage', art.get('mileage', 0)),
-                        info.get('ts', art.get('start_ts', 0)),
-                        {'imported': 'legacy', 'attribution': attribution, 'artifact': str(af or '')})
-                set_daily(owner, run_date, kind, detail, info.get('mileage', 0), info.get('ts', 0),
-                          verified_via='legacy')
-                if af:
-                    add_artifact(af, detail, owner, attribution)
-                out['artifacts'] += 1
+                try:
+                    add_run(owner, kind, run_date, detail, info.get('mileage', art.get('mileage', 0)),
+                            info.get('ts', art.get('start_ts', 0)),
+                            {'imported': 'legacy', 'attribution': attribution, 'artifact': str(af or '')})
+                    set_daily(owner, run_date, kind, detail, info.get('mileage', 0), info.get('ts', 0),
+                              verified_via='legacy')
+                    if af:
+                        add_artifact(af, detail, owner, attribution)
+                    out['artifacts'] += 1
+                except Exception as e:
+                    _add_orphan(f, detail, run_date, 'legacy import failed: %s' % e, st)
+                    out['orphans'] += 1
             else:
                 _add_orphan(f, detail, run_date, 'legacy state unattributed', st)
                 out['orphans'] += 1
@@ -1232,10 +1248,14 @@ def _import_legacy():
             continue
         owner, attribution = _infer_owner(detail, art.get('date', ''), art, candidates)
         if owner and detail:
-            add_run(owner, 'health', art.get('date', _today()), detail, art.get('mileage', 0),
-                    art.get('start_ts', 0), {'imported': 'artifact', 'attribution': attribution})
-            add_artifact(af, detail, owner, attribution)
-            out['artifacts'] += 1
+            try:
+                add_run(owner, 'health', art.get('date', _today()), detail, art.get('mileage', 0),
+                        art.get('start_ts', 0), {'imported': 'artifact', 'attribution': attribution})
+                add_artifact(af, detail, owner, attribution)
+                out['artifacts'] += 1
+            except Exception as e:
+                _add_orphan(af, detail, art.get('date', ''), 'artifact import failed: %s' % e, art)
+                out['orphans'] += 1
         elif detail:
             _add_orphan(af, detail, art.get('date', ''), 'artifact unattributed', art)
             out['orphans'] += 1
@@ -1327,6 +1347,98 @@ def _csv(value):
     return [x.strip() for x in (value or '').split(',') if x.strip()]
 
 
+def backup_database(out=None):
+    """导出一份一致性数据库备份 JSON；默认在 data/db-backups/ 下。"""
+    ensure_master()
+    if not out:
+        import datetime as _dt
+        stamp = _dt.datetime.now().strftime('%Y%m%d-%H%M%S')
+        out = ROOT / 'data/db-backups' / ('db-%s.json' % stamp)
+    else:
+        out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    export_data('master', out)
+    return {'backup': str(out), 'exists': out.exists(),
+            'size': out.stat().st_size if out.exists() else 0}
+
+
+def delete_all_databases(backup=True):
+    """删除主库和全部分库文件，并重建空主库；默认先自动备份。"""
+    backup_path = ''
+    if backup:
+        try:
+            backup_path = backup_database()['backup']
+        except Exception as e:
+            raise ValueError('自动备份失败，取消删除: %s' % e)
+    ensure_master()
+    m = _master()
+    try:
+        subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]
+    finally:
+        m.close()
+    paths = [MASTER_PATH] + [Path(x['path']) for x in subs]
+    paths += list(SUBS_DIR.glob('sub-*.sqlite3'))
+    deleted = []
+    for path in paths:
+        path = Path(path)
+        for suffix in ('', '-wal', '-shm'):
+            target = Path(str(path) + suffix)
+            try:
+                if target.exists():
+                    target.unlink()
+                    deleted.append(str(target))
+            except Exception:
+                pass
+    checks = []
+    for path in paths:
+        for suffix in ('', '-wal', '-shm'):
+            checks.append(Path(str(path) + suffix))
+    remaining = [str(x) for x in checks if x.exists()]
+    if remaining:
+        raise RuntimeError('数据库文件被占用，删除未完成: %s' % ', '.join(remaining))
+    ensure_master()
+    m = _master()
+    try:
+        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_import_disabled','1')")
+        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_sources_hash',?)",
+                  (_legacy_sources_hash(),))
+        m.commit()
+    finally:
+        m.close()
+    return {'deleted': sorted(set(deleted)), 'master': str(MASTER_PATH), 'backup': backup_path,
+            'accounts': 0, 'subdbs': 0}
+
+
+def verify_all():
+    """对主库/分库执行 PRAGMA integrity_check，返回可读结果。"""
+    ensure_master()
+    m = _master()
+    try:
+        subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]
+    finally:
+        m.close()
+    dbs = [('master', MASTER_PATH)] + [(x['name'], Path(x['path'])) for x in subs]
+    out = {'ok': True, 'databases': []}
+    for name, path in dbs:
+        one = {'name': name, 'path': str(path), 'exists': path.exists(), 'ok': False}
+        if path.exists():
+            try:
+                conn = sqlite3.connect('file:%s?mode=ro' % path.as_posix(), uri=True, timeout=5)
+                try:
+                    row = conn.execute('PRAGMA integrity_check').fetchone()
+                    one['integrity'] = row[0] if row else ''
+                    one['ok'] = one['integrity'] == 'ok'
+                finally:
+                    conn.close()
+            except Exception as e:
+                one['error'] = str(e)
+        else:
+            one['error'] = 'missing'
+        out['ok'] = out['ok'] and one['ok']
+        out['databases'].append(one)
+    return out
+
+
 def _mask_identity(obj):
     """递归打码 openid/userid 字段（仅用于 --mask 显示）。"""
     from . import privacy
@@ -1349,6 +1461,7 @@ def main(argv=None):
     sub.add_parser('init', help='创建主库/目录')
     sub.add_parser('info', help='查看主库与分库概览')
     sub.add_parser('check', help='一致性检查并修复主库汇总')
+    sub.add_parser('verify', help='PRAGMA integrity_check 校验主库/全部分库')
     p = sub.add_parser('list', help='列出账号')
     p.add_argument('--db', default='master')
     p.add_argument('--show-secret', action='store_true', help='兼容旧参数：显示完整 openid（默认已完整，--mask 优先）')
@@ -1368,10 +1481,13 @@ def main(argv=None):
     p.add_argument('--account', required=True)
     p.add_argument('--db', default='master')
     p.add_argument('--field', action='append', default=[], help='key=value，可多次；status.xxx 修改状态')
-    p = sub.add_parser('delete', help='删除账号')
-    p.add_argument('--account', required=True)
+    p = sub.add_parser('delete', help='删除账号；--all 删除整个数据库')
+    p.add_argument('--account', default='', help='要删除的账号；--all 时不需要')
     p.add_argument('--db', default='master')
     p.add_argument('--delete-empty-subdb', action='store_true')
+    p.add_argument('--all', action='store_true', help='删除整个数据库（主库+全部分库，需 --yes 或交互确认）')
+    p.add_argument('--yes', action='store_true', help='跳过删除整个数据库的确认')
+    p.add_argument('--no-backup', action='store_true', help='删除前不做 JSON 自动备份（危险）')
     p = sub.add_parser('transfer', help='把账号从一个分库转移到另一个分库')
     p.add_argument('--account', required=True)
     p.add_argument('--from', dest='src', required=True)
@@ -1382,6 +1498,8 @@ def main(argv=None):
     p.add_argument('--to', dest='dst', required=True)
     p.add_argument('--account', required=True, help='账号 openid/别名，多个用逗号分隔')
     p.add_argument('--no-prompt', action='store_true')
+    p = sub.add_parser('backup', help='导出一致性数据库备份 JSON')
+    p.add_argument('--out', default='')
     p = sub.add_parser('export', help='导出数据库为 JSON（可迁移）')
     p.add_argument('--db', default='master')
     p.add_argument('--out', required=True)
@@ -1397,6 +1515,12 @@ def main(argv=None):
     try:
         if cmd == 'init':
             ensure_master()
+            m = _master()
+            try:
+                m.execute("DELETE FROM meta WHERE key IN ('legacy_import_disabled','legacy_sources_hash')")
+                m.commit()
+            finally:
+                m.close()
             report = check_consistency(fix=True)
             print('主库: %s' % MASTER_PATH)
             print('分库: %d 个，账号: %d 个' % (report['subdbs'], report['accounts']))
@@ -1407,6 +1531,14 @@ def main(argv=None):
             print(json.dumps({'master': str(MASTER_PATH), 'subdbs': subs, 'summary': report},
                              ensure_ascii=False, indent=1))
             return 0 if report.get('ok') else 0
+        if cmd == 'verify':
+            result = verify_all()
+            print(json.dumps(result, ensure_ascii=False, indent=1))
+            return 0 if result.get('ok') else 1
+        if cmd == 'verify':
+            result = verify_all()
+            print(json.dumps(result, ensure_ascii=False, indent=1))
+            return 0 if result.get('ok') else 1
         if cmd == 'check':
             report = check_consistency(fix=True)
             print(json.dumps(report, ensure_ascii=False, indent=1))
@@ -1451,6 +1583,26 @@ def main(argv=None):
             print(json.dumps(set_account(args.account, fields), ensure_ascii=False, indent=1))
             return 0
         if cmd == 'delete':
+            if getattr(args, 'all', False):
+                if not args.yes:
+                    if not sys.stdin.isatty():
+                        print('删除整个数据库需要显式 --yes（非交互模式）')
+                        return 2
+                    try:
+                        answer = input('确认删除整个数据库（主库+全部分库，不可恢复）？输入 YES: ')
+                    except (EOFError, OSError):
+                        answer = ''
+                    if answer.strip() != 'YES':
+                        print('已取消。')
+                        return 0
+                print(json.dumps(delete_all_databases(backup=not getattr(args, 'no_backup', False)),
+                                 ensure_ascii=False, indent=1))
+                return 0
+            if not args.account:
+                print('用法错误（sportrun db delete）: 缺少必需参数: --account（或使用 --all 删除整个数据库）',
+                      file=sys.stderr)
+                print('输入 help db 查看用法，或 help 查看命令列表。', file=sys.stderr)
+                return 2
             print(json.dumps(delete_account(args.account, args.db, args.delete_empty_subdb),
                              ensure_ascii=False, indent=1))
             return 0
@@ -1479,6 +1631,9 @@ def main(argv=None):
                 if import_more in ('y', 'yes'):
                     from . import multirun
                     return multirun.main(['--accounts', ','.join(m['moved'] for m in moved)])
+            return 0
+        if cmd == 'backup':
+            print(json.dumps(backup_database(args.out or None), ensure_ascii=False, indent=1))
             return 0
         if cmd == 'export':
             data = export_data(args.db, args.out)

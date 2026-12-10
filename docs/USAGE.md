@@ -89,7 +89,7 @@ multi run --accounts 别名1,别名2 --yes
 status
 ```
 
-程序会校验当前 PC 微信 openid 与目标账号：不一致时跳过或提示人工切换微信。程序无法自动切换 PC 微信登录。旧写法 `multi --task health --accounts all --dry-run` 继续兼容。
+遍历逻辑就是循环调用现有跑步内核：每个账号开始前打印目标账号，等待你把 PC 微信手动切到该账号并按回车；程序校验当前微信 openid 一致后才调用 runner/morning。`--yes` 只跳过批次确认，仍会等待手动切换；非交互终端无法等待切换时会安全跳过。旧写法 `multi --task health --accounts all --dry-run` 继续兼容。
 
 ## 5. 迁移 / 备份
 
@@ -136,6 +136,7 @@ sportrun db info
 sportrun detect config db
 sportrun run check
 sportrun multi plan --accounts all
+sportrun multi run --accounts all
 sportrun help db
 ```
 

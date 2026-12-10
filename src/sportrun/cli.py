@@ -7,6 +7,7 @@
   sportrun -help        查看分级命令菜单
 """
 import argparse
+import os
 import re
 import sys
 
@@ -132,12 +133,40 @@ def _install_argparse_friendly():
     _FRIENDLY_ARGPARSE_INSTALLED = True
 
 
+def _pick_output_encoding(platform=None, is_tty=None, env=None, console_cp=None):
+    """选择与父终端/管道匹配的输出编码；可用 SPORTRUN_IO_ENCODING 显式覆盖。"""
+    env = os.environ if env is None else env
+    platform = sys.platform if platform is None else platform
+    is_tty = (sys.stdout.isatty() if is_tty is None else is_tty)
+    override = env.get('SPORTRUN_IO_ENCODING') or ''
+    if override:
+        return override
+    if platform != 'win32' or is_tty:
+        return 'utf-8'
+    configured = env.get('PYTHONIOENCODING') or ''
+    if configured:
+        return configured.split(':', 1)[0] or 'utf-8'
+    if str(env.get('PYTHONUTF8') or '').lower() in ('1', 'true', 'yes'):
+        return 'utf-8'
+    if console_cp is None:
+        try:
+            import ctypes
+            console_cp = int(ctypes.windll.kernel32.GetConsoleOutputCP())
+        except Exception:
+            console_cp = 0
+    if console_cp and console_cp != 65001:
+        return 'cp%d' % console_cp
+    return 'utf-8'
+
+
 def _prepare_io():
     _install_argparse_friendly()
     try:
-        if hasattr(sys.stdout, 'reconfigure') and not sys.stdout.isatty():
-            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-            sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+        if not sys.stdout.isatty():
+            enc = _pick_output_encoding()
+            for stream in (sys.stdin, sys.stdout, sys.stderr):
+                if hasattr(stream, 'reconfigure'):
+                    stream.reconfigure(encoding=enc, errors='replace')
     except Exception:
         pass
 
@@ -309,10 +338,16 @@ def dispatch(argv, startup=True):
 def main(argv=None):
     _prepare_io()
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv:
-        from . import shell
-        return shell.main()
-    return dispatch(argv, startup=True)
+    try:
+        if not argv:
+            from . import shell
+            return shell.main()
+        return dispatch(argv, startup=True)
+    except KeyboardInterrupt:
+        print('已中断。', file=sys.stderr)
+        return 130
+    except BrokenPipeError:
+        return 0
 
 
 if __name__ == '__main__':

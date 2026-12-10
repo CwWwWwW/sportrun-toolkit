@@ -1,22 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""多账号集中处理：检测账号、切号、按指定/全部账号遍历执行跑步任务。
+"""多账号遍历：只负责选账号、等待手动切微信、循环调用现有跑步内核。
 
-用法:
-  sportrun multi                       交互选择任务与账号
-  sportrun multi --accounts all        全部账号
-  sportrun multi --accounts a,b        指定账号（别名/openid）
-  sportrun multi --task morning|health 指定任务（默认 health）
-  sportrun multi --dry-run             只打印计划，不执行
-  sportrun multi --no-restore          执行后不恢复原账号（默认恢复）
-  sportrun multi --yes                 跳过确认（脚本/计划任务用）
+不实现独立运行内核：健康跑直接调用 runner.do_run，晨跑直接调用 morning.attempt_run。
+每个账号执行前等待用户把 PC 微信手动切到目标账号；程序校验身份一致后才调用内核。
 """
 import argparse
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 from . import db
+from . import errors
 from . import runner as R
 from .paths import ROOT
 
@@ -31,8 +28,6 @@ def _load_cfg():
 
 
 def _save_cfg(cfg):
-    import os
-    import tempfile
     CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(CFG_PATH.parent), prefix='.tmp-', suffix='.json')
     try:
@@ -46,15 +41,33 @@ def _save_cfg(cfg):
             pass
 
 
+def _atomic_json(path, data):
+    fd, tmp = tempfile.mkstemp(dir=str(Path(path).parent), prefix='.tmp-', suffix='.json')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(json.dumps(data, ensure_ascii=False, indent=2))
+        os.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except Exception:
+            pass
+
+
 def _accounts():
-    # 先只读判断主库是否存在，避免“dry-run 也建库”（read_snapshot 不写盘）
     if not db.read_snapshot().get('exists'):
         return []
     rows = db.list_accounts('master')
-    if not rows:
-        db.startup_check()
-        rows = db.list_accounts('master')
-    return rows
+    good, bad = [], []
+    for row in rows:
+        oid = row.get('openid') or ''
+        if not oid or '*' in oid:
+            bad.append(row)
+        else:
+            good.append(row)
+    for row in bad:
+        print('[警告] 跳过无效/打码账号: %s' % (row.get('alias') or row.get('openid') or '(空)'))
+    return good
 
 
 def _find(rows, key):
@@ -67,48 +80,13 @@ def _find(rows, key):
     return None
 
 
-def _activate(row):
-    cfg = _load_cfg()
-    cfg['openid'] = row.get('openid') or cfg.get('openid', '')
-    cfg['userid'] = row.get('userid') or cfg.get('userid', '')
-    if row.get('school_id'):
-        cfg['schoolId'] = row['school_id']
-    _save_cfg(cfg)
-    db.set_active(row.get('openid'))
-    try:
-        apt = ROOT / 'config/accounts.json'
-        if apt.exists():
-            data = json.loads(apt.read_text(encoding='utf-8'))
-            for name, acc in (data.get('accounts') or {}).items():
-                if acc.get('openid') == row.get('openid'):
-                    data['active'] = name
-                    break
-            _atomic_json(apt, data)
-    except Exception:
-        pass
-    try:
-        _load_cfg()
-        R.reload_config()
-        from . import opsec
-        opsec.audit_event('multi_switch', {'alias': row.get('alias'), 'openid_tail': (row.get('openid') or '')[-6:]})
-    except Exception:
-        pass
-    return row
-
-
-def _ask(prompt, default='n'):
-    try:
-        return input('%s [%s]: ' % (prompt, default)).strip().lower() or default
-    except (EOFError, RuntimeError, OSError, KeyboardInterrupt):
-        return default
-
-
 def _select(rows):
     print('检测到 %d 个账号:' % len(rows))
     for i, row in enumerate(rows, 1):
-        print('  %d) %-18s %-8s %s' % (i, row.get('alias') or '(无别名)', row.get('subdb'),
-                                       (row.get('openid') or '')[-6:] + '...'))
-    raw = _ask('要遍历执行的账号（序号/别名，逗号分隔；all=全部；回车取消）', '')
+        print('  %d) %-18s %-10s %s' % (
+            i, row.get('alias') or '(无别名)', row.get('subdb') or '',
+            (row.get('openid') or '')[-6:]))
+    raw = _ask('遍历哪些账号（序号/别名，逗号分隔；all=全部；回车取消）', '')
     if not raw:
         return []
     if raw.lower() in ('all', '全部', '*'):
@@ -118,173 +96,108 @@ def _select(rows):
         part = part.strip()
         if not part:
             continue
-        row = None
-        if part.isdigit() and 1 <= int(part) <= len(rows):
-            row = rows[int(part) - 1]
-        else:
-            row = _find(rows, part)
+        row = rows[int(part) - 1] if part.isdigit() and 1 <= int(part) <= len(rows) else _find(rows, part)
         if row and row not in out:
             out.append(row)
     return out
 
 
-def _task_done(row, task):
-    openid = row.get('openid') or ''
+def _ask(prompt, default=''):
     try:
-        raw = R.load_state()
-        accounts = raw.get('accounts') if isinstance(raw.get('accounts'), dict) else {}
-        entry = accounts.get(openid) if openid else {}
-        if isinstance(entry, dict) and entry.get(task):
-            return True
-    except Exception:
-        pass
-    try:
-        done = db.today_done(openid)
-        return bool(task in done and done[task].get('detailId'))
-    except Exception:
-        return False
+        return input('%s [%s]: ' % (prompt, default)).strip() or default
+    except (EOFError, RuntimeError, OSError, KeyboardInterrupt):
+        return default
 
 
 def _enabled(row):
+    return str(row.get('enabled', 1)) not in ('0', 'False', 'false')
+
+
+def _set_account(row):
+    cfg = _load_cfg()
+    cfg['openid'] = row.get('openid') or ''
+    cfg['userid'] = row.get('userid') or ''
+    if row.get('school_id'):
+        cfg['schoolId'] = row['school_id']
+    _save_cfg(cfg)
+    db.set_active(row['openid'])
     try:
-        if 'enabled' in row:
-            return str(row.get('enabled')) not in ('0', 'False', 'false')
-        shown = db.show_account(row['openid'])
-        return (shown.get('status') or {}).get('enabled', '1') not in ('0', 'false', 'False')
-    except Exception:
-        return True
-
-
-def _need_switch(rows, yes):
-    """返回当前微信身份；与目标不一致时交互提示手动切微信，或跳过。"""
-    ident = R.current_wechat_identity()
-    if ident:
-        return ident
-    print('[警告] 无法读取当前 PC 微信身份（需登录微信+打开 SportRun+WMPFDebugger 在线）。')
-    return None
-
-
-def _run_one(row, task, campus, pace, km):
-    _activate(row)
-    state = R.today_state()
-    key = 'health' if task == 'health' else 'morning'
-    if state.get(key):
-        return {'account': row.get('alias') or row.get('openid'), 'status': 'skip',
-                'detail': '重复，跳过'}
-    try:
-        if task == 'morning':
-            from . import morning
-            mstatus, mdetail = morning.attempt_run(pace, km, campus)
-            if mstatus == 0:
-                rc, err = 0, ''
-            elif mdetail in ('swipe_required', 'out_of_window'):
-                try:
-                    db.set_status(row['openid'], 'last_skip_reason', mdetail)
-                except Exception:
-                    pass
-                return {'account': row.get('alias') or row.get('openid'),
-                        'status': 'skip', 'detail': mdetail}
-            else:
-                rc, err = 1, mdetail
-        else:
-            rc = 0 if R.do_run(campus, pace, km, dry=False, wait=False) else 1
-            err = ''
-    except Exception as e:
-        rc, err = 1, str(e)
-    try:
-        db.set_status(row['openid'], 'last_task', task)
-        db.set_status(row['openid'], 'last_task_rc', str(rc))
-        db.set_status(row['openid'], 'last_task_time', R.datetime.now().isoformat(timespec='seconds'))
+        apt = ROOT / 'config/accounts.json'
+        data = json.loads(apt.read_text(encoding='utf-8'))
+        for name, acc in (data.get('accounts') or {}).items():
+            if acc.get('openid') == row.get('openid'):
+                data['active'] = name
+                break
+        _atomic_json(apt, data)
     except Exception:
         pass
-    return {'account': row.get('alias') or row.get('openid'), 'status': 'ok' if rc == 0 else 'failed',
-            'rc': rc, 'error': err}
-
-
-
-def _atomic_json(path, data):
-    import os
-    import tempfile
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix='.tmp-', suffix='.json')
+    R.reload_config()
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            f.write(json.dumps(data, ensure_ascii=False, indent=2))
-        os.replace(tmp, path)
-    finally:
-        try:
-            os.unlink(tmp)
-        except Exception:
-            pass
-
-
-def _batch_lock():
-    import msvcrt
-    lock_path = R.WORK / '.multi.lock'
-    try:
-        R.WORK.mkdir(parents=True, exist_ok=True)
-        f = open(lock_path, 'a+')
-        f.seek(0)
-        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-        return f
-    except Exception:
-        try:
-            f.close()
-        except Exception:
-            pass
-        return None
-
-
-def _batch_unlock(handle):
-    import msvcrt
-    if handle is None:
-        return
-    try:
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-    except Exception:
-        pass
-    try:
-        handle.close()
+        from . import privacy
+        privacy.harden_config(CFG_PATH)
     except Exception:
         pass
 
 
-def _restore_original(original):
-    if not original.get('openid'):
-        return False, '无原账号快照'
+def _restore(snapshot):
+    cfg = _load_cfg()
+    for key in ('openid', 'userid', 'schoolId'):
+        if snapshot.get(key):
+            cfg[key] = snapshot[key]
+    _save_cfg(cfg)
     try:
-        cfg = _load_cfg()
-        cfg['openid'] = original.get('openid', '')
-        cfg['userid'] = original.get('userid', '')
-        if original.get('schoolId'):
-            cfg['schoolId'] = original['schoolId']
-        _save_cfg(cfg)
         R.reload_config()
-        try:
-            from . import privacy
-            privacy.harden_config(CFG_PATH)
-        except Exception:
-            pass
-        rows = _accounts()
-        row = _find(rows, original['openid'])
+    except Exception:
+        pass
+    try:
+        row = _find(_accounts(), snapshot.get('openid') or '')
         if row:
-            db.set_active(original['openid'])
-            try:
-                apt = ROOT / 'config/accounts.json'
+            db.set_active(row['openid'])
+            apt = ROOT / 'config/accounts.json'
+            if apt.exists():
                 data = json.loads(apt.read_text(encoding='utf-8'))
                 for name, acc in (data.get('accounts') or {}).items():
-                    if acc.get('openid') == original['openid']:
+                    if acc.get('openid') == row['openid']:
                         data['active'] = name
                         break
                 _atomic_json(apt, data)
-            except Exception:
-                pass
-            return True, '已按快照恢复原账号'
-        return False, '原账号不在数据库，已按快照恢复 config'
-    except Exception as e:
-        return False, '恢复原账号失败: %s' % e
+    except Exception:
+        pass
+
+
+def _identity():
+    try:
+        return R.current_wechat_identity(timeout=15)
+    except Exception:
+        return None
+
+
+def _wait_switch(row):
+    """等待用户手动把 PC 微信切到目标账号；返回 True/False（False=跳过）。"""
+    alias = row.get('alias') or '(无别名)'
+    target_tail = (row.get('openid') or '')[-6:]
+    interactive = sys.stdin.isatty()
+    if not interactive:
+        print('无法继续：当前不是交互终端，无法等待手动切换微信（请在交互界面运行 multi，或用 --accounts 只选当前账号）。')
+        return 'abort'
+    while True:
+        ident = _identity()
+        if ident and ident.get('openid') == row.get('openid'):
+            return 'ok'
+
+        if not ident:
+            print('无法读取当前微信身份：请登录 PC 微信、打开 SportRun 小程序，并保持 WMPFDebugger 运行。')
+        else:
+            print('当前微信 %s... 与目标 %s (%s) 不一致。' % ((ident.get('openid') or '')[-6:], alias, target_tail))
+        print('请手动把 PC 微信切到该账号（或登录该账号），切换到目标账号后按回车继续。')
+        try:
+            ans = input('回车=重新检测 / s=跳过 / q=退出批次: ').strip().lower()
+        except EOFError:
+            return 'abort'
+        if ans == 's':
+            return 'skip'
+        if ans == 'q':
+            raise KeyboardInterrupt
 
 
 def _validate(campus, pace, km):
@@ -297,55 +210,58 @@ def _validate(campus, pace, km):
     return ''
 
 
-def _task_precheck(task, campus):
-    if task == 'morning':
-        from . import morning
-        if not morning.in_morning_window():
-            return 'out_of_window', '当前不在晨跑窗口（周二至五 07:00-08:00）'
-        return '', ''
-    if not R.in_health_window():
-        return 'out_of_window', '当前不在健康跑窗口（周一至五 08:30-21:00）'
-    return '', ''
+def _batch_lock():
+    # Windows 用文件锁；其它平台返回无锁句柄（CI/开发机不阻塞单批次）
+    if sys.platform != 'win32':
+        return object()
+    handle = None
+    try:
+        import msvcrt
+        R.WORK.mkdir(parents=True, exist_ok=True)
+        handle = open(R.WORK / '.multi.lock', 'a+')
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        return handle
+    except Exception:
+        try:
+            handle.close()
+        except Exception:
+            pass
+        return None
 
 
-def _classify_failure(last, rc):
-    st = (last or {}).get('status', '')
-    start = (last or {}).get('start_retcode')
-    stop = (last or {}).get('stop_retcode')
-    if start == '000005':
-        return 'limit', '服务端提示该时段已完成（000005）'
-    if start == '000010' or st == 'window_rejected':
-        return 'out_of_window', '服务端时间窗拒绝'
-    if st in ('preflight_failed', 'exception'):
-        return 'abort', '前置检查/运行异常，批次中止'
-    if st == 'stop_failed' or (st and stop and stop != '000000'):
-        return 'residual', 'stopRun 失败，存在残留风险，批次中止'
-    if start and start != '000000':
-        return 'failed', 'startRun 被拒: %s' % start
-    return ('ok' if rc == 0 else 'failed'), ''
+def _batch_unlock(handle):
+    if handle is None:
+        return
+    try:
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    except Exception:
+        pass
+    try:
+        handle.close()
+    except Exception:
+        pass
+
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='sportrun multi', description='多账号遍历执行跑步任务')
-    ap.add_argument('--task', choices=['health', 'morning'], default='')
-    ap.add_argument('--accounts', default='', help='all 或别名/openid 逗号分隔')
+    ap = argparse.ArgumentParser(prog='sportrun multi', description='多账号遍历执行跑步任务（每个账号等待手动切微信）')
+    ap.add_argument('mode', nargs='?', choices=['run', 'plan'], default='run')
+    ap.add_argument('--task', choices=['health', 'morning'], default='health')
+    ap.add_argument('--accounts', default='')
     ap.add_argument('--campus', default='')
     ap.add_argument('--pace', default='')
     ap.add_argument('--km', type=float, default=0.0)
     ap.add_argument('--dry-run', action='store_true')
-    ap.add_argument('--yes', action='store_true')
+    ap.add_argument('--yes', action='store_true', help='跳过批次确认；仍会等待手动切换微信')
     ap.add_argument('--no-restore', action='store_true')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+
     rows = _accounts()
     if not rows:
-        print('数据库中没有账号；请先 sportrun creds 或 sportrun account set 录入账号。')
-        return 3
-    task = args.task
-    if not task:
-        if args.yes:
-            print('非交互模式必须指定 --task health|morning')
-            return 2
-        task = _ask('执行任务：health=健康跑 / morning=晨跑值守', 'health')
-        task = 'morning' if task.lower().startswith('m') else 'health'
+        print('数据库中没有有效账号；请先 sportrun creds sync 或 sportrun account set 录入账号。')
+        return errors.EXIT_USAGE
     selected = []
     unknown = []
     if args.accounts:
@@ -367,148 +283,109 @@ def main(argv=None):
             return 2
     else:
         if args.yes:
-            print('非交互模式必须指定 --accounts（或 all）')
+            print('非交互模式必须指定 --accounts（all 或别名）')
             return 2
         selected = _select(rows)
     if not selected:
         print('未选择账号，退出。')
         return 0
+
     cfg = _load_cfg()
     campus = args.campus or cfg.get('campus_default') or 'shangchuan'
     try:
         mm, ss = str(args.pace or cfg.get('pace') or '6:00').split(':')
         pace = int(mm) * 60 + int(ss)
-    except Exception:
-        print('配速格式错误，应为 MM:SS')
-        return 2
-    try:
         km = args.km if args.km else float(cfg.get('km') or 1.52)
-    except (TypeError, ValueError):
-        print('里程配置无效，应为数字 1.5-10')
+    except Exception:
+        print('配速/里程格式错误')
         return 2
     err = _validate(campus, pace, km)
     if err:
         print(err)
         return 2
-    print('任务: %s | 校区: %s | 配速: %ds/km | 里程: %skm' % (task, campus, pace, km))
+
+    dry = args.mode == 'plan' or args.dry_run
+    print('任务: %s | 校区: %s | 配速: %ds/km | 里程: %skm' % (args.task, campus, pace, km))
     print('账号: %s' % ', '.join(r.get('alias') or r.get('openid') for r in selected))
-    skip_kind, skip_msg = _task_precheck(task, campus)
-    if skip_kind:
-        print('跳过：%s' % skip_msg)
-        if args.dry_run:
-            return 0
-        return 0
-    if args.dry_run:
+    if dry:
         for row in selected:
-            state = db.today_done(row['openid'])
-            if state.get(task):
-                print('  %-18s -> skip: 重复（已有记录）' % (row.get('alias') or row.get('openid')))
-            elif not _enabled(row):
-                print('  %-18s -> skip: 数据库禁用' % (row.get('alias') or row.get('openid')))
-            else:
-                print('  %-18s -> 待执行（需当前微信身份匹配）' % (row.get('alias') or row.get('openid')))
-        print('[dry-run] 不执行')
+            state = '待执行：需要手动切微信到该账号；重复由服务端反馈判断'
+            print('  %-18s -> %s' % (row.get('alias') or row.get('openid'), state))
+        print('[plan] 不执行')
         return 0
-    if not args.yes and _ask('确认开始遍历执行？', 'n') not in ('y', 'yes'):
-        print('已取消。')
+
+    from . import morning
+    if args.task == 'health' and not R.in_health_window():
+        print('当前不在健康跑窗口（周一至五 08:30-21:00），跳过。')
         return 0
-    batch_lock = _batch_lock()
-    if batch_lock is None:
-        print('已有另一个 multirun/跑步批次在运行')
-        return 4
+    if args.task == 'morning' and not morning.in_morning_window():
+        print('当前不在晨跑窗口（周二至五 07:00-08:00），跳过。')
+        return 0
+
+    if not args.yes:
+        if _ask('确认开始遍历（每个账号会等待手动切微信）？', 'n').lower() not in ('y', 'yes'):
+            print('已取消。')
+            return 0
+
+    lock = _batch_lock()
+    if lock is None:
+        print('已有另一个多账号批次在运行，请稍后再试。')
+        return errors.EXIT_LOCK
     original = _load_cfg()
-    original_snapshot = dict(original)
     activated = False
     results = []
     aborted = False
-    env_unavailable = False
+    interrupted = False
     try:
         for row in selected:
+            alias = row.get('alias') or row.get('openid')
             print('=' * 60)
-            print('处理账号: %s (%s)' % (row.get('alias') or row.get('openid'), row.get('subdb')))
-            if not _enabled(row):
-                results.append({'account': row.get('alias') or row.get('openid'), 'status': 'skip',
-                                'detail': '数据库禁用'})
+            print('账号: %s (%s)' % (alias, row.get('subdb') or ''))
+            switched = _wait_switch(row)
+            if switched == 'skip':
+                results.append({'account': alias, 'status': 'skip', 'detail': '用户跳过'})
                 continue
-            if _task_done(row, task):
-                results.append({'account': row.get('alias') or row.get('openid'), 'status': 'skip',
-                                'detail': '重复，跳过'})
-                print('跳过：重复（已有记录）')
-                continue
-            ident = R.current_wechat_identity()
-            if not ident:
-                env_unavailable = True
-                results.append({'account': row.get('alias') or row.get('openid'),
-                                'status': 'skip', 'detail': '无法读取当前微信身份'})
-                print('跳过：无法读取当前微信身份（调试器/登录/小程序不可用）')
-                continue
-            if ident.get('openid') != row.get('openid'):
-                msg = ('当前微信 %s... 与目标 %s... 不一致；程序无法自动切换 PC 微信'
-                       % ((ident.get('openid') or '')[-6:], (row.get('openid') or '')[-6:]))
-                if args.yes:
-                    results.append({'account': row.get('alias') or row.get('openid'),
-                                    'status': 'skip', 'detail': msg})
-                    print('跳过：' + msg)
-                    continue
-                print(msg)
-                ans = _ask('手动切换微信到该账号后回车重试，或输入 s 跳过', '')
-                if ans.strip().lower() == 's':
-                    results.append({'account': row.get('alias') or row.get('openid'),
-                                    'status': 'skip', 'detail': msg})
-                    continue
-                ident = R.current_wechat_identity()
-                if not ident or ident.get('openid') != row.get('openid'):
-                    results.append({'account': row.get('alias') or row.get('openid'),
-                                    'status': 'skip', 'detail': '微信账号仍未切换'})
-                    print('仍不一致，跳过。')
-                    continue
+            if switched != 'ok':
+                results.append({'account': alias, 'status': 'failed', 'detail': '无法切换到目标微信'})
+                aborted = True
+                print('无法继续：当前终端无法等待手动切换微信，批次中止。')
+                break
+            _set_account(row)
             activated = True
-            result = _run_one(row, task, campus, pace, km)
-            if result.get('status') == 'failed':
-                kind, detail = _classify_failure(getattr(R, 'LAST_RUN_RESULT', {}), 1)
-                result['status'] = kind if kind != 'ok' else 'failed'
-                result['detail'] = detail or result.get('detail', '')
-                if kind in ('limit',):
-                    result['status'] = 'skip'
-                try:
-                    from datetime import date as _date
-                    db.set_daily(row['openid'], _date.today().isoformat(), task,
-                                 status=('limit' if kind == 'limit' else kind),
-                                 error_code=str((getattr(R, 'LAST_RUN_RESULT', {}) or {}).get('start_retcode') or
-                                                (getattr(R, 'LAST_RUN_RESULT', {}) or {}).get('stop_retcode') or ''),
-                                 error_msg=detail[:200], verified_via='client')
-                except Exception:
-                    pass
-                if kind in ('out_of_window', 'abort', 'residual'):
-                    aborted = True
-                    results.append(result)
-                    print('结果: %s（批次中止）' % json.dumps(result, ensure_ascii=False))
-                    break
-            results.append(result)
-            print('结果: %s' % json.dumps(result, ensure_ascii=False))
+            if args.task == 'morning':
+                st, detail = morning.attempt_run(pace, km, campus)
+                if st == 0:
+                    status, detail = 'ok', ''
+                elif detail in ('swipe_required', 'out_of_window'):
+                    status = 'skip'
+                else:
+                    status, detail = 'failed', detail or '晨跑失败'
+            else:
+                ok = R.do_run(campus, pace, km, dry=False, wait=False, ignore_local_done=True)
+                last = getattr(R, 'LAST_RUN_RESULT', {}) or {}
+                if ok:
+                    status, detail = 'ok', ''
+                elif last.get('start_retcode') == '000005':
+                    status, detail = 'skip', '服务端提示该时段已完成（000005）'
+                else:
+                    status, detail = 'failed', str(last.get('status') or '跑步失败')
+            results.append({'account': alias, 'status': status, 'detail': detail})
+            print('结果: %s' % json.dumps(results[-1], ensure_ascii=False))
+            if status == 'failed':
+                print('该账号失败；是否继续下一个账号？（将在下一个账号继续等待手动切换）')
     except KeyboardInterrupt:
-        print('已中断，正在恢复原账号...')
+        print('已中断，恢复原账号...')
         aborted = True
+        interrupted = True
     finally:
         if activated and not args.no_restore:
-            try:
-                ok, msg = _restore_original(original_snapshot)
-                print(msg)
-                if not ok:
-                    print('[警告] 原账号未完全恢复，建议 sportrun db check')
-            except Exception as e:
-                print('[警告] 恢复原账号异常: %s' % e)
-        _batch_unlock(batch_lock)
+            _restore(original)
+            print('已恢复原账号配置')
+        _batch_unlock(lock)
     print('=' * 60)
-    print(json.dumps({'task': task, 'results': results, 'aborted': aborted}, ensure_ascii=False, indent=1))
-    for r in results:
-        if r.get('status') == 'limit':
-            print('说明：%s' % r.get('detail', ''))
-    if aborted:
-        return 1
-    has_ok = any(r.get('status') == 'ok' for r in results)
-    if env_unavailable and not has_ok:
-        return 5
+    print(json.dumps({'task': args.task, 'results': results, 'aborted': aborted}, ensure_ascii=False, indent=1))
+    if interrupted:
+        return errors.EXIT_INTERRUPT
     return 0 if all(r.get('status') in ('ok', 'skip') for r in results) else 1
 
 

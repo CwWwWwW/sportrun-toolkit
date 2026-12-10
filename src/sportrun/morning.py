@@ -217,10 +217,6 @@ def main(argv=None):
         except Exception as e:
             A.log('getTimeStatus 失败: %s' % e)
         return 0 if line.get('retcode') in ('000000', '000012') else 1
-    st = A.today_state()
-    if mode == 'watch' and st.get('morning'):
-        A.log('今天晨跑已完成过（detailId=%s），跳过。' % (st.get('morning') or {}).get('detailId'))
-        return 0
     if mode == 'now':
         if not in_morning_window():
             A.log('当前不在晨跑窗口（周二至五 07:00-08:00），跳过')

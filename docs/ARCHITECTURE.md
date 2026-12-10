@@ -102,3 +102,21 @@
 - 接口注册表是唯一事实来源：运行时只读 data/data/sportrun_endpoints.json。
 - 小程序版本变化后按 README 的「一键重建」章节重新生成，不需要改代码。
 - 测试离线运行（CI 不触网、不访问 SportRun 服务）。
+## 分层与外部借鉴
+
+| 层 | 模块 | 规则 | 借鉴 |
+|---|---|---|---|
+| 命令行入口 | `cli.py` / `shell.py` | 帮助/版本是纯输出；错误码统一；命令不带前缀 | ruff/uv 的 Usage/Commands、gh 的退出码约定 |
+| 命令元数据 | `cli_help.py` | 帮助/子命令/文档由同一注册表渲染；注册表与模块映射做一致性测试 | ruff/uv 的 `help <command>` / `uv help [COMMAND]` |
+| 任务内核 | `runner.py` / `morning.py` | 只负责一次跑步/晨跑执行；多账号不复制内核 | playwright/gh 的单命令职责 |
+| 多账号循环 | `multirun.py` | 选账号 → 等待人工切微信 → 校验身份 → 调内核；不本地判重复 | `gh auth switch`、ansible serial/手动步骤 |
+| 数据层 | `db.py` | 主库+分库、JSON 备份、PRAGMA integrity_check、启动迁移有开关 | SQLite backup/VACUUM INTO 与成熟工具的数据迁移方式 |
+| 错误/编码 | `errors.py` / `cli._prepare_io` | 0/1/2/3/4/130；Windows 按父控制台代码页选择输出编码 | PEP 528/540、argparse/clap 的用法错误约定 |
+| 运维安全 | `privacy.py` / `opsec.py` | 日志/审计脱敏；配置 ACL；清理需确认 | 隐私最小化与审计链的常见做法 |
+
+设计约束：
+
+- `multirun` 是循环编排，不是第二套运行内核；账号重复只由服务端 `000005` 等失败反馈判断；
+- 删除整个数据库前自动 JSON 备份，删除失败/文件占用必须报错而不是静默成功；
+- 帮助/版本/`flows` 不建库、不联网、不 import 业务模块；
+- 程序只读写自身目录和用户显式指定的路径，不依赖任何外部代理/工作区的路径或权限。

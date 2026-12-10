@@ -36,7 +36,7 @@ PC 微信里直接运行该小程序不可行：小程序代码检测 platform�
 
 ## 三、工具用法
 
-    cd C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun
+    cd sportrun-toolkit
 
     # 查看时间窗 / 学期进度 / 两校区跑道配置
     sportrun run check

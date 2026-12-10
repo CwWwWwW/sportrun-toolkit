@@ -218,3 +218,12 @@ def test_interactive_argparse_errors_are_friendly(monkeypatch, capsys):
     assert '缺少必需参数' in cap.err and '取值无效' in cap.err
     assert 'python.exe' not in cap.err and 'usage:' not in cap.err
     assert '命令返回码: 2' in cap.out
+
+def test_pick_output_encoding_matches_parent_console():
+    pick = cli._pick_output_encoding
+    assert pick(platform='win32', is_tty=False, env={}, console_cp=936) == 'cp936'
+    assert pick(platform='win32', is_tty=False, env={}, console_cp=65001) == 'utf-8'
+    assert pick(platform='win32', is_tty=False, env={'PYTHONUTF8': '1'}, console_cp=936) == 'utf-8'
+    assert pick(platform='win32', is_tty=False, env={'SPORTRUN_IO_ENCODING': 'gbk'}, console_cp=936) == 'gbk'
+    assert pick(platform='win32', is_tty=True, env={}, console_cp=936) == 'utf-8'
+    assert pick(platform='linux', is_tty=False, env={}, console_cp=936) == 'utf-8'

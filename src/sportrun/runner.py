@@ -751,14 +751,11 @@ def upload_trajectory(detail_id, runpoints_text):
 
 
 # ---------------- 主流程 ----------------
-def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
+def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False,
+                 ignore_local_done=False):
     global LAST_RUN_RESULT
     LAST_RUN_RESULT = {'status': 'preparing'}
     log('=== 开始 SportRun 健康跑模拟 ===')
-    st = today_state()
-    if st.get('health'):
-        log('今天已完成过健康跑（detailId=%s），跳过。' % (st.get('health') or {}).get('detailId'))
-        return True
     home = get_home()
     log('getHome: %s %s validCount=%s runScore=%s' % (
         home.get('retcode'), home.get('retmsg'), (home.get('userInfo') or {}).get('validCount'),
@@ -932,7 +929,8 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
     return ok
 
 
-def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
+def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False,
+           ignore_local_done=False):
     global LAST_RUN_RESULT
     LAST_RUN_RESULT = {'status': 'waiting_lock'}
     lock = acquire_run_lock()
@@ -940,7 +938,7 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
         log('已有另一个跑步/晨跑流程正在运行，跳过本次（避免并发踩踏）')
         return False
     try:
-        return _do_run_inner(campus, pace_s_per_km, target_km, dry, wait)
+        return _do_run_inner(campus, pace_s_per_km, target_km, dry, wait, ignore_local_done)
     except BaseException:
         LAST_RUN_RESULT.update({'status': 'exception'})
         _abort_active_run()

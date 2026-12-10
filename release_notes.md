@@ -1,3 +1,36 @@
+## SportRun Toolkit v0.4.7
+
+### 多账号遍历（按“只加循环”重构）
+- 遍历只是循环：选账号 -> 等待用户手动切 PC 微信 -> 校验身份 -> 调用现有 runner/morning 内核；
+- 不再使用本地“今日已完成”记录自行跳过；数据库禁用标记也不再自动跳过；
+- 跳过只来自运行失败、用户输入 s 手动跳过，或服务端返回的失败/000005 反馈；
+- 非交互终端无法等待切号时明确失败并中止，不伪装成跳过；
+- 恢复批次锁，避免多个批次同时运行；结束后恢复原账号配置与 active 记录。
+
+### 数据库删除 / 安全网
+- 新增 `db delete --all [--yes]` 删除整个数据库（主库+全部分库）；
+- 删除前自动 JSON 备份到 data/db-backups/；文件被占用或未删干净会报错，不再静默成功；
+- 删除后禁止 legacy 自动复活；显式 `db init` 可重新导入；
+- 新增 `db backup`（一致性 JSON 备份）、`db verify`（PRAGMA integrity_check），补齐 help 与文档；
+- 拒绝把打码 openid/userid 写入数据库；legacy 迁移遇到打码 artifact 记为 orphan 而不是崩溃。
+
+### 架构 / 编码
+- 新增 errors.py 统一退出码；命令注册表与模块映射增加一致性测试；
+- Windows 非 TTY 输出按父控制台代码页选择编码，stdin/stdout/stderr 统一处理；launcher 设置 UTF-8；
+- 程序不引用任何外部 Agent/DSH 路径或权限。
+
+### 架构对比
+- 调研并借鉴热门 CLI/工具做法：ruff/uv（命令+help 子命令）、gh（退出码/账号切换）、SQLite backup/integrity_check、PEP 540/528（Windows 编码）；
+- 分层与借鉴记录在 docs/ARCHITECTURE.md，命令模板记录在 docs/CLI.md。
+
+### 验证
+- pytest 167 passed；ruff/compileall 全绿；
+- 源码 CLI 实测：db verify/backup、db delete --all（隔离根）、迁移打码 artifact、multi plan、非交互切号失败路径；
+- 发布包 exe 待构建验证。
+
+### 构建校验
+- 版本：v0.4.7；
+- 产物 SHA256：193db688deab3ad1e7011a2ab5563e822a4291cd28076f29c754e5a651262ff2
 ## SportRun Toolkit v0.4.6
 
 ### 行为调整（CLI 模板化）
