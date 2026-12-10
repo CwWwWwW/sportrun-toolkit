@@ -1,3 +1,25 @@
+## SportRun Toolkit v0.4.6
+
+### 行为调整（CLI 模板化）
+- 顶层/命令帮助重做为热门 CLI 模板：用法 / 命令（分组）/ 选项 / 示例 / 退出码 / 更多；`help <命令>` 与 `<命令> --help` 统一由同一注册表渲染；
+- 规范子命令写法并保留旧参数兼容：`run check|start|auto`、`morning watch|test|now`、`verify compare|baseline|watch`、`privacy check|harden|scrub|clipboard`、`opsec check|verify|purge|trace|fix-profile|egress`、`api smoke|registry|invoke|call`、`bootstrap check|run`、`creds detect|sync`、`multi run|plan`、`keys extract`、`doctor check`；旧写法（`run --check` 等）继续可用，并在帮助“兼容写法”中列出；
+- 通用短选项：`-y`=`--yes`、`-q`=`--quiet`（仅对支持的命令生效；不提供语义易冲突的 `-n`）；
+- 帮助/版本为纯输出路径：不建库、不做启动检查、不 import 业务模块；`help 未知命令` 返回 rc=2；未知命令/加载失败/执行异常统一走 stderr；
+- 退出码文档化：0 成功 / 1 运行失败 / 2 用法错误 / 3 命令加载失败 / 130 已中断；
+- `--dry-run` 时启动检查不再 apply 数据库写操作；
+- 修复 SystemExit 字符串 code、模块 import 期 SystemExit 崩溃问题。
+
+### 版本对齐
+- `pyproject.toml` 与 `__init__.__version__` 对齐 0.4.6；新增 `tools/check_version.py` + CI 版本守卫；发布包 README.txt 自动写入版本号；docs 版本引用同步。
+
+### 文档
+- 新增 `docs/CLI.md`：命令模板、每类命令参考的热门 CLI 来源（ruff/uv/cargo/git/gh/clig.dev/Heroku 等）、旧写法对照、退出码与版本对齐；
+- README 与 USAGE 改为规范子命令写法，保留旧参数兼容说明；docs/README 增加 CLI 参考入口。
+
+### 构建校验
+- 版本：v0.4.6；pytest 154 passed；ruff/compileall 全绿；
+- 产物 SHA256：b337c3f2e64fbe6f76214e50efa78bd2ee613050cd117dd28a25bd4f56af9df3（dist/sportrun-win-x64-v0.4.6.zip）。
+
 ## SportRun Toolkit v0.4.5
 
 ### 修复

@@ -51,6 +51,6 @@
 
 ## 重建后验证
 
-    sportrun api --smoke   # 34 个只读接口全绿
-    sportrun run --check  # 时间窗/进度/跑道配置正常
-    sportrun verify        # 记录基线
+    sportrun api smoke     # 34 个只读接口全绿
+    sportrun run check     # 时间窗/进度/跑道配置正常
+    sportrun verify baseline  # 记录基线

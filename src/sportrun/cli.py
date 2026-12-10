@@ -10,33 +10,25 @@ import argparse
 import re
 import sys
 
+from . import cli_help
+
 USAGE = """SportRun CLI
 
-启动方式：
-  sportrun             启动交互界面，之后直接输入命令（不带 sportrun 前缀）
-  sportrun -help       查看分级命令菜单
-  sportrun <命令> ...  一次性执行，例如：sportrun db info
+用法:
+  sportrun                        启动交互界面（之后命令不带 sportrun 前缀）
+  sportrun <命令> [子命令] [选项]  一次性执行
+  sportrun help [命令]            查看帮助（等价 <命令> --help）
+  sportrun --version / -V         查看版本
 
-交互界面常用命令：
-  -help                分级命令菜单
-  help db              查看某个命令详情
-  detect / repair      检测 / 修复（无对象=全部）
-  db init/info/list    账号数据库
-  db create/transfer   分库创建/转移
-  db export/import-json 备份/迁移
-  account / creds      账号/微信凭据
-  run --check         健康跑检查
-  run --run           立即健康跑
-  multi --dry-run     多账号遍历预演
-  status              状态
-  exit                退出
-
-一次性执行示例：
+常用示例:
   sportrun init
   sportrun db info
   sportrun detect
   sportrun repair --yes
-  sportrun multi --task health --accounts all --dry-run
+  sportrun multi plan --accounts all
+  sportrun run check
+
+文档: docs/CLI.md / docs/USAGE.md
 """
 
 
@@ -94,8 +86,8 @@ def _friendly_argparse_message(message):
 def _friendly_hint(prog):
     parts = _friendly_prog(prog).split()
     if len(parts) > 1:
-        return '输入 help %s 查看用法，或 -help 查看命令菜单。' % parts[1]
-    return '输入 -help 查看命令菜单，或 help <命令> 查看用法。'
+        return '输入 help %s 查看用法，或 help 查看命令列表。' % parts[1]
+    return '输入 help 查看命令列表，或 help <命令> 查看用法。'
 
 
 def _install_argparse_friendly():
@@ -105,6 +97,7 @@ def _install_argparse_friendly():
         return
     try:
         original_format_usage = argparse.ArgumentParser.format_usage
+        original_format_help = argparse.ArgumentParser.format_help
 
         def friendly_error(self, message):
             msg = _friendly_argparse_message(message)
@@ -121,8 +114,19 @@ def _install_argparse_friendly():
                 text = text.replace(raw, friendly, 1)
             return text
 
+        def friendly_format_help(self):
+            text = original_format_help(self)
+            for old, new in (('usage: ', '用法: '),
+                             ('positional arguments:', '位置参数:'),
+                             ('optional arguments:', '选项:'),
+                             ('options:', '选项:'),
+                             ('show this help message and exit', '显示帮助并退出')):
+                text = text.replace(old, new)
+            return text
+
         argparse.ArgumentParser.error = friendly_error
         argparse.ArgumentParser.format_usage = friendly_format_usage
+        argparse.ArgumentParser.format_help = friendly_format_help
     except Exception:
         pass
     _FRIENDLY_ARGPARSE_INSTALLED = True
@@ -149,43 +153,99 @@ def _help_requested(argv):
     return bool(argv and argv[0] in ('-h', '--help', '-help', 'help', '?'))
 
 
+_AUTOFLOW_FLAGS = {'--wait', '--now', '--dry-run', '--campus', '--pace', '--km',
+                   '--yes', '--install-tasks', '--offline', '--mask'}
+
+
+def _exit_code(exc):
+    """把 SystemExit 的 code 规范成 int（字符串 code 不崩）。"""
+    code = getattr(exc, 'code', None)
+    if code is None:
+        return 0
+    if isinstance(code, int):
+        return code
+    print(str(code), file=sys.stderr)
+    return 1
+
+
+def _usage_error(command, message):
+    print('用法错误（sportrun %s）: %s' % (command, message), file=sys.stderr)
+    print('输入 help %s 查看用法，或 help 查看命令列表。' % command, file=sys.stderr)
+    return 2
+
+
 def dispatch(argv, startup=True):
-    """执行一条命令；交互界面和外部一次性调用共用。"""
+    """执行一条命令；交互界面和外部一次性调用共用。
+
+    命令结构模仿主流 CLI（ruff/uv/cargo/git）：
+      sportrun [--version] [--help] <command> [subcommand] [options]
+    旧参数写法（run --check 等）保持兼容。
+    """
     _prepare_io()
     argv = _normalize(argv)
+    argv = cli_help.expand_legacy(argv)
     if not argv:
-        try:
-            from . import shell
-            shell.print_menu()
-        except Exception:
-            print(USAGE)
+        cli_help.print_help()
         return 0
-    if _help_requested(argv):
-        try:
-            from . import shell
-            if len(argv) > 1:
-                shell.print_command_help(argv[1])
-            else:
-                shell.print_menu()
-        except Exception:
-            print(USAGE)
+    if argv[0] == '-V':
+        cli_help.print_version()
         return 0
-    if argv[0] in ('-V', '--version', 'version'):
-        from . import __version__
-        print('sportrun-toolkit %s' % __version__)
+    if argv[0] in ('--version', 'version'):
+        cli_help.print_version(detail=True)
         return 0
-    if argv[0] == 'shell' and len(argv) > 1 and _help_requested(argv[1:]):
-        try:
-            from . import shell
-            shell.print_menu()
-        except Exception:
-            print(USAGE)
+    if argv[0] in ('help', '-h', '--help', '-help', '?'):
+        target = ' '.join(argv[1:])
+        if target in ('flows', 'stages'):
+            cli_help.print_flows()
+            return 0
+        if target == 'version':
+            cli_help.print_version()
+            return 0
+        if target:
+            parts = target.split()
+            if len(parts) > 1 and parts[0] in cli_help.COMMAND_NAMES:
+                return dispatch(parts + ['--help'], startup=False)
+            return cli_help.print_command_help(target)
+        cli_help.print_help()
         return 0
-    if not argv[0].startswith('-') and argv[0] not in SPECIAL and argv[0] not in MODULES:
-        print('未知命令: %s' % argv[0])
-        print('输入 -help 查看分级命令菜单；例如 db info / detect / run --check。')
+    if argv[0] in ('flows', 'stages'):
+        cli_help.print_flows()
+        return 0
+    if argv[0] == 'shell' and len(argv) > 1 and argv[1] in ('-h', '--help', '-help', 'help', '?'):
+        cli_help.print_help()
+        return 0
+    try:
+        argv = cli_help.normalize_argv(argv)
+    except cli_help.CliUsageError as e:
+        return _usage_error(argv[0], str(e))
+    cmd = argv[0]
+    rest = argv[1:]
+    help_tokens = ('-h', '--help', '-help', 'help', '?')
+    help_pos = next((i for i, tok in enumerate(rest) if tok in help_tokens), None)
+    if help_pos is not None:
+        # 帮助是纯输出路径：不跑 startup_check、不 import 业务模块（避免建库/联网副作用）
+        if help_pos == 1 and cmd in ('db', 'account'):
+            startup = False  # 交给模块 argparse 输出子命令帮助
+        elif cmd in cli_help.COMMAND_NAMES:
+            return cli_help.print_command_help(cmd)
+        else:
+            cli_help.print_help()
+            return 0
+    allowed = set(cli_help.COMMAND_NAMES) | set(MODULES) | SPECIAL | {'shell'}
+    if cmd not in allowed and not cmd.startswith('-'):
+        hint = cli_help.suggest(cmd)
+        print('错误: 未知命令 "%s"' % cmd, file=sys.stderr)
+        if hint:
+            print('你是不是想运行: sportrun %s' % hint, file=sys.stderr)
+        print('输入 help 查看命令列表；例如 sportrun db info / sportrun detect。', file=sys.stderr)
         return 2
-    read_only = argv[0].lstrip('-') in ('detect', 'help', '--help', '-h', '-help', 'flows', 'stages', 'guide')
+    if cmd.startswith('-') and cmd not in _AUTOFLOW_FLAGS:
+        print('用法错误（sportrun）: 未知选项: %s' % cmd, file=sys.stderr)
+        print('输入 help 查看命令列表。', file=sys.stderr)
+        return 2
+    read_only = cmd.lstrip('-') in ('detect', 'help', 'flows', 'guide', 'version')
+    if '--dry-run' in rest:
+        read_only = True  # dry-run 只读：不做数据库迁移等写操作
     if startup:
         try:
             from . import db as dbmod
@@ -199,34 +259,37 @@ def dispatch(argv, startup=True):
             sys.modules['sportrun.runner'].reload_config()
         except Exception:
             pass
-    if argv[0] == 'shell':
+    if cmd == 'shell':
         from . import shell
-        return shell.main(argv[1:])
-    if argv[0] in ('flows', 'stages'):
-        from . import shell
-        shell.print_flows()
-        return 0
-    if argv[0].startswith('-'):
+        return shell.main(rest)
+    if cmd.startswith('-'):
+        if cmd not in _AUTOFLOW_FLAGS:
+            print('用法错误（sportrun）: 未知选项: %s' % cmd, file=sys.stderr)
+            print('输入 help 查看命令列表。', file=sys.stderr)
+            return 2
         from . import autoflow as auto
         try:
             return auto.main(['auto'] + argv) or 0
         except SystemExit as e:
-            return int(e.code or 0)
-    if argv[0] in ('auto', 'init', 'status', 'guide'):
+            return _exit_code(e)
+    if cmd in ('auto', 'init', 'status', 'guide'):
         from . import autoflow as auto
         try:
             return auto.main(argv) or 0
         except SystemExit as e:
-            return int(e.code or 0)
-    cmd = argv[0]
-    rest = argv[1:]
-    if cmd == 'trace':
-        rest = ['--trace']
+            return _exit_code(e)
+    if cmd not in MODULES:
+        print('未知命令: %s' % cmd)
+        print('输入 help 查看命令列表。')
+        return 2
     import importlib
     try:
         mod = importlib.import_module('sportrun.' + MODULES[cmd])
+    except SystemExit as e:
+        print('命令加载失败（可能是依赖缺失）: %s' % getattr(e, 'code', e), file=sys.stderr)
+        return 3
     except Exception as e:
-        print('命令加载失败（可能是依赖缺失）: %s' % e)
+        print('命令加载失败（可能是依赖缺失）: %s' % e, file=sys.stderr)
         return 3
     old_argv = sys.argv
     try:
@@ -235,9 +298,9 @@ def dispatch(argv, startup=True):
         sys.argv = [cmd] + rest
         return mod.main() or 0
     except SystemExit as e:
-        return int(e.code or 0)
+        return _exit_code(e)
     except Exception as e:
-        print('命令执行异常: %s' % e)
+        print('命令执行异常: %s' % e, file=sys.stderr)
         return 1
     finally:
         sys.argv = old_argv

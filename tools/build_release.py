@@ -78,7 +78,7 @@ def assemble(version):
     install_tasks = ROOT / 'scripts' / 'install_tasks.ps1'
     if install_tasks.exists():
         shutil.copy2(install_tasks, rel / 'scripts' / 'install_tasks.ps1')
-    package_docs = ('README.md', 'USAGE.md', '部署指南.md', '数据库.md', 'ARCHITECTURE.md',
+    package_docs = ('README.md', 'USAGE.md', 'CLI.md', '部署指南.md', '数据库.md', 'ARCHITECTURE.md',
                     '接口清单.md', 'SERVER_VISIBLE.md', 'PRIVACY_AND_TRACES.md',
                     'OPSEC_MATRIX.md', '安全测试报告.md', '已知剩余风险与待办.md',
                     '程序依赖与已知问题清单.md')
@@ -94,7 +94,8 @@ def assemble(version):
         src = ROOT / name
         if src.exists():
             shutil.copy2(src, rel / name)
-    shutil.copy2(ROOT / 'release_readme.txt', rel / 'README.txt')
+    readme_text = (ROOT / 'release_readme.txt').read_text(encoding='utf-8')
+    (rel / 'README.txt').write_text('版本: v%s\n\n%s' % (version, readme_text), encoding='utf-8')
 
     files = sorted(p for p in rel.rglob('*') if p.is_file())
     lines = ['%s  %s' % (sha256(p), p.relative_to(rel).as_posix()) for p in files]
@@ -118,7 +119,7 @@ def verify(rel, zpath):
                 'config/trajectory_template.json', 'data/sportrun_endpoints.json',
                 'tools/cdp_wxlogin.js', 'tools/WMPFDEBUGGER_PIN.json',
                 'scripts/run_health.cmd', 'scripts/run_morning.cmd', 'scripts/install_tasks.ps1',
-                'docs/README.md', 'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
+                'docs/README.md', 'docs/CLI.md', 'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
                 'README.txt', 'SHA256SUMS.txt', 'LICENSE']
     missing = [r for r in required if not (rel / r).exists()]
     if missing:
@@ -153,6 +154,11 @@ def main(argv=None):
     pyproject = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
     if ('version = "%s"' % version) not in pyproject:
         raise SystemExit('版本不一致：__init__=%s，pyproject 未同步' % version)
+    notes = (ROOT / 'release_notes.md').read_text(encoding='utf-8')
+    m = re.search(r'^## SportRun Toolkit v([0-9.]+)', notes, re.M)
+    if not m or m.group(1) != version:
+        raise SystemExit('版本不一致：__init__=%s，release_notes 最新版本=%s'
+                         % (version, m.group(1) if m else '(缺失)'))
     print('版本:', version)
     if not args.skip_build:
         build_exe()

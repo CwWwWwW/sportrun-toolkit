@@ -1,7 +1,7 @@
 # 使用手册（USAGE）
 
-> 启动词：`sportrun`。进入界面后，后续命令**不再携带 sportrun 前缀**。
-> 外部一次性执行仍兼容：`sportrun db info`、`sportrun detect`。
+> 启动词：`sportrun`。进入界面后命令**不需要再写 sportrun 前缀**。
+> 一次性执行：`sportrun <命令> [子命令] [选项]`。命令模板、旧写法对照、退出码与模板来源见 [CLI 参考](CLI.md)。
 
 ## 0. 进入 / 退出
 
@@ -12,13 +12,13 @@ sportrun
 进入后：
 
 ```text
--help      分级命令菜单
+help       命令列表（等价 --help / -help / -h / ?）
 help db    查看 db 命令详情
 flows      查看跨阶段操作流程
-exit       退出
+exit       退出（也可 quit / q / 退出）
 ```
 
-命令写错不会退出界面；会提示返回码和帮助入口。
+命令写错不会退出界面；用法错误会以中文提示返回码与帮助入口。帮助/版本是纯输出路径，不会建库。
 
 ## 1. 首次使用 / 环境重建
 
@@ -26,37 +26,35 @@ exit       退出
 detect              检测全部对象（只读）
 repair              修复可自动处理的问题
 repair --yes        允许计划任务/日志清理等有副作用动作
-bootstrap --check   检查运行环境
-bootstrap           一键补齐依赖/WMPFDebugger/key
+bootstrap check     检查运行环境
+bootstrap run       一键补齐依赖/WMPFDebugger/key（省略子命令=run）
 init                首次配置向导（校区/配速/里程）
+creds sync          检测当前微信凭据并录入/切换账号
 ```
 
-推荐顺序：
+推荐顺序：`init -> detect -> repair --yes -> db init -> creds sync -> run check -> run start`。
 
-```text
-detect -> repair -> db init -> creds -> run --check -> run --run
-```
-
-跨阶段说明：`detect/repair` 同时影响运行环境、账号凭据和数据库；修完后要再 `detect` 复核。
+`detect/repair` 同时影响运行环境、账号凭据和数据库；修完后要再 `detect` 复核。
 
 ## 2. 日常跑步
 
 ```text
-run --check         检查时间窗/学期/跑道（可加 --mask 打码账号）
-run --run           立即执行健康跑
-run --auto          健康跑等待窗口模式（只做健康跑）
+run check           检查时间窗/学期/跑道（可加 --mask 打码账号）
+run start           立即执行健康跑
+run auto            等待时间窗后自动执行（只做健康跑）
 auto                按当前时间自动选择晨跑/健康跑/等待窗口
-status              查看窗口、账号、审计、记录状态（可加 --mask 打码账号）
-verify --compare    与服务端记录核对
+status              查看窗口、账号、审计、记录状态（可加 --mask）
+verify compare      与服务端记录核对
 ```
 
 晨跑：
 
 ```text
-morning --watch     值守；本人到现场刷卡后自动完成
+morning watch       值守；本人到现场刷卡后自动完成
+morning test        只读探测，不创建记录
 ```
 
-限制：晨跑必须本人在 07:00-07:45 刷校园卡，软件无法伪造；健康跑同一时段通常仅一次有效。
+限制：晨跑必须本人在 07:00-07:45 刷校园卡，软件无法伪造；健康跑同一时段通常仅一次有效。旧写法 `run --check / --run / --auto`、`morning --watch`、`verify --compare` 继续兼容。
 
 ## 3. 账号数据库
 
@@ -70,57 +68,28 @@ db list                              账号列表（默认完整 openid/userid�
 db list --mask                       打码显示 openid/userid（--show-secret 兼容旧用法）
 db subdbs                            列出分库
 db show --account 别名               账号详情 + 状态 + 跑步记录（可加 --mask 打码）
+db set --account 别名 --field k=v    修改一项或多项数据
+db create --name 新分库 / db rename --old A --new B
+db transfer --account 别名 --from A --to B [--field ...]
+db export --out data/backup.json / db import-json --in data/backup.json
+db query --sql "SELECT ..."          只读 SQL 查询
+db active --account 别名             切换当前账号
 ```
 
-旧版账号列表/详情（数据库会自动同步；默认完整显示 openid/userid）：
+旧版账号命令（数据库会自动同步；默认完整，`account show/list --mask` 可打码）：`account show|list|set|use|import|delete`。
 
-```text
-account show                         当前账号（默认完整）
-account show --mask                  打码显示 openid/userid
-account list                         已保存账号列表（默认完整）
-account list --mask                  打码显示 openid/userid
-```
-
-参数说明：账号信息默认完整显示；`db list`、`db show`、`account list/show`、`creds`、`status`、`run --check` 均可加 `--mask` 打码；`db list --show-secret` 为兼容旧参数（默认已完整，与 `--mask` 同时给出时以 `--mask` 为准）。日志与审计仍自动脱敏。
-
-修改一项或多项：
-
-```text
-db set --account 别名 --field alias=新名 --field status.enabled=0
-```
-
-创建/重命名分库：
-
-```text
-db create --name 新分库
-db rename --old 旧名 --new 新名
-```
-
-转移/导入（可指定字段）：
-
-```text
-db transfer --account 别名 --from 源库 --to 目标库
-db transfer --account 别名 --from 源库 --to 目标库 --field alias --field note
-db import --from master --to 目标库 --account 别名1,别名2
-```
-
-查询/切号：
-
-```text
-db query --db master --sql "SELECT openid,alias,enabled FROM accounts"
-db active --account 别名
-```
+参数说明：账号信息默认完整显示；`db list`、`db show`、`account list/show`、`creds`、`status`、`run check`、`auto` 均可加 `--mask` 打码；`db list --show-secret` 为兼容旧参数（与 `--mask` 同给时以 `--mask` 为准）。日志与审计仍自动脱敏。
 
 ## 4. 多账号跑步
 
 ```text
 db info
-multi --task health --accounts all --dry-run
-multi --task health --accounts 别名1,别名2 --yes
+multi plan --accounts all
+multi run --accounts 别名1,别名2 --yes
 status
 ```
 
-程序会校验当前 PC 微信 openid 与目标账号：不一致时跳过或提示人工切换微信。程序无法自动切换 PC 微信登录。
+程序会校验当前 PC 微信 openid 与目标账号：不一致时跳过或提示人工切换微信。程序无法自动切换 PC 微信登录。旧写法 `multi --task health --accounts all --dry-run` 继续兼容。
 
 ## 5. 迁移 / 备份
 
@@ -136,25 +105,23 @@ db check
 
 ```text
 detect / repair              环境与对象维护
-privacy --check              检查 ACL/日志/痕迹
-privacy --harden             收紧配置/账号文件权限
-privacy --scrub --days 14    脱敏并清理旧日志
-opsec --audit-verify         验证审计链
-opsec --purge                清理本机痕迹（危险，确认后执行）
+privacy check                检查 ACL/日志/痕迹
+privacy harden               收紧配置/账号文件权限
+privacy scrub --days 14      脱敏并清理旧日志
+opsec verify                 验证审计链
+opsec purge                  清理本机痕迹（危险，确认后执行）
 ```
 
 ## 7. 排错
 
 ```text
-status -> detect -> repair -> detect -> api --smoke
+status -> detect -> repair -> detect -> api smoke
 db check
 ```
 
-常见问题：
-
 | 现象 | 处理 |
 |---|---|
-| 缺少凭据/key | `detect` 定位；`creds` 补微信凭据；`bootstrap` 重建 |
+| 缺少凭据/key | `detect` 定位；`creds sync` 补微信凭据；`bootstrap check` 后 `bootstrap run` 重建 |
 | 000012 有未结束跑步 | `detect api` 查看；按提示清理残留 |
 | 微信身份不一致 | 人工把 PC 微信切到目标账号，再运行 |
 | 数据库警告 | `db check`；迁移前先 `db export` |
@@ -167,10 +134,11 @@ db check
 ```powershell
 sportrun db info
 sportrun detect config db
-sportrun run --check
-sportrun multi --task health --accounts all --dry-run
+sportrun run check
+sportrun multi plan --accounts all
+sportrun help db
 ```
 
-计划任务/脚本建议使用显式命令（例如 `run --auto`），不要依赖裸启动的交互界面。数据库和日志默认在程序目录，可用 `SPORTRUN_DB_DIR` 重定向数据库。
+计划任务/脚本建议使用显式子命令（例如 `run auto`，或显式 `run start`），不要依赖裸启动的交互界面。数据库和日志默认在程序目录，可用 `SPORTRUN_DB_DIR` 重定向数据库。
 
-更多：`db --help`、`detect --help`、`repair --help`；跨阶段流程输入 `flows`。
+更多：`help <命令>` / `<命令> --help`；退出码：0 成功、1 运行失败、2 用法错误、3 命令加载失败、130 中断。

@@ -16,12 +16,25 @@
 
 ## 功能
 
-- **交互式 CLI**：启动 `sportrun` 进入命令界面，之后无需重复输入前缀；内置分级 `-help` 与跨阶段流程引导。
+- **交互式 CLI**：启动 `sportrun` 进入命令界面，之后无需重复输入前缀；内置 `help` 命令列表与跨阶段流程引导，命令结构参考 ruff/uv/cargo/git 的官方帮助模板。
 - **跑步自动化**：健康跑按时间窗执行；晨跑值守需本人现场刷校园卡，程序不能伪造。
 - **账号数据库**：主库 + 独立分库，自动建库/归档，支持增删改查、字段级转移、导入导出与一致性检查。
 - **多账号执行**：自动检测或指定账号，逐账号执行；程序会校验当前 PC 微信身份，拒绝跨账号错配。
 - **环境自检/重建**：`detect` / `repair` 统一检测与修复，`bootstrap` 补齐运行环境。
 - **隐私与安全**：配置权限收紧、日志脱敏、设备指纹一致性、审计链校验。
+
+## 命令行结构
+
+命令模板参考主流 CLI（ruff / uv / cargo / git 的 `用法 / 命令 / 选项 / 退出码` 结构），规范写法与旧参数兼容：
+
+```text
+sportrun                        启动交互界面（交互内命令不需要前缀）
+sportrun <命令> [子命令] [选项]  一次性执行
+sportrun help [命令]            查看帮助（等价 <命令> --help）
+sportrun --version              查看版本（-V 只打版本号）
+```
+
+规范子命令示例：`run check`、`morning watch`、`bootstrap check`、`multi plan --accounts all`。旧写法（`run --check` 等）继续兼容，完整命令、旧写法对照、退出码、模板来源与版本对齐见 [CLI 参考](docs/CLI.md)。
 
 ## 安装
 
@@ -54,15 +67,15 @@ detect                 检测环境；有失败项运行 repair
 auto                   按当前时间自动选择晨跑/健康跑/等待窗口
 repair --yes           修复可自动处理的问题
 db init                首次创建账号主库并迁移旧数据
-creds                  检测当前微信并录入/切换账号
-run --check            检查跑步时间窗
-run --run              立即执行健康跑
--help                  查看分级命令菜单
+creds sync             检测当前微信并录入/切换账号
+run check              检查跑步时间窗
+run start              立即执行健康跑
+help                   查看命令列表（help <命令> 看详情）
 flows                  查看首次使用/重建/换号/多账号/迁移流程
 exit                   退出
 ```
 
-也可以一次性执行：`sportrun db info`、`sportrun detect`、`sportrun run --check`。
+也可以一次性执行：`sportrun db info`、`sportrun detect`、`sportrun run check`。
 
 ## 常用命令
 
@@ -71,12 +84,10 @@ exit                   退出
 | 环境诊断 / 修复 | `detect` / `repair --yes` |
 | 账号数据库 | `db info` / `db list` / `db show --account 别名`（默认完整，加 `--mask` 打码） |
 | 分库与迁移 | `db create` / `db transfer` / `db export` / `db import-json` |
-| 多账号跑步 | `multi --task health --accounts all --dry-run` |
-| 全自动 / 状态 | `auto` / `status` / `verify --compare` |
+| 多账号跑步 | `multi plan --accounts all` / `multi run --accounts all --yes` |
+| 全自动 / 状态 | `auto` / `status` / `verify compare` |
 
-账号信息默认完整显示（openid/userid）；需要打码用 `db list --mask` / `account list|show --mask`，`--show-secret` 仅兼容旧用法。日志与审计仍自动脱敏。
-
-账号信息默认完整显示；`db list` / `db show` / `account list/show` / `creds` / `status` / `run --check` 可加 `--mask` 打码。完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)。
+账号信息默认完整显示（openid/userid）；`db list` / `db show` / `account list/show` / `creds` / `status` / `run check` 可加 `--mask` 打码（`--show-secret` 仅兼容旧用法）。日志与审计仍自动脱敏。完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)，命令模板与旧写法对照见 [CLI 参考](docs/CLI.md)。
 
 ## 使用前提与限制
 

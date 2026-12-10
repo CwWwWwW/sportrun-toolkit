@@ -56,8 +56,8 @@ def main(argv=None):
         return 0
     unknown = [a for a in args if a]
     if unknown:
-        print('未知参数: %s' % ' '.join(unknown))
-        print(KEYS_USAGE)
+        print('错误: 未知参数: %s' % ' '.join(unknown), file=sys.stderr)
+        print(KEYS_USAGE, file=sys.stderr)
         return 2
     unpacked = {}
     for f, ver in find_latest(APPID):

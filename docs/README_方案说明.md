@@ -39,16 +39,16 @@ PC 微信里直接运行该小程序不可行：小程序代码检测 platform�
     cd C:\Users\PC\Documents\deepseek-harness\default-workspace\sportrun
 
     # 查看时间窗 / 学期进度 / 两校区跑道配置
-    sportrun run --check
+    sportrun run check
 
     # 试运行（只打印将要发送的数据）
-    sportrun run --run --dry-run
+    sportrun run start --dry-run
 
     # 立即执行一次（必须在健康跑时间窗内）
-    sportrun run --run --campus wenxiang --pace 6:00 --km 1.52
+    sportrun run start --campus wenxiang --pace 6:00 --km 1.52
 
     # 自动等待进入当天时间窗后执行（推荐给计划任务）
-    sportrun run --auto --campus wenxiang
+    sportrun run auto --campus wenxiang
 
 - --campus wenxiang 文翔路校区（lineId 1833338938089000960，打卡点 338/339/340/341）；--campus shangchuan 上川路校区（lineId 1833346527296212992，打卡点 342/343/344/345）。请按实际所在校区选择。
 - --pace 模拟配速，男生允许 3:00-8:00 /km，默认 6:00。

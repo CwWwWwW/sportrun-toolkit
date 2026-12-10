@@ -197,8 +197,8 @@ def main(argv=None):
     allowed = {'--watch', '--test', '--now'}
     unknown = [a for a in args if a not in allowed]
     if unknown:
-        print('未知参数: %s' % ' '.join(unknown))
-        print(MORNING_USAGE)
+        print('错误: 未知参数: %s' % ' '.join(unknown), file=sys.stderr)
+        print(MORNING_USAGE, file=sys.stderr)
         return 2
     mode = 'watch'
     if '--test' in args:

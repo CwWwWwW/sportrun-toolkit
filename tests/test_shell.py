@@ -17,19 +17,19 @@ def _feed(lines, monkeypatch):
 def test_help_menu_external(capsys):
     assert cli.main(['-help']) == 0
     out = capsys.readouterr().out
-    assert 'SportRun CLI 命令菜单' in out
-    assert '0. 首次使用 / 重建环境' in out
-    assert '2. 账号 / 数据库' in out
-    assert 'db export --out data/backup.json' in out
-    assert '跨阶段说明' in out
+    assert '用法:' in out and '命令:' in out
+    assert '[快速开始]' in out and '[数据库与账号]' in out
+    assert 'run' in out and 'db' in out
+    assert '退出码' in out
 
 
 def test_help_command_detail(capsys):
     assert cli.main(['-help', 'db']) == 0
     out = capsys.readouterr().out
-    assert '[账号数据库] db' in out
-    assert '跨阶段' in out
-    assert '相关命令' in out
+    assert 'sportrun db' in out
+    assert '子命令:' in out
+    assert '示例:' in out
+    assert '相关命令:' in out
 
 
 def test_bare_cli_launches_shell(monkeypatch):
@@ -63,8 +63,8 @@ def test_shell_help_and_continue_after_error(monkeypatch, capsys):
     assert shell.main([]) == 0
     out = capsys.readouterr().out
     assert '命令返回码: 2' in out
-    assert 'SportRun CLI 命令菜单' in out
-    assert '[跑步] run' in out
+    assert '用法:' in out and '命令:' in out
+    assert 'sportrun run' in out
     assert '再见' in out
 
 
@@ -98,7 +98,7 @@ def test_shell_flows_and_help_db_info(monkeypatch, capsys):
     assert shell.main([]) == 0
     out = capsys.readouterr().out
     assert '跨阶段操作流程' in out
-    assert '[账号数据库] db' in out
+    assert 'sportrun db' in out
 
 def test_dispatch_unknown_and_guide_do_not_write_db(monkeypatch):
     calls = []
@@ -127,10 +127,9 @@ def test_dispatch_shell_help_no_db(monkeypatch):
 
 def test_dispatch_reloads_runner_config(monkeypatch):
     import sportrun.runner as runner
-    from sportrun import cli, shell
-    monkeypatch.setitem(cli.__dict__, 'MODULES', dict(cli.MODULES))
+    from sportrun import cli
     called = []
     monkeypatch.setattr(runner, 'reload_config', lambda: called.append(True))
-    monkeypatch.setattr(shell, 'print_flows', lambda: None)
-    assert cli.dispatch(['flows'], startup=False) == 0
+    monkeypatch.setattr('sportrun.db.main', lambda: 0)
+    assert cli.dispatch(['db', 'info'], startup=False) == 0
     assert called == [True]

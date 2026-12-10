@@ -7,12 +7,13 @@ from sportrun import autoflow, cli, morning, opsec
 def test_cli_help_and_version(capsys):
     assert cli.main(['--help']) == 0
     out = capsys.readouterr().out
-    assert 'SportRun CLI 命令菜单' in out
-    assert 'db info' in out
-    assert 'run --check' in out
+    assert '用法:' in out and '命令:' in out
+    assert 'db' in out and 'run' in out and 'help' in out
     assert cli.main(['--version']) == 0
     out = capsys.readouterr().out
-    assert 'sportrun-toolkit' in out
+    assert out.strip().startswith('sportrun ')
+    assert cli.main(['version']) == 0
+    assert capsys.readouterr().out.strip().startswith('sportrun ')
 
 
 def test_cli_morning_help_returns_fast(monkeypatch, capsys):
@@ -20,15 +21,15 @@ def test_cli_morning_help_returns_fast(monkeypatch, capsys):
     code = cli.main(['morning', '--help'])
     out = capsys.readouterr().out
     assert code == 0
-    assert 'sportrun morning --watch' in out
+    assert 'sportrun morning' in out and 'watch' in out
 
 
 def test_cli_morning_unknown_arg(monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['sportrun'])
     code = cli.main(['morning', '--bogus'])
-    out = capsys.readouterr().out
+    err = capsys.readouterr().err
     assert code == 2
-    assert '未知参数' in out
+    assert '未知参数' in err
 
 
 def test_cli_trace_maps_to_opsec_trace(monkeypatch):
@@ -103,10 +104,101 @@ def test_cli_argparse_unknown_flag_is_friendly(capsys):
 def test_keys_help_and_unknown_arg(capsys):
     assert cli.main(['keys', '--help']) == 0
     out = capsys.readouterr().out
-    assert '用法：sportrun keys' in out
+    assert 'sportrun keys' in out and '用法:' in out
     assert cli.main(['keys', '--bogus']) == 2
+    err = capsys.readouterr().err
+    assert '未知参数: --bogus' in err
+
+
+def test_cli_canonical_subcommands_map_to_flags(monkeypatch):
+    from sportrun import runner
+    captured = {}
+
+    def fake_main(argv=None):
+        captured['argv'] = list(sys.argv)
+        return 0
+
+    monkeypatch.setattr(runner, 'main', fake_main)
+    monkeypatch.setattr('sportrun.db.startup_check', lambda apply=True: {'warnings': []})
+    cases = {
+        ('run', 'check'): ['run', '--check'],
+        ('run', 'start'): ['run', '--run'],
+        ('run', 'auto'): ['run', '--auto'],
+    }
+    for argv, expected in cases.items():
+        captured.clear()
+        assert cli.main(list(argv)) == 0
+        assert captured['argv'] == expected
+
+
+def test_cli_help_is_pure_without_db(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr('sportrun.db.startup_check', lambda apply=True: calls.append(apply) or {'warnings': []})
+    assert cli.main(['bootstrap', '--help']) == 0
+    assert cli.main(['db', '--help']) == 0
+    assert cli.main(['run', '--help']) == 0
+    assert cli.main(['trace', '--help']) == 0
     out = capsys.readouterr().out
-    assert '未知参数: --bogus' in out
+    assert 'sportrun bootstrap' in out
+    assert calls == []
+    # db list --help 交给模块 argparse，但同样不跑 startup（不建库）
+    assert cli.main(['db', 'list', '--help']) == 0
+    assert calls == []
+
+
+def test_cli_help_miss_and_unknown_suggestion(capsys):
+    assert cli.main(['help', 'nosuchcmd']) == 2
+    err = capsys.readouterr().err
+    assert '没有找到命令' in err
+    assert cli.main(['dbb']) == 2
+    err = capsys.readouterr().err
+    assert '你是不是想运行: sportrun db' in err
+
+
+def test_cli_help_alias_trace(capsys):
+    assert cli.main(['help', 'trace']) == 0
+    out = capsys.readouterr().out
+    assert 'sportrun opsec' in out
+
+
+def test_legacy_help_and_version_aliases(capsys):
+    for args in (['-help'], ['--help'], ['-h'], ['help'], ['?']):
+        assert cli.main(args) == 0
+        assert '用法:' in capsys.readouterr().out
+    for args in (['-V'], ['--version'], ['version']):
+        assert cli.main(args) == 0
+        assert capsys.readouterr().out.strip().startswith('sportrun ')
+
+
+def test_cli_short_common_options(monkeypatch):
+    from sportrun import cli_help
+    assert cli_help.normalize_argv(['multi', 'run', '-y', '--accounts', 'all']) == ['multi', '--yes', '--accounts', 'all']
+    assert cli_help.normalize_argv(['repair', '-q', 'db']) == ['repair', '--quiet', 'db']
+    # -n 不映射为 --dry-run（避免与 uv/ripgrep/pipx 的 -n 语义冲突），保持原样
+    assert cli_help.normalize_argv(['run', '-n']) == ['run', '-n']
+    assert cli_help.normalize_argv(['db', 'list', '-n']) == ['db', 'list', '-n']
+
+
+def test_cli_conflicting_modes_are_usage_errors(capsys):
+    from sportrun import cli_help
+    for argv in (['run', '--check', '--run'], ['morning', '--watch', '--test'],
+                 ['verify', '--baseline', '--compare'], ['api', '--smoke', '--registry']):
+        try:
+            cli_help.normalize_argv(argv)
+        except cli_help.CliUsageError as exc:
+            assert '只能选一个' in str(exc)
+        else:
+            raise AssertionError('expected usage error: %r' % (argv,))
+    assert cli.main(['run', '--check', '--run']) == 2
+    err = capsys.readouterr().err
+    assert '只能选一个' in err
+
+
+def test_cli_two_level_help(capsys):
+    assert cli.main(['help', 'db', 'show']) == 0
+    out = capsys.readouterr().out
+    assert 'sportrun db' in out
+    assert 'show' in out and '--account' in out
 
 
 def test_interactive_argparse_errors_are_friendly(monkeypatch, capsys):

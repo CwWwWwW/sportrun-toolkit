@@ -47,6 +47,9 @@ def _save_cfg(cfg):
 
 
 def _accounts():
+    # 先只读判断主库是否存在，避免“dry-run 也建库”（read_snapshot 不写盘）
+    if not db.read_snapshot().get('exists'):
+        return []
     rows = db.list_accounts('master')
     if not rows:
         db.startup_check()

@@ -15,8 +15,9 @@
     ├── .github/workflows/ci.yml     # CI：ruff + pytest（离线，不触网）
     ├── .editorconfig  .gitignore
     ├── src/sportrun/                # 核心包（pip 安装 / python -m sportrun.cli）
-    │   ├── cli.py                   # 统一入口：交互式 shell + 一次性命令分发
-    │   ├── shell.py                 # 交互界面：无前缀命令、-help 菜单、flows 跨阶段引导
+    │   ├── cli.py                   # 统一入口：交互式 shell + 一次性命令分发（argparse 中文错误/prog 规范化）
+    │   ├── cli_help.py              # 命令注册表 + 帮助模板（参考 ruff/uv/cargo/git，见 docs/CLI.md）
+    │   ├── shell.py                 # 交互界面：无前缀命令、help 菜单、flows 跨阶段引导
     │   ├── autoflow.py              # 一键自动：窗口判断/等待/向导/状态/引导
     │   ├── config.py                # 配置加载（config/ 下合并 example + 真实配置）
     │   ├── api.py                   # 83 接口注册表驱动客户端（签名/无签名/查询/上传）
