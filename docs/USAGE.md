@@ -44,7 +44,8 @@ detect -> repair -> db init -> creds -> run --check -> run --run
 ```text
 run --check         检查时间窗/学期/跑道
 run --run           立即执行健康跑
-run --auto          按当前时间自动执行或等待窗口
+run --auto          健康跑等待窗口模式（只做健康跑）
+auto                按当前时间自动选择晨跑/健康跑/等待窗口
 status              查看窗口、账号、审计、记录状态
 verify --compare    与服务端记录核对
 ```

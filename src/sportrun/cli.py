@@ -38,6 +38,14 @@ USAGE = """SportRun CLI
 """
 
 
+MODULES = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verify',
+           'bootstrap': 'bootstrap', 'keys': 'keys', 'creds': 'credentials',
+           'account': 'accounts', 'doctor': 'doctor',
+           'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
+           'multi': 'multirun', 'repair': 'repair', 'detect': 'repair'}
+SPECIAL = {'shell', 'flows', 'stages', 'auto', 'init', 'status', 'guide'}
+
+
 def _prepare_io():
     try:
         if hasattr(sys.stdout, 'reconfigure') and not sys.stdout.isatty():
@@ -83,7 +91,18 @@ def dispatch(argv, startup=True):
         from . import __version__
         print('sportrun-toolkit %s' % __version__)
         return 0
-    read_only = argv[0].lstrip('-') in ('detect', 'help', '--help', '-h', '-help', 'flows', 'stages')
+    if argv[0] == 'shell' and len(argv) > 1 and _help_requested(argv[1:]):
+        try:
+            from . import shell
+            shell.print_menu()
+        except Exception:
+            print(USAGE)
+        return 0
+    if not argv[0].startswith('-') and argv[0] not in SPECIAL and argv[0] not in MODULES:
+        print('未知命令: %s' % argv[0])
+        print('输入 -help 查看分级命令菜单；例如 db info / detect / run --check。')
+        return 2
+    read_only = argv[0].lstrip('-') in ('detect', 'help', '--help', '-h', '-help', 'flows', 'stages', 'guide')
     if startup:
         try:
             from . import db as dbmod
@@ -92,6 +111,11 @@ def dispatch(argv, startup=True):
                 print('[db] 启动检查警告: %s' % '; '.join(report['warnings'][:3]), file=sys.stderr)
         except Exception as e:
             print('[db] 启动检查失败（不影响当前命令）: %s' % e, file=sys.stderr)
+    if 'sportrun.runner' in sys.modules:
+        try:
+            sys.modules['sportrun.runner'].reload_config()
+        except Exception:
+            pass
     if argv[0] == 'shell':
         from . import shell
         return shell.main(argv[1:])
@@ -107,20 +131,11 @@ def dispatch(argv, startup=True):
         return auto.main(argv) or 0
     cmd = argv[0]
     rest = argv[1:]
-    modules = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verify',
-               'bootstrap': 'bootstrap', 'keys': 'keys', 'creds': 'credentials',
-               'account': 'accounts', 'doctor': 'doctor',
-               'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
-               'multi': 'multirun', 'repair': 'repair', 'detect': 'repair'}
-    if cmd not in modules:
-        print('未知命令: %s' % cmd)
-        print('输入 -help 查看分级命令菜单；例如 db info / detect / run --check。')
-        return 2
     if cmd == 'trace':
         rest = ['--trace']
     import importlib
     try:
-        mod = importlib.import_module('sportrun.' + modules[cmd])
+        mod = importlib.import_module('sportrun.' + MODULES[cmd])
     except Exception as e:
         print('命令加载失败（可能是依赖缺失）: %s' % e)
         return 3

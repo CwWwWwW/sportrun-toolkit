@@ -125,6 +125,7 @@ NEXT_HINTS = {
 FLOWS = [
     ('首次使用', ['detect', 'repair', 'db init', 'creds', 'run --check', 'run --run']),
     ('环境重建', ['bootstrap --check', 'bootstrap', 'detect', 'repair --yes', 'detect']),
+    ('日常全自动', ['auto']),
     ('日常健康跑', ['run --check', 'run --run', 'verify --compare']),
     ('换微信账号', ['creds', 'db list', 'db active --account 别名', 'run --check', 'run --run']),
     ('多账号执行', ['db info', 'multi --dry-run', 'multi --yes', 'status', 'db show --account 别名']),
@@ -175,6 +176,7 @@ def _print_menu(stream=None):
 
 
 NEXT_HINTS.update({
+    'auto': '下一步：自动模式会按时间窗执行/等待；退出后可用 status 查看。',
     'flows': '流程包含多个阶段；可逐条执行，也可按推荐顺序复制命令。',
     'db info': '下一步：db list 查看账号，db subdbs 查看分库；迁移前先 db export。',
     'db list': '下一步：db show --account 别名 看详情；db active 切换；multi --dry-run 预演。',
@@ -199,9 +201,14 @@ def print_command_help(name, stream=None):
 
 def _print_command_help(name, stream=None):
     stream = stream or sys.stdout
-    key = name.strip().lower()
-    aliases = {'credentials': 'creds', 'database': 'db', 'debug': 'debugger'}
-    key = aliases.get(key, key)
+    raw = name.strip().lower()
+    aliases = {'credentials': 'creds', 'database': 'db'}
+    if raw in COMMANDS:
+        key = raw
+    elif raw:
+        key = aliases.get(raw.split()[0], raw.split()[0])
+    else:
+        key = ''
     if key in ('flows', 'stages'):
         print_flows(stream)
         return 0

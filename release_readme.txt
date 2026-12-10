@@ -2,7 +2,7 @@ SportRun 控制台（绿色版）
 
 1. 解压到可写目录（如 D:\sportrun，不要放 Program Files）。
 2. 双击 sportrun.exe / sportrun.cmd 进入交互界面；输入 -help 查看分级菜单，flows 查看跨阶段流程。
-3. 首次使用：输入 detect；有失败项输入 repair --yes。
+3. 首次使用：输入 detect；有失败项输入 repair --yes；auto 可按时间自动执行。
 4. 账号数据库：db info/check；多账号：multi。
 5. 迁移旧配置：把已有 config/sportrun.json、work/WMPFDebugger-main 放到解压目录对应位置。
 6. config/trajectory_template.json 已随包提供；缺失时会退回合成轨迹。

@@ -51,6 +51,7 @@ sportrun
 
 ```text
 detect                 检测环境；有失败项运行 repair
+auto                   按当前时间自动选择晨跑/健康跑/等待窗口
 repair --yes           修复可自动处理的问题
 db init                首次创建账号主库并迁移旧数据
 creds                  检测当前微信并录入/切换账号
@@ -71,7 +72,7 @@ exit                   退出
 | 账号数据库 | `db info` / `db list` / `db show --account 别名` |
 | 分库与迁移 | `db create` / `db transfer` / `db export` / `db import-json` |
 | 多账号跑步 | `multi --task health --accounts all --dry-run` |
-| 状态与核对 | `status` / `verify --compare` |
+| 全自动 / 状态 | `auto` / `status` / `verify --compare` |
 
 完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)。
 

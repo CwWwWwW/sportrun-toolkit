@@ -99,3 +99,38 @@ def test_shell_flows_and_help_db_info(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert '跨阶段操作流程' in out
     assert '[账号数据库] db' in out
+
+def test_dispatch_unknown_and_guide_do_not_write_db(monkeypatch):
+    calls = []
+
+    def fake_startup(apply=True):
+        calls.append(apply)
+        return {'warnings': []}
+    monkeypatch.setattr('sportrun.db.startup_check', fake_startup)
+    from sportrun import cli
+    assert cli.dispatch(['bogus'], startup=True) == 2
+    assert calls == []
+    # guide 只读启动检查，不建库
+    import sportrun.autoflow as autoflow
+    monkeypatch.setattr(autoflow, 'main', lambda argv: 0)
+    assert cli.dispatch(['guide'], startup=True) == 0
+    assert calls == [False]
+
+
+def test_dispatch_shell_help_no_db(monkeypatch):
+    calls = []
+    monkeypatch.setattr('sportrun.db.startup_check', lambda apply=True: calls.append(apply) or {'warnings': []})
+    from sportrun import cli
+    assert cli.dispatch(['shell', '-help'], startup=True) == 0
+    assert calls == []
+
+
+def test_dispatch_reloads_runner_config(monkeypatch):
+    import sportrun.runner as runner
+    from sportrun import cli, shell
+    monkeypatch.setitem(cli.__dict__, 'MODULES', dict(cli.MODULES))
+    called = []
+    monkeypatch.setattr(runner, 'reload_config', lambda: called.append(True))
+    monkeypatch.setattr(shell, 'print_flows', lambda: None)
+    assert cli.dispatch(['flows'], startup=False) == 0
+    assert called == [True]

@@ -1,19 +1,22 @@
-## SportRun Toolkit v0.4.0
+## SportRun Toolkit v0.4.1
 
-### 交互式 CLI
-- 输入 `sportrun` 直接进入交互界面，之后命令不再需要 sportrun 前缀；
-- `sportrun <命令>` 一次性执行仍兼容，计划任务脚本继续使用显式 `run --auto`；
-- `-help` / `help <命令>` 分级菜单，`flows` 查看首次使用/重建/换号/多账号/迁移等跨阶段流程；
-- 每条命令执行后给出下一步提示；未知命令/空输入不会退出界面，Ctrl+C 可中断当前命令；
-- `sportrun flows` 可在外部直接查看跨阶段流程。
+### 修复（基于交互式 CLI 审计）
+- 同一交互会话内执行 `creds` / `db active` / `config` 变更后，下一条跑步/状态命令会重新加载 runner 配置，避免沿用上一账号身份；
+- 交互命令分词支持未加引号的 Windows 路径（保留反斜杠），SQL 引号正常；
+- 入口统一非 TTY 输出 UTF-8，重定向/管道日志不再 GBK/UTF-8 混合；
+- `-help`/`help`/`flows`/`guide`/未知命令不再无谓创建数据库；`shell -help` 直接显示帮助；
+- `help db info` 等多词帮助会落到 `db` 帮助，不再报找不到；
+- 修正 `run --auto` 与 `auto` 的说明：`auto` 按时间自动选择晨跑/健康跑/等待，`run --auto` 只做健康跑等待。
 
-### GitHub 主页与文档
-- README 精简为介绍、功能、安装、快速开始、核心命令、限制与许可；
-- 命令改为可复制代码块，不再堆砌全部命令；
-- 文档统一从 `docs/README.md` 索引进入，主页只保留使用手册/文档索引入口；
-- 部署指南、使用手册、发布说明同步交互式 CLI 用法。
+### 文档 / 发布
+- README 精简为介绍、功能、安装、快速开始、常用命令、限制与许可；文档统一从 docs/README.md 索引进入；
+- 发布包补齐索引文档与根目录实测结论，文档索引链接全部有效；
+- 更新部署指南、使用手册、发布说明的交互式 CLI 用法。
 
 ### 验证
-- pytest 通过（含 shell/CLI 菜单/一次性兼容测试）；ruff 全绿；
-- 真实交互式管道测试：`db info`、`db list`、`help`、`flows`、未知命令后继续、exit；
-- 打包 exe 冒烟：交互启动、一次性命令、版本。
+- pytest 全绿，ruff 全绿；
+- 源码/exe 交互启动、无前缀命令、`-help`/`flows`、一次性兼容、Windows 路径导出、UTF-8 重定向均实测；
+- 发布包 SHA256SUMS 校验通过。
+### 构建校验
+- 版本：v0.4.1；pytest 134 passed；ruff 全绿；
+- 产物 SHA256：ddba76c9038a6f3168ad2bdb9b07898f9e23f3b343460c36f99fea1ce800f7ca
