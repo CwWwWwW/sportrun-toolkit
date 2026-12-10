@@ -209,7 +209,7 @@ def cmd_show(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='账号查看/切换/导入（仅限本人有权限的测试账号）')
+    ap = argparse.ArgumentParser(prog='sportrun account', description='账号查看/切换/导入（仅限本人有权限的测试账号）')
     sub = ap.add_subparsers(dest='cmd')
     p_show = sub.add_parser('show', help='查看当前账号（默认完整显示）')
     p_show.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')

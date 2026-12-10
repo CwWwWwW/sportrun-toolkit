@@ -220,7 +220,7 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='检测/同步当前登录微信的凭据')
+    ap = argparse.ArgumentParser(prog='sportrun creds', description='检测/同步当前登录微信的凭据')
     ap.add_argument('--sync', action='store_true', help='检测并同步（默认行为）')
     ap.add_argument('--detect', '--dry-run', dest='detect', action='store_true',
                     help='只检测并打印，不写文件')

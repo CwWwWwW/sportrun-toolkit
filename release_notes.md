@@ -1,3 +1,16 @@
+## SportRun Toolkit v0.4.5
+
+### 修复
+- 参数错误统一为中文友好提示：缺少必需参数、未知参数、取值无效、缺少值等不再直接输出 argparse 英文 usage/error；
+- 所有 CLI 子命令显式设置友好 prog（如 `sportrun db delete`），不再出现 `python.exe ...` 启动器前缀；
+- `keys` 支持 `--help`，未知参数返回 rc=2（此前会直接执行提取）；
+- `bootstrap` 在 `tools/WMPFDEBUGGER_PIN.json` 缺失时不再抛 NameError，改为清晰中文提示；
+- `-help` 输出中的 usage 同样使用 `sportrun ...` 友好名称。
+
+### 构建校验
+- 版本：v0.4.5；pytest 144 passed；ruff 全绿；
+- 产物 SHA256：35dc80c0bdf21506c5f458f08e668fb59dc61b613398cf3357d6b22eb3a1f1fc
+
 ## SportRun Toolkit v0.4.4
 
 ### 行为调整

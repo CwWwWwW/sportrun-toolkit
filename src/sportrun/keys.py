@@ -13,6 +13,10 @@ from . import privacy
 APPID = 'wx38e861eeabefe867'
 CACHE = Path(os.environ.get('APPDATA', '')) / 'Tencent/xwechat/radium/users'
 CFG_PATH = ROOT / 'config/sportrun.json'
+KEYS_USAGE = '''从本机微信缓存重新提取签名 key（只读本地缓存，不联网）。
+
+用法：sportrun keys [--help]
+说明：读取 %s，提取 datakey/linekey/schoolkey，变化时更新 config/sportrun.json。''' % CACHE
 
 
 def find_latest(prefix):
@@ -46,6 +50,15 @@ def unpack_js(wxapkg_path):
 
 
 def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if any(a in ('-h', '--help', 'help') for a in args):
+        print(KEYS_USAGE)
+        return 0
+    unknown = [a for a in args if a]
+    if unknown:
+        print('未知参数: %s' % ' '.join(unknown))
+        print(KEYS_USAGE)
+        return 2
     unpacked = {}
     for f, ver in find_latest(APPID):
         p, js = unpack_js(f)

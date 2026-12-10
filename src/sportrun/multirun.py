@@ -322,7 +322,7 @@ def _classify_failure(last, rc):
     return ('ok' if rc == 0 else 'failed'), ''
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='多账号遍历执行跑步任务')
+    ap = argparse.ArgumentParser(prog='sportrun multi', description='多账号遍历执行跑步任务')
     ap.add_argument('--task', choices=['health', 'morning'], default='')
     ap.add_argument('--accounts', default='', help='all 或别名/openid 逗号分隔')
     ap.add_argument('--campus', default='')

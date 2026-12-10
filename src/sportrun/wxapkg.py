@@ -126,7 +126,7 @@ def cmd_pack(a):
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(prog='sportrun wxapkg')
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("unpack"); p.add_argument("input"); p.add_argument("outdir"); p.add_argument("--appid", default=""); p.set_defaults(f=cmd_unpack)
     p = sub.add_parser("decrypt"); p.add_argument("input"); p.add_argument("output"); p.add_argument("--appid", required=True); p.set_defaults(f=cmd_decrypt)

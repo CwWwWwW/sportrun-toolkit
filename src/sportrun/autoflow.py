@@ -334,7 +334,9 @@ def init_wizard(opts):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='sportrun 一键自动模式 / 初始化 / 状态 / 引导')
+    raw = list(sys.argv[1:] if argv is None else argv)
+    sub = raw[0] if raw and raw[0] in ('auto', 'init', 'status', 'guide') else 'auto'
+    ap = argparse.ArgumentParser(prog='sportrun ' + sub, description='sportrun 自动模式 / 初始化 / 状态 / 引导')
     ap.add_argument('command', nargs='?', default='auto', choices=['auto', 'init', 'status', 'guide'])
     ap.add_argument('--campus', default=None)
     ap.add_argument('--pace', default=None)
@@ -346,7 +348,7 @@ def main(argv=None):
     ap.add_argument('--install-tasks', action='store_true', help='init 时安装计划任务')
     ap.add_argument('--offline', action='store_true', help='status 不联网')
     ap.add_argument('--mask', action='store_true', help='打码显示 status/auto 的账号 openid/userid（默认完整）')
-    args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    args = ap.parse_args(raw)
     if args.command == 'guide':
         return guide()
     if args.command == 'init':

@@ -1344,7 +1344,7 @@ def _mask_identity(obj):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='账号数据库管理（主库+分库）')
+    ap = argparse.ArgumentParser(prog='sportrun db', description='账号数据库管理（主库+分库）')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('init', help='创建主库/目录')
     sub.add_parser('info', help='查看主库与分库概览')

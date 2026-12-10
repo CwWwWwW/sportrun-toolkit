@@ -267,7 +267,7 @@ def trace_report(api=None, egress=False):
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description='OPSEC：指纹一致性/审计链/痕迹清理/指纹报告')
+    ap = argparse.ArgumentParser(prog='sportrun opsec', description='OPSEC：指纹一致性/审计链/痕迹清理/指纹报告')
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--fix-profile', nargs='?', const='xiaomi-m2012k11ac')
     ap.add_argument('--audit-verify', action='store_true')

@@ -29,7 +29,7 @@ def snapshot():
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(prog='sportrun verify')
     ap.add_argument('--baseline', action='store_true', help='保存跑前基线')
     ap.add_argument('--compare', action='store_true', help='与最近基线对比')
     ap.add_argument('--watch', type=int, default=0, help='轮询间隔秒数，检测到有效次数变化即退出')

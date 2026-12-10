@@ -274,7 +274,7 @@ def smoke(api):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(prog='sportrun api')
     ap.add_argument('--config')
     ap.add_argument('--smoke', action='store_true')
     ap.add_argument('--registry', action='store_true')

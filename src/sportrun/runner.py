@@ -987,7 +987,7 @@ def cmd_check(campus, mask=False):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(prog='sportrun run')
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--run', action='store_true')
     ap.add_argument('--auto', action='store_true')

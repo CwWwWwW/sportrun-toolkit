@@ -6,6 +6,8 @@
   sportrun <命令> ...   一次性执行（兼容旧用法）
   sportrun -help        查看分级命令菜单
 """
+import argparse
+import re
 import sys
 
 USAGE = """SportRun CLI
@@ -46,7 +48,88 @@ MODULES = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verif
 SPECIAL = {'shell', 'flows', 'stages', 'auto', 'init', 'status', 'guide'}
 
 
+_FRIENDLY_ARGPARSE_INSTALLED = False
+_PROG_DROP = {'python.exe', 'python', 'py', '-m', 'sportrun.cli', 'sportrun.exe', 'sportrun', 'cli.py'}
+
+
+def _friendly_prog(prog):
+    """把 argparse 的 prog（可能含 python.exe / -m 等启动器信息）规范成 sportrun 命令。"""
+    raw = str(prog or '').strip()
+    if not raw:
+        return 'sportrun'
+    if raw.startswith('sportrun'):
+        return raw
+    kept = []
+    for token in raw.split():
+        name = token.replace('\\', '/').rsplit('/', 1)[-1]
+        if name.lower() in _PROG_DROP or name.endswith('cli.py'):
+            continue
+        kept.append(name)
+    return 'sportrun' + (' ' + ' '.join(kept) if kept else '')
+
+
+def _friendly_argparse_message(message):
+    """把 argparse 常见英文报错翻译为中文提示。"""
+    msg = str(message).strip()
+    if msg.startswith('the following arguments are required: cmd'):
+        return '缺少子命令（例如 init / info / list；输入 help db 查看用法）'
+    rules = (
+        (r'the following arguments are required: (.+)', r'缺少必需参数: \1'),
+        (r'unrecognized arguments: (.+)', r'未知参数: \1'),
+        (r"argument ([^:]+): invalid choice: ['\"]?([^'\"]+)['\"]? \(choose from (.+)\)",
+         r'参数 \1 取值无效: \2（可选: \3）'),
+        (r'argument ([^:]+): expected one argument', r'参数 \1 缺少值'),
+        (r'argument ([^:]+): invalid int value: (.+)', r'参数 \1 需要整数，收到: \2'),
+        (r'argument ([^:]+): invalid float value: (.+)', r'参数 \1 需要数字，收到: \2'),
+        (r'argument ([^:]+): not allowed with argument (.+)', r'参数 \1 不能与 \2 同时使用'),
+        (r'ambiguous option: (.+) could match (.+)', r'参数 \1 有歧义（可匹配: \2）'),
+    )
+    for pattern, repl in rules:
+        new = re.sub(pattern, repl, msg)
+        if new != msg:
+            return new
+    return msg
+
+
+def _friendly_hint(prog):
+    parts = _friendly_prog(prog).split()
+    if len(parts) > 1:
+        return '输入 help %s 查看用法，或 -help 查看命令菜单。' % parts[1]
+    return '输入 -help 查看命令菜单，或 help <命令> 查看用法。'
+
+
+def _install_argparse_friendly():
+    """统一 argparse 报错为中文，并去掉 python.exe/-m 等启动器 prog 前缀。"""
+    global _FRIENDLY_ARGPARSE_INSTALLED
+    if _FRIENDLY_ARGPARSE_INSTALLED:
+        return
+    try:
+        original_format_usage = argparse.ArgumentParser.format_usage
+
+        def friendly_error(self, message):
+            msg = _friendly_argparse_message(message)
+            prog = _friendly_prog(getattr(self, 'prog', ''))
+            print('用法错误（%s）: %s' % (prog, msg), file=sys.stderr)
+            print(_friendly_hint(prog), file=sys.stderr)
+            raise SystemExit(2)
+
+        def friendly_format_usage(self):
+            text = original_format_usage(self)
+            raw = str(getattr(self, 'prog', '') or '')
+            friendly = _friendly_prog(raw)
+            if raw and friendly != raw:
+                text = text.replace(raw, friendly, 1)
+            return text
+
+        argparse.ArgumentParser.error = friendly_error
+        argparse.ArgumentParser.format_usage = friendly_format_usage
+    except Exception:
+        pass
+    _FRIENDLY_ARGPARSE_INSTALLED = True
+
+
 def _prepare_io():
+    _install_argparse_friendly()
     try:
         if hasattr(sys.stdout, 'reconfigure') and not sys.stdout.isatty():
             sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -125,10 +208,16 @@ def dispatch(argv, startup=True):
         return 0
     if argv[0].startswith('-'):
         from . import autoflow as auto
-        return auto.main(['auto'] + argv) or 0
+        try:
+            return auto.main(['auto'] + argv) or 0
+        except SystemExit as e:
+            return int(e.code or 0)
     if argv[0] in ('auto', 'init', 'status', 'guide'):
         from . import autoflow as auto
-        return auto.main(argv) or 0
+        try:
+            return auto.main(argv) or 0
+        except SystemExit as e:
+            return int(e.code or 0)
     cmd = argv[0]
     rest = argv[1:]
     if cmd == 'trace':

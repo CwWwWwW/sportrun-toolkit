@@ -198,7 +198,7 @@ def checks():
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description='兼容性体检：上游更新后确认程序还能不能用')
+    ap = argparse.ArgumentParser(prog='sportrun doctor', description='兼容性体检：上游更新后确认程序还能不能用')
     ap.add_argument('--json', action='store_true')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     items = checks()

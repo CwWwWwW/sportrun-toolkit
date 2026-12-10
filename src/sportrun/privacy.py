@@ -192,7 +192,7 @@ def check():
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description='SportRun 本地痕迹最小化 / 隐私加固')
+    ap = argparse.ArgumentParser(prog='sportrun privacy', description='SportRun 本地痕迹最小化 / 隐私加固')
     ap.add_argument('--check', action='store_true', help='检查配置/日志/指纹一致性')
     ap.add_argument('--harden', action='store_true', help='收紧 config/sportrun.json ACL')
     ap.add_argument('--scrub', action='store_true', help='脱敏 work/ 日志并按天数清理归档')

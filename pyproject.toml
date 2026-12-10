@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sportrun-toolkit"
-version = "0.4.4"
+version = "0.4.5"
 description = "SportRun (微信小程序) 安全测试与自动化工具链：接口注册表、签名分析、跑步自动化、一键重建"
 readme = "README.md"
 requires-python = ">=3.10"

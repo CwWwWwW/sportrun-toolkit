@@ -75,3 +75,54 @@ def test_modules_main_accept_argv():
     from sportrun import api, bootstrap, credentials, keys, verify
     for mod in (api, bootstrap, credentials, keys, verify):
         assert 'argv' in inspect.signature(mod.main).parameters, mod.__name__
+
+
+def test_cli_argparse_missing_arg_is_friendly(capsys):
+    assert cli.main(['db', 'delete']) == 2
+    err = capsys.readouterr().err
+    assert '缺少必需参数' in err and '--account' in err
+    assert '用法错误（sportrun db delete）' in err
+    assert 'python.exe' not in err and 'usage:' not in err
+    assert 'help db' in err
+
+
+def test_cli_argparse_invalid_choice_is_friendly(capsys):
+    assert cli.main(['multi', '--task', 'bogus']) == 2
+    err = capsys.readouterr().err
+    assert '参数 --task 取值无效' in err and '可选' in err
+    assert 'python.exe' not in err and 'usage:' not in err
+
+
+def test_cli_argparse_unknown_flag_is_friendly(capsys):
+    assert cli.main(['status', '--bogus']) == 2
+    err = capsys.readouterr().err
+    assert '未知参数: --bogus' in err
+    assert 'python.exe' not in err and 'usage:' not in err
+
+
+def test_keys_help_and_unknown_arg(capsys):
+    assert cli.main(['keys', '--help']) == 0
+    out = capsys.readouterr().out
+    assert '用法：sportrun keys' in out
+    assert cli.main(['keys', '--bogus']) == 2
+    out = capsys.readouterr().out
+    assert '未知参数: --bogus' in out
+
+
+def test_interactive_argparse_errors_are_friendly(monkeypatch, capsys):
+    from sportrun import shell
+    it = iter(['db delete', 'multi --task bogus', 'exit'])
+
+    def fake_input(prompt=''):
+        try:
+            return next(it)
+        except StopIteration:
+            raise EOFError
+
+    monkeypatch.setattr('builtins.input', fake_input)
+    monkeypatch.setattr(shell, '_banner', lambda: None)
+    assert shell.main([]) == 0
+    cap = capsys.readouterr()
+    assert '缺少必需参数' in cap.err and '取值无效' in cap.err
+    assert 'python.exe' not in cap.err and 'usage:' not in cap.err
+    assert '命令返回码: 2' in cap.out

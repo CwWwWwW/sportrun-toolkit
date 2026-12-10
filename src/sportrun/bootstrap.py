@@ -30,6 +30,10 @@ APPID = 'wx38e861eeabefe867'
 PY = sys.executable or 'python'
 LOCAL_PROXY = 'http://127.0.0.1:7897'
 GH_DEPS = ['pycryptodome', 'requests', 'pefile', 'capstone']
+def log(msg):
+    print('[bootstrap] %s' % msg, flush=True)
+
+
 def _load_wmpfdbg_pin():
     """读取锁定的 WMPFDebugger commit（供应链固定版本；失败不回落 main）。"""
     pin_path = BASE / 'tools' / 'WMPFDEBUGGER_PIN.json'
@@ -45,10 +49,6 @@ def _load_wmpfdbg_pin():
 
 
 WMPFDBG_URL, WMPFDBG_REF, WMPFDBG_SHA = _load_wmpfdbg_pin()
-
-
-def log(msg):
-    print('[bootstrap] %s' % msg, flush=True)
 
 
 def ask(msg, default='y'):
@@ -526,7 +526,7 @@ def verify(do):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(prog='sportrun bootstrap')
     ap.add_argument('--check', action='store_true', help='只检查现状，不下载/不修改')
     ap.add_argument('--skip-credentials', action='store_true', help='只重建 key/接口，不重新登录')
     args = ap.parse_args(argv)
