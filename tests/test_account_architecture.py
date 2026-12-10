@@ -62,7 +62,7 @@ def test_group_create_import_move_remove_delete(arch):
     db.register_account({'openid': 'oriARCH000000000000000006', 'userid': 'U6'})
     db.create_group('g1')
     db.create_group('g2')
-    assert db.get_group('g1')['members'] == 0 if 'members' in db.get_group('g1') else True
+    assert next(g for g in db.list_groups() if g['name'] == 'g1')['members'] == 0
     assert db.add_account_to_group('oriARCH000000000000000006', 'g1')['added'] is True
     assert db.add_account_to_group('oriARCH000000000000000006', 'g1')['added'] is False
     imp = db.import_accounts_to_group('master', 'g2')
