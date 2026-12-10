@@ -1,3 +1,3 @@
 """SportRun toolkit: API client, signing analysis, run automation, bootstrap."""
 
-__version__ = "0.4.8"
+__version__ = "0.4.9"

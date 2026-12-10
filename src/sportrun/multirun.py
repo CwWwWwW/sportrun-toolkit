@@ -187,14 +187,13 @@ def _wait_switch(row):
     alias = row.get('alias') or '(无别名)'
     target_tail = (row.get('openid') or '')[-6:]
     interactive = sys.stdin.isatty()
-    if not interactive:
-        print('无法继续：当前不是交互终端，无法等待手动切换微信（请在交互界面运行 multi，或用 --accounts 只选当前账号）。')
-        return 'abort'
     while True:
         ident = _identity()
         if ident and ident.get('openid') == row.get('openid'):
             return 'ok'
-
+        if not interactive:
+            print('无法继续：当前终端不是交互终端，无法等待手动切换微信（可用 --accounts 只选当前账号）。')
+            return 'abort'
         if not ident:
             print('无法读取当前微信身份：请登录 PC 微信、打开 SportRun 小程序，并保持 WMPFDebugger 运行。')
         else:

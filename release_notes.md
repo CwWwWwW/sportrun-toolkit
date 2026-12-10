@@ -1,3 +1,21 @@
+## SportRun Toolkit v0.4.9
+
+### 多账号遍历修正
+- 非交互终端不再一律中止：若当前微信身份已经是目标账号，直接执行；只有身份不一致且无法人工切换时才中止（rc1）。
+- 这一修正使单账号/已就绪账号可安全用于计划任务或脚本，同时保留多账号人工切号闸门。
+
+### 真实链路验证
+- 使用 v0.4.8 后的源码真实执行 `multi run --task health --accounts wechat-t4fWwk --yes`：
+  - startRun 000000，4 个打卡点全部 000000，475s/1.52km，stopRun 000000，轨迹上传 000000；
+  - DB 新增 2026-12-10 记录，multi 输出 `status: ok`、`aborted: false`、rc=0；
+  - 运行前后的身份/账号恢复与 DB active 正常。
+- 之前被中断的遗留跑步记录由内核自动识别并用 stopRun 结束，验证了 000012 恢复路径。
+
+### 验证
+- pytest 178 passed；ruff 全绿；真实库 verify ok（3 runs / 3 daily）。
+
+### 构建
+- 版本：v0.4.9；
 ## SportRun Toolkit v0.4.8
 
 ### 审计后修复（全量 bug 扫尾）
