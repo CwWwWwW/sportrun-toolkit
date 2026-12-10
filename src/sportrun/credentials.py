@@ -114,7 +114,7 @@ def _auto_alias(openid, userid):
     return 'wechat-%s' % tail
 
 
-def sync_credential(dry_run=False, record=True, alias=''):
+def sync_credential(dry_run=False, record=True, alias='', mask=False):
     """检测当前微信凭据；变化时切换 config 并把旧/新账号录入 accounts.json。"""
     cfg = _load_json(CFG_PATH, {})
     old_openid = cfg.get('openid', '')
@@ -144,7 +144,10 @@ def sync_credential(dry_run=False, record=True, alias=''):
         'new_openid': _mask(new_openid), 'new_userid': _mask(new_userid),
         'schoolId': det.get('schoolId', ''), 'studentNo': det.get('studentNo', ''),
     }
-    print('当前微信凭据: %s / %s' % (new_openid, new_userid))
+    if mask:
+        print('当前微信凭据: %s / %s' % (_mask(new_openid), _mask(new_userid)))
+    else:
+        print('当前微信凭据: %s / %s' % (new_openid, new_userid))
     if not changed:
         print('与当前 config 一致，无需切换。')
         if record and old_openid and old_name != new_name:
@@ -223,6 +226,7 @@ def main(argv=None):
                     help='只检测并打印，不写文件')
     ap.add_argument('--name', default='', help='同步时新账号别名')
     ap.add_argument('--no-record', action='store_true', help='只更新 config，不写 accounts.json')
+    ap.add_argument('--mask', action='store_true', help='打码显示当前微信/config 的 openid/userid（默认完整）')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     if args.detect:
         det = detect_current_credential()
@@ -230,12 +234,16 @@ def main(argv=None):
             print('[失败] %s' % det.get('retmsg'))
             return 1
         cfg = _load_json(CFG_PATH, {})
-        print('当前微信: %s / %s' % (det['openid'], det['userid']))
-        print('config   : %s / %s' % (cfg.get('openid', ''), cfg.get('userid', '')))
+        if args.mask:
+            print('当前微信: %s / %s' % (_mask(det['openid']), _mask(det['userid'])))
+            print('config   : %s / %s' % (_mask(cfg.get('openid', '')), _mask(cfg.get('userid', ''))))
+        else:
+            print('当前微信: %s / %s' % (det['openid'], det['userid']))
+            print('config   : %s / %s' % (cfg.get('openid', ''), cfg.get('userid', '')))
         same = det['openid'] == cfg.get('openid') and det['userid'] == cfg.get('userid')
         print('是否一致: %s' % ('是' if same else '否（执行 sportrun creds 可自动切换并录入）'))
         return 0
-    result = sync_credential(dry_run=False, record=not args.no_record, alias=args.name)
+    result = sync_credential(dry_run=False, record=not args.no_record, alias=args.name, mask=args.mask)
     return 0 if result.get('ok') else 1
 
 

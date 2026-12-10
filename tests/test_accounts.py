@@ -78,6 +78,10 @@ def test_credentials_detect_shows_full_identifiers(store, monkeypatch, capsys):
     assert C.main(['--detect']) == 0
     out = capsys.readouterr().out
     assert openid in out and userid in out
+    assert C.main(['--detect', '--mask']) == 0
+    masked = capsys.readouterr().out
+    assert openid not in masked and userid not in masked
+    assert '****' in masked
 
 
 def test_autoflow_banner_and_status_show_full_identifiers(monkeypatch, capsys):
@@ -89,6 +93,9 @@ def test_autoflow_banner_and_status_show_full_identifiers(monkeypatch, capsys):
     autoflow._banner(('health_now', datetime.now()), cfg)
     out = capsys.readouterr().out
     assert openid in out and userid in out
+    autoflow._banner(('health_now', datetime.now()), cfg, mask=True)
+    masked = capsys.readouterr().out
+    assert openid not in masked and userid not in masked
     monkeypatch.setattr(autoflow.cfgmod, 'load', lambda: cfg)
     monkeypatch.setattr(autoflow, 'window_state', lambda dt=None: ('health_now', datetime.now()))
     monkeypatch.setattr(autoflow.opsec, 'validate_profile', lambda c: [])
@@ -96,10 +103,19 @@ def test_autoflow_banner_and_status_show_full_identifiers(monkeypatch, capsys):
 
     class _Opts:
         offline = True
+        mask = False
 
     assert autoflow.status(_Opts()) == 0
     out = capsys.readouterr().out
     assert openid in out and userid in out
+
+    class _OptsMask:
+        offline = True
+        mask = True
+
+    assert autoflow.status(_OptsMask()) == 0
+    masked = capsys.readouterr().out
+    assert openid not in masked and userid not in masked
 
 
 def test_runner_check_shows_full_identity(monkeypatch, capsys):
@@ -116,4 +132,8 @@ def test_runner_check_shows_full_identity(monkeypatch, capsys):
     assert runner.cmd_check('shangchuan') is True
     out = capsys.readouterr().out
     assert openid in out and userid in out
+    assert runner.cmd_check('shangchuan', mask=True) is True
+    masked = capsys.readouterr().out
+    assert openid not in masked and userid not in masked
+    assert '****' in masked
 

@@ -126,17 +126,32 @@ def test_cli_list_default_full_and_mask(dbenv, capsys):
     assert db.main(['list']) == 0
     out = capsys.readouterr().out
     assert 'oriTESTLIST000000000000000000' in out
+    assert '20250101000000000000' in out
     assert db.main(['list', '--show-secret']) == 0
     assert 'oriTESTLIST000000000000000000' in capsys.readouterr().out
     assert db.main(['list', '--mask']) == 0
     masked = capsys.readouterr().out
     assert 'oriTESTLIST000000000000000000' not in masked
+    assert '20250101000000000000' not in masked
     assert '****' in masked
     # --mask 与兼容参数 --show-secret 同时给出时以 --mask 为准
     assert db.main(['list', '--mask', '--show-secret']) == 0
     combined = capsys.readouterr().out
     assert 'oriTESTLIST000000000000000000' not in combined
     assert '****' in combined
+
+
+def test_cli_show_default_full_and_mask(dbenv, capsys):
+    db.ensure_account('oriTESTSHOW000000000000000000', '20250101000000000000', 'SH001005', 'show-a')
+    assert db.main(['show', '--account', 'show-a']) == 0
+    out = capsys.readouterr().out
+    assert 'oriTESTSHOW000000000000000000' in out
+    assert '20250101000000000000' in out
+    assert db.main(['show', '--account', 'show-a', '--mask']) == 0
+    masked = capsys.readouterr().out
+    assert 'oriTESTSHOW000000000000000000' not in masked
+    assert '20250101000000000000' not in masked
+    assert '****' in masked
 
 
 def test_legacy_artifacts_backfill_and_tombstone(dbenv):

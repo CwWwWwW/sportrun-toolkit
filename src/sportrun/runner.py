@@ -950,9 +950,12 @@ def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait
         release_run_lock(lock)
 
 
-def cmd_check(campus):
+def cmd_check(campus, mask=False):
     print('=' * 60)
-    print('SportRun 账号:', OPENID, USERID)
+    if mask:
+        print('SportRun 账号:', privacy.mask_text(OPENID), privacy.mask_text(USERID))
+    else:
+        print('SportRun 账号:', OPENID, USERID)
     h = get_home()
     try:
         opsec.audit_event('check', {'campus': campus, 'runScore': h.get('runScore'), 'retcode': h.get('retcode')})
@@ -992,6 +995,7 @@ def main(argv=None):
     ap.add_argument('--pace', default='6:00', help='min/km, 例如 6:00')
     ap.add_argument('--km', type=float, default=1.52)
     ap.add_argument('--dry-run', action='store_true')
+    ap.add_argument('--mask', action='store_true', help='打码显示 run --check 的账号 openid/userid（默认完整）')
     args = ap.parse_args(argv)
     try:
         mm, ss = args.pace.split(':')
@@ -1005,7 +1009,7 @@ def main(argv=None):
         print('里程超出范围 1.5-10 km')
         return 2
     if args.check or not (args.run or args.auto):
-        return 0 if cmd_check(args.campus) else 1
+        return 0 if cmd_check(args.campus, mask=args.mask) else 1
     if args.run:
         return 0 if do_run(args.campus, pace_s, args.km, args.dry_run, wait=False) else 1
     if args.auto:

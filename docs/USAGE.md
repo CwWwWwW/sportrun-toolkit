@@ -42,11 +42,11 @@ detect -> repair -> db init -> creds -> run --check -> run --run
 ## 2. 日常跑步
 
 ```text
-run --check         检查时间窗/学期/跑道
+run --check         检查时间窗/学期/跑道（可加 --mask 打码账号）
 run --run           立即执行健康跑
 run --auto          健康跑等待窗口模式（只做健康跑）
 auto                按当前时间自动选择晨跑/健康跑/等待窗口
-status              查看窗口、账号、审计、记录状态
+status              查看窗口、账号、审计、记录状态（可加 --mask 打码账号）
 verify --compare    与服务端记录核对
 ```
 
@@ -66,10 +66,10 @@ morning --watch     值守；本人到现场刷卡后自动完成
 db init                              首次创建主库并迁移旧数据
 db info                              主库/分库概览
 db check                             一致性检查并修复主库汇总
-db list                              账号列表（默认显示完整 openid）
-db list --mask                       打码显示 openid（--show-secret 兼容旧用法）
+db list                              账号列表（默认完整 openid/userid）
+db list --mask                       打码显示 openid/userid（--show-secret 兼容旧用法）
 db subdbs                            列出分库
-db show --account 别名               账号详情 + 状态 + 跑步记录
+db show --account 别名               账号详情 + 状态 + 跑步记录（可加 --mask 打码）
 ```
 
 旧版账号列表/详情（数据库会自动同步；默认完整显示 openid/userid）：
@@ -81,7 +81,7 @@ account list                         已保存账号列表（默认完整）
 account list --mask                  打码显示 openid/userid
 ```
 
-参数说明：账号信息默认完整显示；`db list --mask` / `account show|list --mask` 打码；`db list --show-secret` 为兼容旧参数（默认已完整，与 `--mask` 同时给出时以 `--mask` 为准）。日志与审计仍自动脱敏。
+参数说明：账号信息默认完整显示；`db list`、`db show`、`account list/show`、`creds`、`status`、`run --check` 均可加 `--mask` 打码；`db list --show-secret` 为兼容旧参数（默认已完整，与 `--mask` 同时给出时以 `--mask` 为准）。日志与审计仍自动脱敏。
 
 修改一项或多项：
 

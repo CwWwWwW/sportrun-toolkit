@@ -1,3 +1,17 @@
+## SportRun Toolkit v0.4.4
+
+### 行为调整
+- 完整 `--mask` 覆盖：db list、db show、account list/show、creds、status、run --check；默认显示完整账号，加 --mask 打码；
+- `db list` 增加 userid 列，默认完整 openid/userid；--mask 同时打码两列；--show-secret 兼容；
+- 日志、审计、异常信息仍保持脱敏。
+
+### 文档
+- README、绿色版 README、USAGE、数据库、部署指南同步参数说明；shell 菜单/help 增加 --mask 提示。
+
+### 构建校验
+- 版本：v0.4.4；pytest 139 passed；ruff 全绿；
+- 产物 SHA256：04c902960bb49d034cb0dba2cfd76ef42aaf0fac6ef4eb19f17fe437b763c5cf
+
 ## SportRun Toolkit v0.4.3
 
 ### 文档/帮助修正

@@ -69,14 +69,14 @@ exit                   退出
 | 场景 | 命令（交互界面内） |
 |---|---|
 | 环境诊断 / 修复 | `detect` / `repair --yes` |
-| 账号数据库 | `db info` / `db list` / `db show --account 别名` |
+| 账号数据库 | `db info` / `db list` / `db show --account 别名`（默认完整，加 `--mask` 打码） |
 | 分库与迁移 | `db create` / `db transfer` / `db export` / `db import-json` |
 | 多账号跑步 | `multi --task health --accounts all --dry-run` |
 | 全自动 / 状态 | `auto` / `status` / `verify --compare` |
 
 账号信息默认完整显示（openid/userid）；需要打码用 `db list --mask` / `account list|show --mask`，`--show-secret` 仅兼容旧用法。日志与审计仍自动脱敏。
 
-完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)。
+账号信息默认完整显示；`db list` / `db show` / `account list/show` / `creds` / `status` / `run --check` 可加 `--mask` 打码。完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)。
 
 ## 使用前提与限制
 

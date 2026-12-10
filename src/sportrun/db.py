@@ -1327,6 +1327,22 @@ def _csv(value):
     return [x.strip() for x in (value or '').split(',') if x.strip()]
 
 
+def _mask_identity(obj):
+    """递归打码 openid/userid 字段（仅用于 --mask 显示）。"""
+    from . import privacy
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if str(k).lower() in ('openid', 'userid') and isinstance(v, str):
+                out[k] = privacy.mask_text(v)
+            else:
+                out[k] = _mask_identity(v)
+        return out
+    if isinstance(obj, list):
+        return [_mask_identity(x) for x in obj]
+    return obj
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='账号数据库管理（主库+分库）')
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -1336,11 +1352,12 @@ def main(argv=None):
     p = sub.add_parser('list', help='列出账号')
     p.add_argument('--db', default='master')
     p.add_argument('--show-secret', action='store_true', help='兼容旧参数：显示完整 openid（默认已完整，--mask 优先）')
-    p.add_argument('--mask', action='store_true', help='打码显示 openid（默认完整；与 --show-secret 同给时以本参数为准）')
+    p.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整；与 --show-secret 同给时以本参数为准）')
     p = sub.add_parser('subdbs', help='列出分库')
     p = sub.add_parser('show', help='查看账号详情/状态/记录')
     p.add_argument('--account', required=True)
     p.add_argument('--db', default='master')
+    p.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')
     p = sub.add_parser('create', help='创建分库')
     p.add_argument('--name', required=True)
     p.add_argument('--note', default='')
@@ -1397,11 +1414,16 @@ def main(argv=None):
         if cmd == 'list':
             rows = list_accounts(args.db)
             from . import privacy
+            use_mask = getattr(args, 'mask', False)
+            print('%-6s %-14s %-12s %-30s %s' % ('active', '别名', '分库', 'openid', 'userid'))
+            print('-' * 92)
             for r in rows:
                 oid = r.get('openid') or ''
-                shown = privacy.mask_text(oid) if getattr(args, 'mask', False) else oid
-                print('%-6s %-8s %-12s %s' % (r.get('active', 0), r.get('alias') or '(无别名)',
-                                              r.get('subdb'), shown))
+                uid = r.get('userid') or ''
+                shown_oid = privacy.mask_text(oid) if use_mask else oid
+                shown_uid = privacy.mask_text(uid) if use_mask else uid
+                print('%-6s %-14s %-12s %-30s %s' % (r.get('active', 0), r.get('alias') or '(无别名)',
+                                                      r.get('subdb'), shown_oid, shown_uid))
             print('共 %d 个账号' % len(rows))
             return 0
         if cmd == 'subdbs':
@@ -1409,7 +1431,10 @@ def main(argv=None):
                 print('%-24s %s' % (subdb['name'], subdb['path']))
             return 0
         if cmd == 'show':
-            print(json.dumps(show_account(args.account, args.db), ensure_ascii=False, indent=1))
+            data = show_account(args.account, args.db)
+            if getattr(args, 'mask', False):
+                data = _mask_identity(data)
+            print(json.dumps(data, ensure_ascii=False, indent=1))
             return 0
         if cmd == 'create':
             info = create_subdb(args.name, args.note)

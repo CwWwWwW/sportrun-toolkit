@@ -92,11 +92,15 @@ def preflight():
     return {'config': cfg, 'privacy_actions': actions, 'profile_issues': issues, 'audit': opsec.verify_audit()}
 
 
-def _banner(state, cfg):
+def _banner(state, cfg, mask=False):
     ident_ok = all(bool(cfg.get(k)) for k in ('datakey', 'linekey', 'openid', 'userid'))
     print('=' * 62)
     print('SportRun 自动模式（交互界面内输入 auto；也可一次运行 sportrun auto）')
-    print('  账号: %s / %s' % (cfg.get('openid', ''), cfg.get('userid', '')))
+    if mask:
+        print('  账号: %s / %s' % (privacy.mask_text(str(cfg.get('openid', ''))),
+                                   privacy.mask_text(str(cfg.get('userid', '')))))
+    else:
+        print('  账号: %s / %s' % (cfg.get('openid', ''), cfg.get('userid', '')))
     print('  凭据: %s | 校区: %s | 配速: %s/km | 里程: %s km' % (
         'OK' if ident_ok else '缺少',
         cfg.get('campus_default', 'shangchuan'), cfg.get('pace', '6:00'), cfg.get('km', 1.52)))
@@ -133,7 +137,8 @@ def run_auto(opts):
         print('里程超出范围 1.5-10 km: %s' % km)
         return 2
     state = window_state()
-    if not _banner(state, cfg):
+    banner_ok = _banner(state, cfg, mask=True) if getattr(opts, 'mask', False) else _banner(state, cfg)
+    if not banner_ok:
         print('请先完成初始化: sportrun init')
         return 2
     if opts.dry_run:
@@ -199,8 +204,8 @@ def status(opts):
         'window': kind,
         'next_window': start.isoformat(timespec='minutes'),
         'config': {
-            'openid': cfg.get('openid', ''),
-            'userid': cfg.get('userid', ''),
+            'openid': privacy.mask_text(str(cfg.get('openid', ''))) if getattr(opts, 'mask', False) else cfg.get('openid', ''),
+            'userid': privacy.mask_text(str(cfg.get('userid', ''))) if getattr(opts, 'mask', False) else cfg.get('userid', ''),
             'keys_present': all(bool(cfg.get(k)) for k in ('datakey', 'linekey')),
             'campus_default': cfg.get('campus_default'),
             'pace': cfg.get('pace'),
@@ -340,6 +345,7 @@ def main(argv=None):
     ap.add_argument('--yes', action='store_true', help='init 时全部用默认值，不交互')
     ap.add_argument('--install-tasks', action='store_true', help='init 时安装计划任务')
     ap.add_argument('--offline', action='store_true', help='status 不联网')
+    ap.add_argument('--mask', action='store_true', help='打码显示 status/auto 的账号 openid/userid（默认完整）')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     if args.command == 'guide':
         return guide()
