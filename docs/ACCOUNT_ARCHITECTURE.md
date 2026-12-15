@@ -1,92 +1,72 @@
-# 账号/分组/任务状态架构（v0.5）
+# 账号/分组/执行状态架构（单库 v3）
 
-## 1. 物理存储
+## 1. 唯一存储
 
-- **主库** `data/db/master.sqlite3`：canonical 账号身份、逻辑分组、tombstone、执行反馈/历史汇总。
-- **分库** `data/db/accounts/sub-*.sqlite3`：账号数据物理分区（账号行/状态/runs/artifacts 的数据副本）。
-- **备份** `data/db-backups/`：迁移前 SQLite 快照、删除前文件备份、JSON 导出；跟随 `SPORTRUN_DB_DIR`，gitignored。
+- canonical 数据库：data/db/master.sqlite3。
+- 账号身份、逻辑分组、成员关系、tombstone、服务端反馈、历史诊断、schema meta 全部在这一个 SQLite。
+- 不存在物理分库、分库注册表或分库路径路由；旧 data/db/accounts/ 文件不参与运行。
+- 备份：data/db-backups/（跟随 SPORTRUN_DB_DIR，gitignored）。
 
-所有权：
+## 2. 身份与生命周期
 
-- 主库 `accounts` 是身份唯一事实源；`subdbs` 只是物理数据位置。
-- 分库不得独立决定“账号是否存在/属于哪个分组”；发现分库中主库没有的账号时，对账负责补录（校验 openid、tombstone）。
-- 旧 `db create/rename/transfer/import` 仍是物理分库兼容命令，不是新逻辑分组语义。
+- accounts.openid 是主键；userid 是普通字段；alias 不得遮蔽 openid。
+- accounts.status：active / archived；枚举默认仅 active。
+- accounts.active 只表示当前凭据指针，不是执行选择条件。
+- 删除写 tombstones 并移除 accounts；注册/导入默认不复活；历史 runs/account_daily/artifacts/server_feedback 保留。
 
-## 2. Schema v2
+## 3. 分组
 
-主库新增：
+- account_groups + group_members，均为 canonical DB 内逻辑关系。
+- 一个账号可属多个分组；group add/remove 只改成员；group move 只移除源组；group delete 不删除账号。
+- 未知分组显式报错；重复成员插入幂等。
 
-- `account_groups(name PK, note, created_at, updated_at, is_default)`
-- `group_members(group_name, openid, added_at, source, PRIMARY KEY(group_name, openid))`
-- `server_feedback(openid, task, retcode TEXT, retmsg, detail_id, attempt_ts, raw)`
-- 既有 `accounts(openid PK, userid, ...)`、`tombstones(openid PK)`。
+## 4. 唯一账号枚举
 
-一个账号可属于多个逻辑分组；`subdbs` 与 `group_members` 是两套不同概念。
+db.enumerate_accounts(group=None, include_archived=False) 是唯一选择服务：
+- 无 group：全部 active canonical 账号，按 openid 排序；
+- 有 group：该组 active 成员，按 openid 排序；
+- 未知 group：抛 ValueError；
+- 排除 archived、tombstone、非法 openid；
+- 不读 config/accounts.json、本地 state、today_done、account_daily、runs、active。
 
-## 3. 注册/切换
+所有批量入口（multi、account list、group 展示）共享该服务/规则。
 
-### register_account
+## 5. 执行
 
-```
-validate openid
-tombstone? -> 拒绝（显式 resurrect 才清）
-master 存在? -> 复用；userid 冲突显式报告，不静默覆盖
-不存在? -> 物理落库 + 主库 canonical 行
-幂等加入目标分组（默认 default）
-返回 structured result
-```
+- multi 在批次开始解析一次账号列表并冻结；runner 只执行该列表，不再过滤/换库/重载账号源。
+- 账号切换走 db.switch_account（config + accounts.json + DB active），但不改变分组选择。
+- 本地执行历史仅诊断；真实服务端反馈写 server_feedback，retcode 字符串保留前导零；无响应/异常不伪造。
+- 跳过仅来自运行失败、用户手动跳过、服务端失败反馈。
 
-所有发现路径（`account discover`、`creds sync`、`account set`、legacy 显式导入）使用/兼容同一注册逻辑；`db.ensure_account` 是兼容入口。
+## 6. 微信发现
 
-### switch_account
+复用 credentials.detect_current_credential（wx.login + authLogin）；account discover 完成身份校验 -> canonical 注册（幂等/冲突报告）-> 可选分组 -> 可选 config 同步。无 staging DB/临时表/物理分库。
 
-一次完成：
+## 7. Schema 与迁移
 
-- config `config/sportrun.json`（openid/userid/schoolId）
-- `config/accounts.json` active（若存在）
-- DB `accounts.active`（主库/分库）
-- `runner.reload_config()`
+- schema v3：单库、无 subdbs 表、无 accounts.subdb、无 enabled 重叠生命周期字段。
+- 打开旧库先只读判断版本，迁移前 SQLite backup；DROP 旧 subdb 表/列；保留 master canonical 数据。
+- 不自动合并旧物理分库；旧文件保留但忽略。
+- 导入旧 bundle 只取 master 部分并 warning；拒绝未来版本。
 
-## 4. 分组语义
-
-- `group create`：创建空分组，不建物理分库。
-- `group add/remove`：只改成员关系。
-- `group import SOURCE --to DEST`：导入 master 或某分组的成员，保留源成员关系；重复幂等。
-- `group move ACCOUNT --from A --to B`：只移除 A 的成员关系，不删除账号，不影响其他分组。
-- `group delete`：只删分组和成员关系，不删除 canonical 账号。
-- `db reconcile`：修复悬空成员、把无分组账号放入 default；不改 canonical openid，不复活 tombstone。
-
-## 5. 任务状态与执行判定
-
-- 执行入口：`runner.do_run`、`morning.attempt_run`，由 `multi` 循环调用。
-- 本地 `runs/account_daily/status/work state` 不再参与“是否执行”的判定；没有 `today_done`/enabled 自动跳过。
-- 跳过原因仅：
-  1. 运行失败/异常；
-  2. 用户手动跳过；
-  3. 服务端真实失败反馈（例如 `000005`）。
-- `server_feedback.retcode` 是 TEXT，保留前导零；无响应/超时不写入伪造 retcode。
-- 账号发现/窗口/环境失败是 precondition 错误，不能伪装成服务端完成。
-
-## 6. 迁移/恢复
-
-- schema v2 迁移在首次打开旧库时执行一次；迁移前 SQLite backup。
-- v1 导出包导入后自动为无组账号补 default。
-- import 拒绝高于当前程序 `schema_version` 的包。
-- 删除账号写 tombstone 并保历史；import/legacy/对账默认不复活。
-- 整库删除两阶段（trash）并备份所有将删除文件。
-
-## 7. CLI 命令所有权
+## 8. CLI 命令所有权
 
 | 命令 | 职责 |
 |---|---|
-| `account` | canonical 账号身份：list/show/discover/set/use/import/delete |
-| `group` | 分组与成员关系 |
-| `db` | 初始化/健康/备份/对账；旧分库管理兼容 |
-| `multi` | 按 master/分组枚举账号并循环调用 runner/morning |
-| `run`/`morning` | 单账号任务执行 |
+| account | canonical 账号生命周期、发现、列表、切换、归档/删除 |
+| group | 逻辑分组与成员关系 |
+| db | 初始化/健康、备份、导入导出、对账 |
+| multi | 用唯一枚举服务选择账号并循环调用 runner/morning |
+| run/morning | 单账号执行 |
 
+## 9. 读命令
 
-## v0.5 补充说明
+db info/list/show/verify/query、group list/show、account list/show、multi plan 不触发 legacy 导入/对账；主库不存在时返回空结果或明确错误，不自动建库。首次打开旧 schema 会执行一次受备份保护的 schema 迁移。
 
-- 读命令（db list/show/info/subdbs/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开 v1 旧库仍会执行一次性 schema v2 迁移（迁移前备份）。
-- 旧版 db create/rename/transfer/import 是物理分库兼容命令；其中 db transfer --field 仍是非事务兼容语义，不保证部分字段/运行记录一致；新流程请使用 group move/group import。
+## 10. 设备配置与账号隔离
+
+- 设备字段（brand/model/UA）只有一个默认来源：`config/sportrun.example.json` 提供文档默认值，`config/sportrun.json` 覆盖；运行时统一由 `device.resolve_profile()` 解析，API 与 runner 不再各自写死。
+- 账号级设备覆盖存放在 canonical DB 的 `accounts.extra.device`：字段必须同时完整（brand/model/ua）并通过校验；不完整时显式报错，不会与全局值静默拼接。
+- 切换账号只替换账号身份投影（openid/userid/schoolId），不修改全局设备配置；`db.switch_account` 在写入前验证有效设备配置，并刷新已导入的 runner 快照。
+- 在合并 example 文档默认值之后，设备配置仍非法/缺失时，runner 在发起任何网络请求前失败（`config_invalid`），不会使用旧账号或旧设备快照；若 example 也被移除，缺失即显式失败。
+- 服务端 `000017` 只作为真实业务反馈记录和展示；不自动重试、不自动轮换设备档案、不把账号永久排除出枚举。服务端内部设备校验规则不由本仓库臆测。

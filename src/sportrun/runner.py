@@ -14,6 +14,7 @@ SportRun（思博特）PC 端模拟跑步机 —— 通过直连 SportRun 后端
   --dry-run      只打印将要发送的数据，不真正调用 start/stop
 """
 import argparse, atexit, hashlib, json, math, os, random, socket, subprocess, sys, time
+from pathlib import Path
 from datetime import datetime, date, timedelta
 
 import requests
@@ -21,26 +22,42 @@ import requests
 from . import privacy
 from . import opsec
 from . import nodeutil
+from . import server_errors
 
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
 from .paths import ROOT
+from . import config as config_mod
+from . import device as device_mod
+
 WORK = ROOT / 'work'
-_CFG_PATH = ROOT / 'config/sportrun.json'
 try:
-    from .config import read_json_file
-    _CFG = read_json_file(_CFG_PATH)
+    WORK.mkdir(parents=True, exist_ok=True)
 except Exception:
-    _CFG = {}
-API = _CFG.get('api', 'https://go.sportoa.com')
-DATAKEY = _CFG.get('datakey', '')
-OPENID = _CFG.get('openid', '')
-USERID = _CFG.get('userid', '')
-SCHOOL_ID = _CFG.get('schoolId', 'SH001005')
-UA = _CFG.get('ua') or ('Mozilla/5.0 (Linux; Android 13; M2012K11AC Build/TKQ1.220829.002; wv) '
-      'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 '
-      'Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 '
-      'Weixin NetType/WIFI Language/zh_CN ABI/arm64 MiniProgramEnv/android')
+    pass
+LOG = WORK / 'sportrun_auto.log'
+STATE = WORK / 'sportrun_state.json'
+_CFG_PATH = ROOT / 'config/sportrun.json'
+_DEFAULT_CAMPUS = {
+    'wenxiang':  {'areaNo': 'SH00100501', 'name': '文翔路校区', 'probe': (31.048057, 121.196976)},
+    'shangchuan': {'areaNo': 'SH00100502', 'name': '上川路校区', 'probe': (31.280848, 121.656922)},
+}
+CAMPUS = {k: dict(v) for k, v in _DEFAULT_CAMPUS.items()}
+_CFG = {}
+API = 'https://go.sportoa.com'
+DATAKEY = ''
+OPENID = ''
+USERID = ''
+SCHOOL_ID = ''
+UA = ''
+BRAND = ''
+MODEL = ''
+DEVICE_PROFILE = None
 PROXIES = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
+HEADERS = {'Content-Type': 'application/x-www-form-urlencoded'}
+
+
+class RuntimeContextError(ValueError):
+    """当前运行上下文（账号/设备）缺失或不完整。"""
 
 
 def _request(method, url, **kw):
@@ -61,53 +78,98 @@ def _request(method, url, **kw):
         except Exception as e:
             last = e
     raise last
-HEADERS = {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}
-CAMPUS = {
-    'wenxiang':  {'areaNo': 'SH00100501', 'name': '文翔路校区', 'probe': (31.048057, 121.196976)},
-    'shangchuan': {'areaNo': 'SH00100502', 'name': '上川路校区', 'probe': (31.280848, 121.656922)},
-}
-try:
-    for _k, _v in (_CFG.get('campus') or {}).items():
-        if _k in CAMPUS:
-            CAMPUS[_k]['areaNo'] = _v.get('areaNo', CAMPUS[_k]['areaNo'])
-            CAMPUS[_k]['probe'] = (float(_v.get('latitude', CAMPUS[_k]['probe'][0])),
-                                   float(_v.get('longitude', CAMPUS[_k]['probe'][1])))
-except Exception:
-    pass
-try:
-    WORK.mkdir(parents=True, exist_ok=True)
-except Exception:
-    pass
-LOG = WORK / 'sportrun_auto.log'
-STATE = WORK / 'sportrun_state.json'
 
 
-def reload_config():
-    """长驻进程（GUI）切换账号/设备后重新加载配置快照。"""
-    global _CFG, API, DATAKEY, OPENID, USERID, SCHOOL_ID, UA, PROXIES, HEADERS
+def _build_campus(cfg):
+    new = {k: dict(v) for k, v in _DEFAULT_CAMPUS.items()}
     try:
-        from .config import read_json_file
-        _CFG = read_json_file(_CFG_PATH)
-    except Exception:
-        _CFG = {}
-    API = _CFG.get('api', 'https://go.sportoa.com')
-    DATAKEY = _CFG.get('datakey', '')
-    OPENID = _CFG.get('openid', '')
-    USERID = _CFG.get('userid', '')
-    SCHOOL_ID = _CFG.get('schoolId', 'SH001005')
-    UA = _CFG.get('ua') or UA
-    HEADERS = {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}
-    try:
-        for _k, _v in (_CFG.get('campus') or {}).items():
-            if _k in CAMPUS:
-                CAMPUS[_k]['areaNo'] = _v.get('areaNo', CAMPUS[_k]['areaNo'])
-                CAMPUS[_k]['probe'] = (float(_v.get('latitude', CAMPUS[_k]['probe'][0])),
-                                       float(_v.get('longitude', CAMPUS[_k]['probe'][1])))
+        for k, v in (cfg.get('campus') or {}).items():
+            if k in new and isinstance(v, dict):
+                if v.get('areaNo'):
+                    new[k]['areaNo'] = v['areaNo']
+                if v.get('latitude') is not None and v.get('longitude') is not None:
+                    new[k]['probe'] = (float(v['latitude']), float(v['longitude']))
     except Exception:
         pass
-    return _CFG
+    return new
 
 
+def _validate_identity(cfg):
+    openid = str(cfg.get('openid') or '')
+    userid = str(cfg.get('userid') or '')
+    text = openid + userid
+    issues = []
+    if not openid:
+        issues.append('openid 为空')
+    if not userid:
+        issues.append('userid 为空')
+    if '*' in text or '...' in text:
+        issues.append('openid/userid 是打码或占位值')
+    return issues
+
+
+def reload_config(path=None, require_identity=False):
+    """重新加载配置并一次性发布运行时快照。
+
+    失败（JSON 损坏/设备配置非法/身份缺失）时不修改旧快照，异常向外抛出。
+    """
+    global _CFG_PATH, _CFG, API, DATAKEY, OPENID, USERID, SCHOOL_ID, UA
+    global BRAND, MODEL, DEVICE_PROFILE, HEADERS, CAMPUS
+    if path is not None:
+        _CFG_PATH = Path(path)
+    cfg = config_mod.load_strict(_CFG_PATH)
+    if require_identity:
+        issues = _validate_identity(cfg)
+        if issues:
+            raise RuntimeContextError('运行上下文不完整: ' + '; '.join(issues))
+    account = None
+    openid = str(cfg.get('openid') or '')
+    if openid:
+        try:
+            from . import db
+            if db.MASTER_PATH.exists():
+                account = db.get_account(openid)
+        except Exception:
+            account = None
+    if require_identity and account is not None and str(account.get('status') or 'active') != 'active':
+        raise RuntimeContextError('当前账号已归档/删除，不能执行: %s' % openid)
+    profile = device_mod.resolve_profile(cfg, account)
+    new_campus = _build_campus(cfg)
+    # 所有校验/解析完成后才发布，避免半更新状态。
+    _CFG = cfg
+    API = cfg.get('api') or 'https://go.sportoa.com'
+    DATAKEY = cfg.get('datakey') or ''
+    OPENID = cfg.get('openid') or ''
+    USERID = cfg.get('userid') or ''
+    SCHOOL_ID = cfg.get('schoolId') or ''
+    UA = profile.user_agent
+    BRAND = profile.brand
+    MODEL = profile.model
+    DEVICE_PROFILE = profile
+    HEADERS = {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}
+    CAMPUS = new_campus
+    return cfg
+
+
+def _ensure_device():
+    if DEVICE_PROFILE is None:
+        reload_config()
+    return DEVICE_PROFILE
+
+
+def _require_runtime_context():
+    profile = _ensure_device()
+    issues = _validate_identity(_CFG)
+    if issues:
+        raise RuntimeContextError('运行上下文不完整: ' + '; '.join(issues))
+    return profile
+
+
+try:
+    reload_config()
+except Exception:
+    # 保留空快照，首次真实请求/do_run 会显式报错，不静默使用硬编码设备。
+    pass
 def load_state():
     try:
         return json.loads(STATE.read_text(encoding='utf-8'))
@@ -237,6 +299,14 @@ def post(path, data, ua=True):
         return {'retcode': 'NET_ERR', 'retmsg': str(e)}
     if r.status_code != 200:
         log('HTTP %s %s: %s' % (r.status_code, path, r.text[:300]))
+        try:
+            body = r.json()
+        except Exception:
+            body = None
+        if isinstance(body, dict) and (body.get('retcode') or body.get('code')):
+            body = dict(body)
+            body['http'] = r.status_code
+            return body
         return {'retcode': 'HTTP_%d' % r.status_code, 'retmsg': r.text[:300], 'http': r.status_code}
     try:
         return r.json()
@@ -246,14 +316,16 @@ def post(path, data, ua=True):
 
 # ---------------- 业务 API ----------------
 def get_home():
-    base = {'userid': USERID, 'openid': OPENID, 'brand': 'Xiaomi'}
+    profile = _require_runtime_context()
+    base = {'userid': USERID, 'openid': OPENID, 'brand': profile.brand}
     d = dict(base)
     d['sign'] = md5(sort_key(base, DATAKEY))
-    d['model'] = 'M2012K11AC'
+    d['model'] = profile.model
     return post('/f/api/getHome', d)
 
 
 def _safe_json_request(path):
+    _require_runtime_context()
     try:
         r = _request('POST', API + path, headers={'User-Agent': UA}, timeout=30)
     except Exception as e:
@@ -277,6 +349,7 @@ def get_time_status():
 
 
 def get_run_line(campus, apply_count=20):
+    _require_runtime_context()
     c = CAMPUS[campus]
     lat, lng = c['probe']
     d = {'openid': OPENID, 'longitude': str(lng), 'latitude': str(lat),
@@ -356,16 +429,18 @@ def clear_unfinished_run(detail_id, code=None):
 
 
 def start_run(campus, line, lat, lng, run_type=1):
+    profile = _require_runtime_context()
     base = {'openid': OPENID, 'runType': str(run_type), 'longitude': str(lng), 'latitude': str(lat)}
     d = dict(base)
     d['sign'] = md5(sort_key(base, DATAKEY))
     d.update({'lineId': str(line.get('lineId', 0)), 'userid': USERID, 'batchNo': '',
-              'areaNo': CAMPUS[campus]['areaNo'], 'brand': 'Xiaomi', 'model': 'M2012K11AC',
+              'areaNo': CAMPUS[campus]['areaNo'], 'brand': profile.brand, 'model': profile.model,
               'runEvidence': '', 'runSimilarity': 0})
     return post('/f/api/startRun', d)
 
 
 def punch_card(detail_id, device_id, lat, lng):
+    _require_runtime_context()
     base = {'openid': OPENID, 'detailId': str(detail_id), 'deviceId': str(device_id)}
     d = dict(base)
     d['sign'] = md5(sort_key(base, DATAKEY))
@@ -377,6 +452,7 @@ def punch_card(detail_id, device_id, lat, lng):
 def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swipe_status=0,
              remarks='999999', stop_code=None):
     """结束跑步。openid 必须是 wx.login code（服务端用它换 openid），未传则自动获取。"""
+    _require_runtime_context()
     code = stop_code
     if not code:
         ident = current_wechat_identity()
@@ -387,12 +463,13 @@ def stop_run(detail_id, end_time, mileage, meters_array, seq_no, run_type=1, swi
         code = get_wxlogin_code()
     if not code:
         return {'retcode': 'NO_CODE', 'retmsg': '缺少 wx.login code（WMPFDebugger 未运行或小程序未打开）'}
+    profile = _ensure_device()
     base = {'openid': code, 'detailId': str(detail_id), 'longitude': '', 'latitude': '',
             'endTime': str(end_time), 'mileage': str(mileage), 'runType': str(run_type)}
     d = dict(base)
     d['sign'] = md5(sort_key(base, DATAKEY))
     d.update({
-        'brand': 'Xiaomi', 'model': 'M2012K11AC', 'extentStatus': 1,
+        'brand': profile.brand, 'model': profile.model, 'extentStatus': 1,
         'checkType': 0, 'checkUpload': 2, 'continueCount': 0, 'positionCount': 0,
         'seqNo': int(seq_no), 'fenceSum': 0, 'remarks': remarks,
         'suspendTime': 0, 'suspendCount': 0, 'swipeStatus': int(swipe_status),
@@ -497,22 +574,6 @@ def stop_prereqs_ok():
     return True
 
 
-    """startRun 前确认 stopRun 所需条件（Node/CDP/wx.login）可用，避免残留跑。"""
-    node = nodeutil.resolve_node()
-    if not node:
-        log('前置检查失败：未找到 Node.js >=22（可运行 sportrun bootstrap）')
-        return False
-    if not _port_open(62000):
-        log('前置检查失败：WMPFDebugger CDP 端口 62000 未监听（请先启动调试器并打开 SportRun）')
-        return False
-    code = get_wxlogin_code(timeout=25)
-    if not code:
-        log('前置检查失败：无法获取 wx.login code（请确认小程序已打开、调试器在线）')
-        return False
-    log('前置检查通过：Node/CDP/wx.login 均可用')
-    return True
-
-
 def _abort_active_run():
     """检测到 startRun 成功却未 stop 时，尽力自动结束，避免 000012 残留。"""
     global _ACTIVE_DETAIL
@@ -557,7 +618,7 @@ def build_meters_array(duration_s, total_m, t0=None):
             'shakeCount': random.randint(8, 16),   # App 每 5s 重置的步频计数
             'swingStrongCount': random.randint(1, 4),
             'speed': round(speed, 2),
-            'dateTime': stamp.strftime('%Y/%-m/%-d %H:%M:%S') if False else stamp.strftime('%Y/%m/%d %H:%M:%S'),
+            'dateTime': stamp.strftime('%Y/%m/%d %H:%M:%S'),
         })
     return arr, sum(x['meters'] for x in arr), sum(x['seqNo'] for x in arr), sum(x['times'] for x in arr)
 
@@ -725,6 +786,7 @@ def build_runpoints(line, start_ts, duration_s, total_m, start_lat, start_lng, s
 
 def upload_trajectory(detail_id, runpoints_text):
     """把 runpoints 文本作为轨迹文件上传（App 走 /f/api/uploadFile，fileType=2）。"""
+    _require_runtime_context()
     batch = int(time.time() * 1000)
     base = {'openid': OPENID, 'fileType': 2, 'imageType': 1, 'batchNo': batch}
     sign = md5(sort_key(base, DATAKEY))
@@ -744,11 +806,50 @@ def upload_trajectory(detail_id, runpoints_text):
             last = {'retcode': 'EXC', 'retmsg': str(e)}
         if last.get('retcode') == '000000' or attempt == 2:
             return last
+        if _classify_hard_gate(last) is not None:
+            return last
         time.sleep(1.5)
     return last
 
 
 # ---------------- 主流程 ----------------
+_HARD_GATE_CODES = ('000017', '000016', '000009')
+
+
+def _classify_hard_gate(response):
+    err = server_errors.classify_server_error(response)
+    if err and err.code in _HARD_GATE_CODES:
+        return err
+    return None
+
+
+def _mark_gate_response(response, gate):
+    """记录统一分类；返回 ServerError 或 None。不修改设备配置、不自动重试。"""
+    err = server_errors.classify_server_error(response)
+    if not err:
+        return None
+    info = {
+        'gate': gate,
+        'gate_retcode': err.code,
+        'retmsg': err.message,
+        'classification': {'kind': err.kind, 'category': err.category,
+                           'retryable': bool(err.retryable)},
+        'raw_response': err.raw_response,
+        'profile_unchanged': True,
+    }
+    LAST_RUN_RESULT.update(info)
+    if err.code == '000017':
+        LAST_RUN_RESULT['status'] = 'device_binding_rejected'
+        log(server_errors.describe_error(err))
+    elif err.code == '000016':
+        LAST_RUN_RESULT['status'] = 'environment_rejected'
+        log(server_errors.describe_error(err))
+    elif err.code == '000009':
+        LAST_RUN_RESULT['status'] = 'account_not_registered'
+        log(server_errors.describe_error(err))
+    return err
+
+
 def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
     global LAST_RUN_RESULT
     LAST_RUN_RESULT = {'status': 'preparing'}
@@ -757,6 +858,11 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
     log('getHome: %s %s validCount=%s runScore=%s' % (
         home.get('retcode'), home.get('retmsg'), (home.get('userInfo') or {}).get('validCount'),
         home.get('runScore')))
+    LAST_RUN_RESULT['get_home_retcode'] = home.get('retcode', '')
+    home_err = _mark_gate_response(home, 'getHome')
+    if home_err and home_err.code in ('000017', '000016', '000009'):
+        log('预检失败（%s），中止，不进入 getRunLine/startRun。' % home_err.code)
+        return False
     apply_count = home.get('applyCount', 20)
 
     line = get_run_line(campus, apply_count)
@@ -765,10 +871,21 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
         line.get('latitude'), line.get('longitude'), line.get('searchDiam')))
     if line.get('retcode') == '000012':
         log('getRunLine 提示存在未结束跑步 detailId=%s，先结束它...' % line.get('detailId'))
-        clear_unfinished_run(line.get('detailId'))
+        rr = clear_unfinished_run(line.get('detailId'))
+        rr_err = _classify_hard_gate(rr)
+        if rr_err is not None:
+            _mark_gate_response(rr, 'cleanupStopRun')
+            LAST_RUN_RESULT['residual_cleanup_retcode'] = rr_err.code
+            log('清理残留跑步时被拒绝（%s），中止且不重试' % rr_err.code)
+            return False
         line = get_run_line(campus, apply_count)
         log('getRunLine(retry): %s %s' % (line.get('retcode'), line.get('retmsg')))
     if line.get('retcode') != '000000':
+        line_err = _mark_gate_response(line, 'getRunLine')
+        LAST_RUN_RESULT['get_run_line_retcode'] = line.get('retcode', '')
+        LAST_RUN_RESULT['retmsg'] = line.get('retmsg', '')
+        if not (line_err and line_err.code in ('000017', '000016', '000009')):
+            LAST_RUN_RESULT['status'] = 'get_run_line_failed'
         log('!! 获取跑道失败，终止'); return False
 
     start_lat = float(line['latitude']); start_lng = float(line['longitude'])
@@ -804,6 +921,11 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
                 if rr.get('retcode') != '000000':
                     LAST_RUN_RESULT = {'status': 'residual', 'detailId': did,
                                        'stop_retcode': rr.get('retcode')}
+                    rr_err = _classify_hard_gate(rr)
+                    if rr_err is not None:
+                        _mark_gate_response(rr, 'cleanupStopRun')
+                        LAST_RUN_RESULT['residual_cleanup_retcode'] = rr_err.code
+                        log('强制结束被设备/环境拒绝（%s），中止且不重试' % rr_err.code)
                     return False
             except Exception as e:
                 log('强制结束异常: %s' % e)
@@ -818,6 +940,7 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
         log('startRun 失败，响应: %s' % json.dumps(res, ensure_ascii=False)[:800])
         LAST_RUN_RESULT = {'status': 'start_failed', 'start_retcode': res.get('retcode'),
                            'retmsg': res.get('retmsg', '')}
+        _mark_gate_response(res, 'startRun')
         return False
 
     global _ACTIVE_DETAIL
@@ -845,6 +968,7 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
         plan.append((at, c))
     punched = set()
     punch_fail = []
+    punch_rejected = None
     t_run0 = time.time()
     for at, c in plan:
         wait_s = at - (time.time() - t_run0)
@@ -855,9 +979,36 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
         r = punch_card(detail_id, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
         log('runPunchCard[%s] -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
         if r.get('retcode') != '000000':
-            time.sleep(2)
-            r = punch_card(detail_id, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
-            log('runPunchCard[%s] retry -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
+            _err = server_errors.classify_server_error(r)
+            if _err and _err.code in ('000017', '000016', '000009'):
+                punch_rejected = _err
+                LAST_RUN_RESULT.update({
+                    'status': 'device_binding_rejected' if _err.code == '000017' else 'environment_rejected',
+                    'gate': 'runPunchCard', 'punch_retcode': _err.code,
+                    'gate_retcode': _err.code, 'retmsg': _err.message,
+                    'classification': {'kind': _err.kind, 'category': _err.category,
+                                       'retryable': False},
+                    'raw_response': _err.raw_response, 'profile_unchanged': True,
+                })
+                log('runPunchCard 设备/环境/身份被拒（%s），中止剩余打卡' % _err.code)
+                break
+            else:
+                time.sleep(2)
+                r = punch_card(detail_id, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
+                log('runPunchCard[%s] retry -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
+                retry_err = _classify_hard_gate(r)
+                if retry_err is not None:
+                    punch_rejected = retry_err
+                    LAST_RUN_RESULT.update({
+                        'status': 'device_binding_rejected' if retry_err.code == '000017' else 'environment_rejected',
+                        'gate': 'runPunchCardRetry', 'punch_retcode': retry_err.code,
+                        'gate_retcode': retry_err.code, 'retmsg': retry_err.message,
+                        'classification': {'kind': retry_err.kind, 'category': retry_err.category,
+                                           'retryable': False},
+                        'raw_response': retry_err.raw_response, 'profile_unchanged': True,
+                    })
+                    log('runPunchCard 重试被设备/环境拒绝（%s），中止剩余打卡' % retry_err.code)
+                    break
         if r.get('retcode') == '000000':
             punched.add(str(c.get('deviceId')))
         else:
@@ -877,28 +1028,58 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
     LAST_RUN_RESULT.update({'status': 'stopped' if res2.get('retcode') == '000000' else 'stop_failed',
                             'stop_retcode': res2.get('retcode'), 'detailId': detail_id,
                             'mileage': mileage})
+    stop_err = None
+    if res2.get('retcode') != '000000':
+        stop_err = _mark_gate_response(res2, 'stopRun')
     if res2.get('retcode') == '000000':
         _ACTIVE_DETAIL = None
+    if punch_rejected is not None:
+        LAST_RUN_RESULT.update({
+            'status': 'device_binding_rejected' if punch_rejected.code == '000017' else 'environment_rejected',
+            'gate': 'runPunchCard', 'punch_retcode': punch_rejected.code,
+            'gate_retcode': punch_rejected.code, 'retmsg': punch_rejected.message,
+            'classification': {'kind': punch_rejected.kind, 'category': punch_rejected.category,
+                               'retryable': False},
+            'raw_response': punch_rejected.raw_response, 'profile_unchanged': True,
+        })
+        _ACTIVE_DETAIL = None
+        log('打卡阶段设备被拒，不继续验证/不标记完成')
+        return False
+    if stop_err is not None and stop_err.code in ('000017', '000016', '000009'):
+        _ACTIVE_DETAIL = None
+        log('stopRun 阶段设备/环境被拒，不继续验证/不标记完成')
+        return False
     log('stopRun: %s %s' % (res2.get('retcode'), res2.get('retmsg')))
     log('stopRun 响应: %s' % json.dumps(res2, ensure_ascii=False)[:1000])
     trajectory = {}
+    upload_err = None
     if res2.get('retcode') == '000000':
         try:
             rp = build_runpoints(line, start_ts, times_sum, total_m, start_lat, start_lng)
             trajectory = upload_trajectory(detail_id, rp)
             log('轨迹上传: %s %s' % (trajectory.get('retcode'), trajectory.get('retmsg')))
+            upload_err = _classify_hard_gate(trajectory)
+            if upload_err is not None:
+                _mark_gate_response(trajectory, 'uploadFile')
+                LAST_RUN_RESULT['upload_retcode'] = upload_err.code
+                log('轨迹上传被设备/环境拒绝（%s），不标记本地完成' % upload_err.code)
         except Exception as e:
             log('轨迹上传异常: %s' % e)
 
     # 校验结果
     home2 = get_home()
     log('getHome(after): %s %s runScore=%s' % (home2.get('retcode'), home2.get('retmsg'), home2.get('runScore')))
+    post_home_err = _mark_gate_response(home2, 'getHomeAfter')
+    if post_home_err is not None and post_home_err.code in _HARD_GATE_CODES:
+        LAST_RUN_RESULT['post_home_retcode'] = post_home_err.code
+        log('跑后 getHome 返回设备/环境/身份拒绝（%s），不标记本地完成' % post_home_err.code)
     try:
         personal = get_personal()
         log('getPersonaldata(after): %s' % json.dumps(personal, ensure_ascii=False)[:500])
     except Exception as e:
         log('getPersonaldata 失败: %s' % e)
-    ok = res2.get('retcode') == '000000'
+    ok = res2.get('retcode') == '000000' and upload_err is None and not (
+        post_home_err is not None and post_home_err.code in _HARD_GATE_CODES)
     artifact = {'date': date.today().isoformat(), 'time': datetime.now().isoformat(),
                 'campus': campus, 'detailId': detail_id, 'start_ts': start_ts,
                 'openid': OPENID, 'userid': USERID,
@@ -926,23 +1107,57 @@ def _do_run_inner(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=Fals
     return ok
 
 
-def _record_run_feedback():
-    """把真实服务端 start/stop retcode 写入 server_feedback；本地历史不作为完成依据。"""
-    retcode = LAST_RUN_RESULT.get('stop_retcode') or LAST_RUN_RESULT.get('start_retcode') or ''
-    if not retcode or retcode in ('NO_CODE', 'NET_ERR'):
+def _record_run_feedback(task='health'):
+    """只把真实 business retcode 写入 server_feedback；传输/本地异常不伪造服务端反馈。"""
+    candidates = [
+        ('getHome', LAST_RUN_RESULT.get('get_home_retcode')),
+        ('getHomeAfter', LAST_RUN_RESULT.get('post_home_retcode')),
+        ('getRunLine', LAST_RUN_RESULT.get('get_run_line_retcode')),
+        ('startRun', LAST_RUN_RESULT.get('start_retcode')),
+        ('punchCard', LAST_RUN_RESULT.get('punch_retcode')),
+        ('uploadFile', LAST_RUN_RESULT.get('upload_retcode')),
+        ('cleanupStopRun', LAST_RUN_RESULT.get('residual_cleanup_retcode')),
+        ('stopRun', LAST_RUN_RESULT.get('stop_retcode')),
+    ]
+    chosen = None
+    for gate, code in candidates:
+        if not code:
+            continue
+        err = server_errors.classify_server_error({'retcode': str(code),
+                                                   'retmsg': LAST_RUN_RESULT.get('retmsg', '')})
+        if err and err.kind == 'business':
+            chosen = (gate, err)
+            break
+    if not chosen:
         return
+    gate, err = chosen
     try:
         from . import db
-        db.record_server_feedback(OPENID, 'health', retcode,
-                                  LAST_RUN_RESULT.get('retmsg', ''),
+        raw = dict(LAST_RUN_RESULT)
+        raw['feedback_gate'] = gate
+        raw['classification'] = {'kind': err.kind, 'category': err.category,
+                                 'retryable': bool(err.retryable)}
+        raw['request_device'] = {'brand': BRAND, 'model': MODEL}
+        raw['profile_unchanged'] = True
+        db.record_server_feedback(OPENID, task, err.code, err.message,
                                   LAST_RUN_RESULT.get('detailId', ''),
-                                  raw=LAST_RUN_RESULT)
+                                  attempt_ts=time.time(), raw=raw)
     except Exception:
         pass
 
 
+
 def do_run(campus='wenxiang', pace_s_per_km=360, target_km=1.52, dry=False, wait=False):
     global LAST_RUN_RESULT
+    LAST_RUN_RESULT = {'status': 'preparing'}
+    try:
+        reload_config(require_identity=True)
+    except Exception as e:
+        LAST_RUN_RESULT = {'status': 'config_invalid', 'retmsg': str(e),
+                           'classification': {'kind': 'config', 'category': 'invalid_runtime_context'},
+                           'profile_unchanged': True}
+        log('运行前配置校验失败，未发起任何请求: %s' % e)
+        return False
     LAST_RUN_RESULT = {'status': 'waiting_lock'}
     lock = acquire_run_lock()
     if lock is None:
@@ -966,12 +1181,33 @@ def cmd_check(campus, mask=False):
         print('SportRun 账号:', privacy.mask_text(OPENID), privacy.mask_text(USERID))
     else:
         print('SportRun 账号:', OPENID, USERID)
-    h = get_home()
     try:
-        opsec.audit_event('check', {'campus': campus, 'runScore': h.get('runScore'), 'retcode': h.get('retcode')})
+        _require_runtime_context()
+    except Exception as e:
+        print('运行上下文无效，未发起请求: %s' % e)
+        return False
+    h = get_home()
+    err = server_errors.classify_server_error(h)
+    try:
+        opsec.audit_event('check', {'campus': campus, 'runScore': h.get('runScore'), 'retcode': h.get('retcode'),
+                                   'classification': err.category if err else 'ok'})
     except Exception:
         pass
     print('getHome:', h.get('retcode'), h.get('retmsg'))
+    if err and err.code == '000017':
+        print(server_errors.describe_error(err))
+        print('提示: 检查该账号真实常用设备与 config/sportrun.json 的 brand/model/ua；不会自动切换设备档案。')
+        try:
+            from . import db
+            db.record_server_feedback(OPENID, 'check', err.code, err.message,
+                                      raw={'classification': {'kind': err.kind,
+                                                              'category': err.category,
+                                                              'retryable': bool(err.retryable)},
+                                           'raw_response': err.raw_response,
+                                           'profile_unchanged': True})
+        except Exception:
+            pass
+        return False
     for k in ['realName', 'studentNo', 'schoolId', 'runTarget', 'morningRunTarget', 'runScore',
               'sportScore', 'applyCount', 'dayStartRunStatus', 'runType', 'checkType']:
         if k in h:

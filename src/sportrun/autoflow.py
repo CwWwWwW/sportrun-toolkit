@@ -73,7 +73,7 @@ def parse_pace(text):
 
 
 def preflight():
-    """隐身/一致性措施：配置限权、指纹校验（可自动修复）、审计链校验。"""
+    """隐身/一致性措施：配置限权、指纹校验（只报告，不自动改设备身份）、审计链校验。"""
     cfg = cfgmod.load()
     actions = []
     try:
@@ -82,13 +82,7 @@ def preflight():
         actions.append(('acl', 'failed: %s' % e))
     issues = opsec.validate_profile(cfg)
     if issues:
-        try:
-            res = opsec.apply_profile()
-            actions.append(('profile_fix', res))
-            cfg = cfgmod.load()
-            issues = opsec.validate_profile(cfg)
-        except Exception as e:
-            actions.append(('profile_fix', 'failed: %s' % e))
+        actions.append(('profile_fix', 'skipped: 不自动修改设备身份；请先 sportrun repair device / opsec --fix-profile <预设名>'))
     return {'config': cfg, 'privacy_actions': actions, 'profile_issues': issues, 'audit': opsec.verify_audit()}
 
 
@@ -266,7 +260,7 @@ GUIDE = '''==================== SportRun 一键工具使用引导 ==============
 六、隐身 / 安全（默认全开，无需参数）
   - 日志自动脱敏（openid/userid/sign/key 打码）、2MB 轮转、可 privacy --scrub
   - 配置 ACL 仅当前用户可读；privacy --harden
-  - 设备指纹一致性：opsec --check；一键统一: opsec --fix-profile
+  - 设备指纹一致性：opsec --check；不自动轮换设备；显式 repair device / opsec --fix-profile <预设名>
   - 审计链: opsec --audit-verify（防篡改的测试记录）
   - 清理痕迹/卸载: opsec --purge；scripts/uninstall.ps1
 
@@ -332,7 +326,8 @@ def init_wizard(opts):
     print('配置加固:', privacy.harden_config())
     issues = opsec.validate_profile(cfg)
     if issues:
-        print('指纹不一致，自动统一: %s' % opsec.apply_profile())
+        print('指纹不一致，未自动修改设备身份: %s' % '; '.join(issues))
+        print('请核对账号真实常用设备后运行: sportrun repair device')
     print('审计链:', opsec.verify_audit())
     if opts.install_tasks:
         script = cfgmod.ROOT / 'scripts/install_tasks.ps1'

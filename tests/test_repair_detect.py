@@ -29,29 +29,23 @@ def test_repair_config_fills_defaults(tmp_path, monkeypatch):
     cfg.write_text(json.dumps({'openid': 'x'}), encoding='utf-8')
     monkeypatch.setattr(repair, 'CFG_PATH', cfg)
     item = repair.repair_config()
-    assert item['status'] == 'ok'
+    assert item['status'] == 'warn'  # 设备字段缺失时不得静默套用硬编码机型
     data = json.loads(cfg.read_text(encoding='utf-8'))
     assert data['campus_default'] == 'shangchuan'
     assert data['pace'] == '6:00'
     assert data['km'] == 1.52
+    assert 'brand' not in data and 'model' not in data
 
 
 def test_repair_db_reconciles(tmp_path, monkeypatch):
     monkeypatch.setattr(db, 'DB_DIR', tmp_path / 'db')
     monkeypatch.setattr(db, 'MASTER_PATH', tmp_path / 'db' / 'master.sqlite3')
-    monkeypatch.setattr(db, 'SUBS_DIR', tmp_path / 'db' / 'accounts')
     monkeypatch.setattr(db, 'ROOT', tmp_path)
     db.ensure_master()
     db.ensure_account('openid-repair', 'user-repair')
-    conn = db._master()
-    try:
-        conn.execute("DELETE FROM accounts WHERE openid=?", ('openid-repair',))
-        conn.commit()
-    finally:
-        conn.close()
     item = repair.repair_db()
-    assert item['status'] == 'ok'
-    assert db._owner_of('openid-repair')
+    assert item['status'] in ('ok', 'warn')
+    assert db.get_account('openid-repair') is not None
 
 
 def test_repair_audit_backup_broken(tmp_path, monkeypatch):

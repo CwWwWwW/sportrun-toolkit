@@ -1,6 +1,6 @@
 # CLI 参考（命令模板）
 
-> 版本：0.5.0（与 `pyproject.toml`、`src/sportrun/__init__.py`、`release_notes.md` 同步，由 `tools/check_version.py` 校验）
+> 版本：0.6.0（与 `pyproject.toml`、`src/sportrun/__init__.py`、`release_notes.md` 同步，由 `tools/check_version.py` 校验）
 >
 > 本页是命令的单一参考：命令结构参考热门 CLI（ruff / uv / cargo / git / gh）的官方帮助模板；规范子命令与旧参数写法并存，旧写法是兼容层。
 
@@ -30,8 +30,8 @@ sportrun --version              查看版本
 | 跑步 | `morning` | `sportrun morning watch\|test\|now` | `morning --watch` / `--test` / `--now` |
 | 跑步 | `multi` | `sportrun multi plan\|run` | `multi --dry-run` / `--yes` |
 | 跑步 | `verify` | `sportrun verify compare\|baseline\|watch 秒数` | `verify --compare` / `--baseline` / `--watch` |
-| 数据库与账号 | `db` | `sportrun db init/info/check/verify/reconcile/backup/list/subdbs/show/set/create/rename/delete/transfer/import/export/import-json/query/active` | — |
-| 数据库与账号 | `account` | `sportrun account show/list/discover/set/use/import/delete`（canonical: `list --canonical`、`show --openid`） | — |
+| 数据库与账号 | `db` | `sportrun db init/info/check/verify/reconcile/backup/list/show/set/delete/export/import-json/query/active` | — |
+| 数据库与账号 | `account` | `sportrun account show/list/discover/set/use/archive/delete`（`list --group`、`show --openid`） | — |
 | 数据库与账号 | `group` | `sportrun group list/show/create/delete/add/remove/move/import` | — |
 | 诊断与维护 | `status` / `doctor` | `sportrun status` / `sportrun doctor` | — |
 | 诊断与维护 | `api` | `sportrun api smoke\|registry\|invoke\|call` | `api --smoke` / `--registry` |
@@ -41,6 +41,8 @@ sportrun --version              查看版本
 | 帮助 | `help` / `flows` / `version` | `sportrun help [命令]` / `flows` / `version` | `-help` / `-h` / `stages` / `-V` |
 
 `db list/show`、`account list/show`、`creds`、`status`、`auto`、`run check` 支持 `--mask` 打码（默认完整显示；日志/审计仍脱敏）。
+
+`account set` 支持 `--device-profile <预设名>` 或同时提供 `--device-brand/--device-model/--device-ua`，作为该账号的设备覆盖；不提供时使用全局 `config/sportrun.json` 的设备配置。服务端 `000017` 表示设备配置/授权被拒，程序只报告与记录，不自动重试或自动改设备档案。
 
 ## 3. 通用选项
 

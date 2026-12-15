@@ -1,0 +1,9 @@
+{
+  "host": "YOUR_VPS_HOST",
+  "user": "YOUR_SSH_USER",
+  "ssh_port": 22,
+  "socks_port": 1080,
+  "identity_file": "config/ssh/id_ed25519",
+  "connect_timeout": 10,
+  "extra_args": []
+}

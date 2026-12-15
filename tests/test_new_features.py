@@ -62,11 +62,10 @@ def test_accounts_set_syncs_db(tmp_path, monkeypatch):
     monkeypatch.setattr(accounts, 'ACCOUNTS', acc)
     monkeypatch.setattr(db, 'DB_DIR', tmp_path / 'db')
     monkeypatch.setattr(db, 'MASTER_PATH', tmp_path / 'db' / 'master.sqlite3')
-    monkeypatch.setattr(db, 'SUBS_DIR', tmp_path / 'db' / 'accounts')
     monkeypatch.setattr(db, 'ROOT', tmp_path)
     import argparse
     rc = accounts.cmd_set(argparse.Namespace(openid='openid-acc', userid='userid-acc',
                                              name='acct-test', school='SH001005', note=''))
     assert rc == 0
-    assert db._owner_of('openid-acc')
+    assert db.get_account('openid-acc') is not None
     assert db.read_snapshot()['accounts'] == 1

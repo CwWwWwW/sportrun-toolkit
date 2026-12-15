@@ -1,4 +1,19 @@
 from sportrun import runner as R
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _runtime_context(monkeypatch):
+    from sportrun import device
+    profile = device.build_profile(
+        'Xiaomi', 'M2012K11AC',
+        'Mozilla/5.0 (Linux; Android 13; M2012K11AC) MiniProgramEnv/android')
+    monkeypatch.setattr(R, 'OPENID', 'openid-test')
+    monkeypatch.setattr(R, 'USERID', 'userid-test')
+    monkeypatch.setattr(R, 'SCHOOL_ID', 'SH001005')
+    monkeypatch.setattr(R, '_CFG', {'openid': 'openid-test', 'userid': 'userid-test',
+                                    'schoolId': 'SH001005'})
+    monkeypatch.setattr(R, 'DEVICE_PROFILE', profile)
 
 
 def test_start_run_payload_uses_numeric_similarity(monkeypatch):

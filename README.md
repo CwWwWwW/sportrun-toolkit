@@ -18,7 +18,7 @@
 
 - **交互式 CLI**：启动 `sportrun` 进入命令界面，之后无需重复输入前缀；内置 `help` 命令列表与跨阶段流程引导，命令结构参考 ruff/uv/cargo/git 的官方帮助模板。
 - **跑步自动化**：健康跑按时间窗执行；晨跑值守需本人现场刷校园卡，程序不能伪造。
-- **账号数据库**：主库 + 独立分库，自动建库/归档，支持增删改查、字段级转移、导入导出与一致性检查。
+- **账号数据库（单库）**：data/db/master.sqlite3 为唯一 canonical 数据库，逻辑分组在同一库内，支持账号/分组/反馈/备份/校验。
 - **多账号执行**：自动检测或指定账号，逐账号执行；程序会校验当前 PC 微信身份，拒绝跨账号错配。
 - **环境自检/重建**：`detect` / `repair` 统一检测与修复，`bootstrap` 补齐运行环境。
 - **隐私与安全**：配置权限收紧、日志脱敏、设备指纹一致性、审计链校验。
@@ -83,7 +83,7 @@ exit                   退出
 |---|---|
 | 环境诊断 / 修复 | `detect` / `repair --yes` |
 | 账号数据库 | `db info` / `db list` / `db show --account 别名`（默认完整，加 `--mask` 打码） |
-| 分库与迁移 | `db create` / `db transfer` / `db export` / `db import-json` |
+| 分组与迁移 | `group list/create/add/move` / `db backup` / `db export` / `db import-json` |
 | 多账号跑步 | `multi plan --accounts all` / `multi run --accounts all --yes` |
 | 全自动 / 状态 | `auto` / `status` / `verify compare` |
 
@@ -116,7 +116,7 @@ ruff check src tests
 - canonical 账号身份以 `openid` 为主键；`userid` 只是账号字段。
 - `sportrun account discover` 从当前微信读取账号并注册到主库/分组。
 - `sportrun group ...` 管理逻辑分组；一个账号可属于多个分组，移动不会删除其它成员关系。
-- 旧 `db create/transfer/import` 仍用于物理分库兼容；新流程用 `group`。
+- 单库架构已移除物理分库命令；账号用 `account ...`，分组用 `group ...`，`multi --group` 只执行组内 active 账号。
 - 本地历史跑步记录只作诊断，不作为跳过执行的依据；跳过只来自实际运行失败、用户手动跳过或服务端反馈。
 
 - 账号/分组/任务状态架构：[docs/ACCOUNT_ARCHITECTURE.md](docs/ACCOUNT_ARCHITECTURE.md)

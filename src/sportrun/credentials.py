@@ -224,8 +224,14 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
 
     cfg['openid'] = new_openid
     cfg['userid'] = new_userid
-    if det.get('schoolId') and not cfg.get('schoolId'):
-        cfg['schoolId'] = det.get('schoolId')
+    new_school = str(det.get('schoolId') or '')
+    if not new_school:
+        try:
+            row = db.get_account(new_openid) or {}
+            new_school = str(row.get('school_id') or '')
+        except Exception:
+            new_school = ''
+    cfg['schoolId'] = new_school
     _save_json(CFG_PATH, cfg)
     try:
         db.set_active(new_openid)

@@ -24,17 +24,13 @@ NEXT_HINTS = {
     'init': '下一步：detect 检查环境；run check 看时间窗。',
     'creds detect': '下一步：creds sync 同步到 config/数据库。',
     'creds sync': '下一步：db info 确认账号；multi plan 预演多账号。',
-    'db init': '下一步：db info / db list 查看账号；需要时 db create 建分库。',
-    'db create': '下一步：db import 导入账号，或 db transfer 转移账号。',
-    'db import': '导入后可直接 multi 遍历；建议先 multi plan 预演。',
-    'db transfer': '下一步：db list / db show 核对目标分库；db check 做一致性检查。',
+    'db init': '下一步：account list 查看账号；group create 建分组。',
     'db export': '下一步：保存好 JSON；迁移到新机器用 db import-json。',
     'db check': '下一步：db info / detect db 复核；有警告按提示处理。',
     'db active': '下一步：status / run check；运行前确认微信已登录且小程序已打开。',
-    'db info': '下一步：db list 查看账号，db subdbs 查看分库；迁移前先 db export。',
+    'db info': '下一步：account list 查看账号；迁移前先 db backup/export。',
     'db list': '下一步：db show --account 别名 看详情；db active 切换；multi plan 预演。',
     'db show': '下一步：db set 修改字段；db active 切号；multi plan 预演。',
-    'db subdbs': '下一步：db create 新建分库；db transfer/import 转移账号。',
     'db set': '下一步：db show 复查；db check 一致性检查。',
     'db query': '下一步：db export 备份；修改用 db set（query 只读）。',
     'status': '下一步：run check 看跑步窗口；db info 看账号；detect 体检。',
@@ -105,10 +101,10 @@ def _banner():
         from . import db
         snap = db.read_snapshot()
         if snap.get('exists'):
-            print('数据库：%s 个分库 / %s 个账号 / %s 条跑步记录' % (
-                snap.get('subdbs', 0), snap.get('accounts', 0), snap.get('runs', 0)))
+            print('数据库：%s 个账号 / %s 个分组 / %s 条跑步记录' % (
+                snap.get('accounts', 0), snap.get('groups', 0), snap.get('runs', 0)))
         else:
-            print('数据库：尚未创建；输入 db init 创建主库并迁移旧数据。')
+            print('数据库：尚未创建；输入 db init 创建 canonical 数据库。')
         rows = db.list_accounts('master') if snap.get('exists') else []
         active = next((r for r in rows if r.get('active')), None)
         if active:

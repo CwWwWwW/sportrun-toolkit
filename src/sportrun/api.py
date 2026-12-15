@@ -13,6 +13,9 @@ from pathlib import Path
 import requests
 
 from . import privacy
+from . import config as config_mod
+from . import device as device_mod
+from . import server_errors
 
 from .paths import ROOT as BASE_DIR
 CONFIG_PATH = BASE_DIR / 'config/sportrun.json'
@@ -24,13 +27,7 @@ DEFAULTS = {
     'linekey': '',
     'openid': '',
     'userid': '',
-    'brand': 'Xiaomi',
-    'model': 'M2012K11AC',
     'schoolId': 'SH001005',
-    'ua': ('Mozilla/5.0 (Linux; Android 13; M2012K11AC Build/TKQ1.220829.002; wv) '
-           'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 '
-           'Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 '
-           'Weixin NetType/WIFI Language/zh_CN ABI/arm64 MiniProgramEnv/android'),
     'proxies': None,
     'campus': {
         'wenxiang': {'areaNo': 'SH00100501', 'latitude': '31.048057', 'longitude': '121.196976'},
@@ -63,13 +60,31 @@ class SportRunAPI:
     def __init__(self, config=None):
         self.cfg = copy.deepcopy(DEFAULTS)
         self.log = []
-        if CONFIG_PATH.exists():
-            try:
-                self.merge(json.loads(CONFIG_PATH.read_text(encoding='utf-8')))
-            except Exception as e:
-                print('[config] load error:', e)
+        self.device_profile = None
+        try:
+            self.merge(config_mod.load_strict(CONFIG_PATH))
+        except Exception as e:
+            raise ValueError('配置加载失败（不会静默使用默认设备）: %s' % e)
         if config:
             self.merge(config)
+        self.refresh_device()
+
+    def refresh_device(self):
+        openid = str(self.cfg.get('openid') or '')
+        account = None
+        if openid:
+            try:
+                from . import db
+                if db.MASTER_PATH.exists():
+                    account = db.get_account(openid)
+            except Exception:
+                account = None
+        profile = device_mod.resolve_profile(self.cfg, account)
+        self.device_profile = profile
+        self.cfg['brand'] = profile.brand
+        self.cfg['model'] = profile.model
+        self.cfg['ua'] = profile.user_agent
+        return profile
 
     def merge(self, data):
         for k, v in data.items():
@@ -87,7 +102,7 @@ class SportRunAPI:
 
     def request(self, path, data=None, query=None, files=None, method='POST', extra_headers=None):
         url = self.cfg['api'] + path
-        headers = {'User-Agent': self.cfg['ua']}
+        headers = {'User-Agent': self.device_profile.user_agent}
         if not files:
             headers['Content-Type'] = 'application/x-www-form-urlencoded'
         if extra_headers:
@@ -263,9 +278,16 @@ def smoke(api):
             checks.append({'name': name, 'retcode': 'SKIPPED', 'retmsg': '冒烟总时长超过 120 秒，跳过剩余接口'})
             continue
         r = api.invoke(name)
+        err = server_errors.classify_server_error(r) if isinstance(r, dict) else None
         checks.append({'name': name, 'retcode': r.get('retcode') if isinstance(r, dict) else None,
-                       'retmsg': r.get('retmsg') if isinstance(r, dict) else str(r)[:100]})
-    ok_codes = ('000000', '000010', '000005', '000009', '000012', '000013', '000015', '999999', 'SKIPPED')
+                       'retmsg': r.get('retmsg') if isinstance(r, dict) else str(r)[:100],
+                       'category': err.category if err else 'ok'})
+        if err and err.code in ('000017', '000016', '000009'):
+            checks.append({'name': 'aborted', 'retcode': err.code,
+                           'retmsg': '遇到设备/环境/身份拒绝，停止后续只读探测',
+                           'category': err.category})
+            break
+    ok_codes = ('000000', '000010', '000005', '000012', '000013', '000015', '999999', 'SKIPPED')
     cred_bad = any(c['retcode'] == '999999' and c['name'] in ('getHome', 'getPersonaldata', 'getTimeStatus')
                    for c in checks)
     ok = (not cred_bad) and all(c['retcode'] in ok_codes for c in checks)
@@ -288,7 +310,11 @@ def main(argv=None):
     ap.add_argument('--no-redact', action='store_true', help='输出不脱敏（默认对 openid/userid/sign 等脱敏）')
     args = ap.parse_args(argv)
     cfg = json.loads(Path(args.config).read_text(encoding='utf-8')) if args.config else None
-    api = SportRunAPI(cfg)
+    try:
+        api = SportRunAPI(cfg)
+    except Exception as e:
+        print('[api] 配置/设备校验失败: %s' % e, file=sys.stderr)
+        return 2
     if args.registry:
         items = [{'path': e['path'], 'sign_key': e.get('sign_key'), 'sign_fields': e.get('sign_fields'),
                   'transport': e.get('transport'), 'verified': e.get('verified'),
@@ -317,6 +343,11 @@ def main(argv=None):
         spec = json.loads(Path(args.run_file).read_text(encoding='utf-8'))
         if spec.get('config'):
             api.merge(spec['config'])
+            try:
+                api.refresh_device()
+            except Exception as e:
+                print('[config] 设备配置无效: %s' % e, file=sys.stderr)
+                return 2
         results = []
         for c in spec.get('calls', []):
             params = {}

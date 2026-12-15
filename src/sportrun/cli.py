@@ -37,7 +37,7 @@ MODULES = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verif
            'bootstrap': 'bootstrap', 'keys': 'keys', 'creds': 'credentials',
            'account': 'accounts', 'group': 'groups', 'doctor': 'doctor',
            'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
-           'multi': 'multirun', 'repair': 'repair', 'detect': 'repair'}
+           'multi': 'multirun', 'repair': 'repair', 'detect': 'repair', 'net': 'netcheck'}
 SPECIAL = {'shell', 'flows', 'stages', 'auto', 'init', 'status', 'guide'}
 
 
@@ -273,7 +273,7 @@ def dispatch(argv, startup=True):
         print('用法错误（sportrun）: 未知选项: %s' % cmd, file=sys.stderr)
         print('输入 help 查看命令列表。', file=sys.stderr)
         return 2
-    read_only_subs = {'db': {'info', 'list', 'subdbs', 'show', 'verify', 'query'},
+    read_only_subs = {'db': {'info', 'list', 'show', 'verify', 'query'},
                       'account': {'list', 'show'},
                       'group': {'list', 'show'}}
     subcmd = rest[0] if rest and not rest[0].startswith('-') else ''

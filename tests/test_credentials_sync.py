@@ -11,7 +11,6 @@ def env(tmp_path, monkeypatch):
     from sportrun import db
     monkeypatch.setattr(db, 'DB_DIR', tmp_path / 'db')
     monkeypatch.setattr(db, 'MASTER_PATH', tmp_path / 'db' / 'master.sqlite3')
-    monkeypatch.setattr(db, 'SUBS_DIR', tmp_path / 'db' / 'accounts')
     monkeypatch.setattr(db, 'ROOT', tmp_path)
     cfg = tmp_path / 'sportrun.json'
     acc = tmp_path / 'accounts.json'

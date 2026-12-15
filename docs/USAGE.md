@@ -58,19 +58,17 @@ morning test        只读探测，不创建记录
 
 ## 3. 账号数据库
 
-数据库文件：`data/db/master.sqlite3`，分库在 `data/db/accounts/`；首次运行自动创建。
+数据库文件：`data/db/master.sqlite3`（canonical 单库）；首次运行自动创建，无物理分库。
 
 ```text
 db init                              首次创建主库并迁移旧数据
-db info                              主库/分库概览
+db info                              单库概览
 db check                             一致性检查并修复主库汇总
 db list                              账号列表（默认完整 openid/userid）
 db list --mask                       打码显示 openid/userid（--show-secret 兼容旧用法）
-db subdbs                            列出分库
 db show --account 别名               账号详情 + 状态 + 跑步记录（可加 --mask 打码）
 db set --account 别名 --field k=v    修改一项或多项数据
-db create --name 新分库 / db rename --old A --new B
-db transfer --account 别名 --from A --to B [--field ...]
+group create 分组 / group add 账号 分组 / group move 账号 --from A --to B
 db export --out data/backup.json / db import-json --in data/backup.json
 db query --sql "SELECT ..."          只读 SQL 查询
 db active --account 别名             切换当前账号
@@ -159,5 +157,13 @@ sportrun multi run --group my-group --yes
 
 ## v0.5 补充说明
 
-- 读命令（db list/show/info/subdbs/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开 v1 旧库仍会执行一次性 schema v2 迁移（迁移前备份）。
-- 
+- 读命令（db list/show/info/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开旧 schema 会执行一次性 v3 迁移（迁移前备份）。
+-
+
+## 设备配置与 000017
+
+- 全局设备默认来自 `config/sportrun.example.json`，真实值在 `config/sportrun.json` 覆盖。
+- 某个账号常用设备不同：`sportrun account set ... --device-profile <预设名>`，或显式提供 `--device-brand/--device-model/--device-ua`；三项必须同时完整。
+- `sportrun repair device` 只做可证明安全的 UA 修复，不会把未知设备自动改成 Xiaomi；无法匹配时只报告问题。
+- `sportrun run check` / `multi` 遇到 `000017` 会明确显示“服务端设备配置/授权被拒”，停止当前操作、记录 server_feedback，且不自动重试/不自动改设备档案。
+- `000017` 不是本地凭据错误，也不是可以靠刷新 UA 必然修复的问题；请核对账号真实绑定的手机设备。服务端内部判定字段未由本仓库确认。

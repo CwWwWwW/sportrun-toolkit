@@ -10,7 +10,6 @@ from sportrun import multirun
 def menv(tmp_path, monkeypatch):
     monkeypatch.setattr(db, 'DB_DIR', tmp_path / 'db')
     monkeypatch.setattr(db, 'MASTER_PATH', tmp_path / 'db' / 'master.sqlite3')
-    monkeypatch.setattr(db, 'SUBS_DIR', tmp_path / 'db' / 'accounts')
     monkeypatch.setattr(multirun, 'CFG_PATH', tmp_path / 'config' / 'sportrun.json')
     db.ensure_master()
     db.ensure_account('openid-a', 'user-a', 'SH001005', 'acct-a', active=True)
@@ -19,7 +18,7 @@ def menv(tmp_path, monkeypatch):
     (tmp_path / 'config' / 'sportrun.json').write_text(json.dumps(
         {'openid': 'openid-a', 'userid': 'user-a', 'campus_default': 'shangchuan',
          'pace': '6:00', 'km': 1.52}), encoding='utf-8')
-    monkeypatch.setattr(multirun.R, 'reload_config', lambda: {})
+    monkeypatch.setattr(multirun.R, 'reload_config', lambda *a, **k: {})
     return tmp_path
 
 
@@ -44,7 +43,6 @@ def test_plan_does_not_execute(menv, monkeypatch, capsys):
 
 def test_loop_executes_two_accounts_with_manual_switch(menv, monkeypatch):
     seen = []
-    monkeypatch.setattr(multirun, '_enabled', lambda row: True)
     monkeypatch.setattr(multirun, '_wait_switch', lambda row: 'ok')
     monkeypatch.setattr(multirun, '_set_account', lambda row: None)
     monkeypatch.setattr(multirun, '_restore', lambda snap: None)
@@ -70,14 +68,12 @@ def test_noninteractive_mismatch_skips(menv, monkeypatch):
     called = []
     monkeypatch.setattr(multirun.R, 'do_run', lambda *a, **k: called.append(1) or True)
     monkeypatch.setattr(multirun.R, 'in_health_window', lambda: True)
-    monkeypatch.setattr(multirun.R, 'reload_config', lambda: {})
+    monkeypatch.setattr(multirun.R, 'reload_config', lambda *a, **k: {})
     assert multirun.main(['run', '--task', 'health', '--accounts', 'acct-b', '--yes']) == 1
     assert called == []
 
 
 def test_000005_is_skip(menv, monkeypatch, capsys):
-    pass
-    monkeypatch.setattr(multirun, '_enabled', lambda row: True)
     monkeypatch.setattr(multirun, '_wait_switch', lambda row: 'ok')
     monkeypatch.setattr(multirun, '_set_account', lambda row: None)
     monkeypatch.setattr(multirun, '_restore', lambda snap: None)
@@ -111,17 +107,14 @@ def test_batch_lock_returns_4(menv, monkeypatch):
     assert multirun.main(['run', '--task', 'health', '--accounts', 'all', '--yes']) == 4
 
 
-def test_disabled_flag_does_not_skip_kernel(menv, monkeypatch):
+def test_archived_account_is_not_selected(menv, monkeypatch):
     rows = _rows()
-    db.set_account(rows[0]['openid'], {'enabled': 0})
+    db.archive_account(rows[0]['openid'])
     called = []
-    monkeypatch.setattr(multirun, '_wait_switch', lambda row: 'ok')
-    monkeypatch.setattr(multirun, '_set_account', lambda row: None)
-    monkeypatch.setattr(multirun, '_restore', lambda snap: None)
     monkeypatch.setattr(multirun.R, 'in_health_window', lambda: True)
     monkeypatch.setattr(multirun.R, 'do_run', lambda *a, **k: called.append(1) or True)
-    assert multirun.main(['run', '--task', 'health', '--accounts', rows[0]['alias'], '--yes']) == 0
-    assert called
+    assert multirun.main(['run', '--task', 'health', '--accounts', rows[0]['alias'], '--yes']) == 2
+    assert not called
 
 def test_restore_with_no_initial_account(menv, monkeypatch):
     multirun.CFG_PATH.write_text('{}', encoding='utf-8')

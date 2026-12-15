@@ -58,11 +58,7 @@ def _atomic_json(path, data):
 def _accounts(group=None):
     if not db.read_snapshot().get('exists'):
         return []
-    try:
-        return db.enumerate_accounts(group)
-    except ValueError as e:
-        print('[multi] %s' % e)
-        return []
+    return db.enumerate_accounts(group)
 
 
 def _find(rows, key):
@@ -70,8 +66,14 @@ def _find(rows, key):
     if not key:
         return None
     for row in rows:
-        if key in (row.get('openid'), row.get('alias'), row.get('userid')):
+        if row.get('openid') == key:
             return row
+    for field in ('alias', 'userid'):
+        hits = [row for row in rows if row.get(field) == key]
+        if len(hits) == 1:
+            return hits[0]
+        if len(hits) > 1:
+            raise ValueError('账号标识有歧义(%s): %s' % (field, key))
     return None
 
 
@@ -79,7 +81,7 @@ def _select(rows):
     print('检测到 %d 个账号:' % len(rows))
     for i, row in enumerate(rows, 1):
         print('  %d) %-18s %-10s %s' % (
-            i, row.get('alias') or '(无别名)', row.get('subdb') or '',
+            i, row.get('alias') or '(无别名)', row.get('status') or 'active',
             (row.get('openid') or '')[-6:]))
     raw = _ask('遍历哪些账号（序号/别名，逗号分隔；all=全部；回车取消）', '')
     if not raw:
@@ -104,10 +106,6 @@ def _ask(prompt, default=''):
         return default
 
 
-def _enabled(row):
-    return str(row.get('enabled', 1)) not in ('0', 'False', 'false')
-
-
 def _set_account(row):
     # 唯一账号切换入口：config + accounts.json + DB active 一次完成
     db.switch_account(row['openid'])
@@ -128,14 +126,24 @@ def _load_accounts_raw():
 
 
 def _restore(snapshot):
-    """按批次前快照恢复整份 config / accounts.json / DB active。"""
-    cfg = dict(snapshot.get('config') or {})
-    _save_cfg(cfg)
+    """只恢复账号身份投影；设备/密钥等全局配置保留批次期间的最新值。"""
+    snap_cfg = dict(snapshot.get('config') or {})
+    current = _load_cfg()
+    for key in ('openid', 'userid', 'schoolId'):
+        if key in snap_cfg:
+            current[key] = snap_cfg[key]
+        else:
+            current.pop(key, None)
+    try:
+        _save_cfg(current)
+    except Exception:
+        pass
     apt = ROOT / 'config/accounts.json'
     accounts = snapshot.get('accounts')
     try:
         if accounts is None:
-            if apt.exists():
+            # 原始镜像不存在才允许删除；原本存在但读取失败时不得删除用户文件。
+            if not snapshot.get('accounts_present') and apt.exists():
                 apt.unlink()
         else:
             _atomic_json(apt, accounts)
@@ -146,13 +154,16 @@ def _restore(snapshot):
     except Exception:
         pass
     try:
-        openid = cfg.get('openid') or ''
+        openid = current.get('openid') or ''
         if openid and _find(_accounts(), openid):
             db.set_active(openid)
         elif not openid:
             db.clear_active()
+        else:
+            db.clear_active()
     except Exception:
         pass
+
 
 
 def _identity():
@@ -248,7 +259,11 @@ def main(argv=None):
     ap.add_argument('--no-restore', action='store_true')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
 
-    rows = _accounts(args.group or None)
+    try:
+        rows = _accounts(args.group or None)
+    except ValueError as e:
+        print('[multi] %s' % e, file=sys.stderr)
+        return 2
     if not rows:
         print('数据库中没有有效账号；请先 sportrun creds sync 或 sportrun account set 录入账号。')
         return errors.EXIT_USAGE
@@ -258,22 +273,28 @@ def main(argv=None):
         if args.accounts.lower() in ('all', '全部', '*'):
             selected = rows
         else:
-            for part in args.accounts.split(','):
-                part = part.strip()
-                if not part:
-                    continue
-                row = _find(rows, part)
-                if row:
-                    if row not in selected:
-                        selected.append(row)
-                else:
-                    unknown.append(part)
+            try:
+                for part in args.accounts.split(','):
+                    part = part.strip()
+                    if not part:
+                        continue
+                    row = _find(rows, part)
+                    if row:
+                        if row not in selected:
+                            selected.append(row)
+                    else:
+                        unknown.append(part)
+            except ValueError as e:
+                print('[multi] %s' % e, file=sys.stderr)
+                return 2
         if unknown:
             print('未知账号: %s' % ', '.join(unknown))
             return 2
+    elif args.group:
+        selected = rows
     else:
         if args.yes:
-            print('非交互模式必须指定 --accounts（all 或别名）')
+            print('非交互模式必须指定 --accounts（all 或别名），或使用 --group')
             return 2
         selected = _select(rows)
     if not selected:
@@ -326,7 +347,8 @@ def main(argv=None):
     if lock is None:
         print('已有另一个多账号批次在运行，请稍后再试。')
         return errors.EXIT_LOCK
-    original = {'config': _load_cfg(), 'accounts': _load_accounts_raw()}
+    original = {'config': _load_cfg(), 'accounts': _load_accounts_raw(),
+                'accounts_present': (ROOT / 'config/accounts.json').exists()}
     activated = False
     results = []
     aborted = False
@@ -335,7 +357,7 @@ def main(argv=None):
         for row in selected:
             alias = row.get('alias') or row.get('openid')
             print('=' * 60)
-            print('账号: %s (%s)' % (alias, row.get('subdb') or ''))
+            print('账号: %s (%s)' % (alias, row.get('status') or 'active'))
             switched = _wait_switch(row)
             if switched == 'skip':
                 results.append({'account': alias, 'status': 'skip', 'detail': '用户跳过'})
@@ -348,6 +370,13 @@ def main(argv=None):
             try:
                 _set_account(row)
                 activated = True
+            except Exception as e:
+                results.append({'account': alias, 'status': 'failed',
+                                'detail': '账号上下文切换失败: %s' % e})
+                aborted = True
+                print('账号上下文切换失败，批次中止: %s' % e, file=sys.stderr)
+                break
+            try:
                 if args.task == 'morning':
                     st, detail = morning.attempt_run(pace, km, campus)
                     if st == 0:
@@ -363,6 +392,13 @@ def main(argv=None):
                         status, detail = 'ok', ''
                     elif last.get('start_retcode') == '000005':
                         status, detail = 'skip', '服务端提示该时段已完成（000005）'
+                    elif last.get('status') == 'device_binding_rejected':
+                        status = 'failed'
+                        detail = ('服务端设备绑定不符（000017）: %s；'
+                                  '未重试、未修改设备档案' % (last.get('retmsg') or ''))
+                    elif last.get('status') == 'config_invalid':
+                        status = 'failed'
+                        detail = '运行配置无效: %s' % (last.get('retmsg') or '')
                     else:
                         status, detail = 'failed', str(last.get('status') or '跑步失败')
             except KeyboardInterrupt:

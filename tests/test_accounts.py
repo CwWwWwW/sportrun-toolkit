@@ -5,6 +5,21 @@ import pytest
 from sportrun import accounts, opsec, privacy
 
 
+@pytest.fixture(autouse=True)
+def _runner_context(monkeypatch):
+    from sportrun import device, runner as R
+    profile = device.build_profile(
+        'Xiaomi', 'M2012K11AC',
+        'Mozilla/5.0 (Linux; Android 13; M2012K11AC) MiniProgramEnv/android')
+    monkeypatch.setattr(R, '_CFG', {'openid': 'openid-test', 'userid': 'userid-test',
+                                    'schoolId': 'SH001005'})
+    monkeypatch.setattr(R, 'OPENID', 'openid-test')
+    monkeypatch.setattr(R, 'USERID', 'userid-test')
+    monkeypatch.setattr(R, 'SCHOOL_ID', 'SH001005')
+    monkeypatch.setattr(R, 'DEVICE_PROFILE', profile)
+
+
+
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     cfg = tmp_path / 'sportrun.json'
@@ -33,14 +48,17 @@ def test_list_and_use(store, capsys):
     assert accounts.main(['use', 'a']) == 0
     cfg = json.loads((store / 'sportrun.json').read_text(encoding='utf-8'))
     assert cfg['openid'] == 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA'
-    assert accounts.main(['list']) == 0
+    assert accounts.main(['list', '--saved']) == 0
     out = capsys.readouterr().out
     assert 'a' in out and '*' in out
     assert 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA' in out
-    assert accounts.main(['list', '--mask']) == 0
+    assert accounts.main(['list', '--saved', '--mask']) == 0
     masked = capsys.readouterr().out
     assert 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA' not in masked
     assert '****' in masked
+    assert accounts.main(['list']) == 0
+    canonical = capsys.readouterr().out
+    assert 'oriAAAAAAAAAAAAAAAAAAAAAAAAAAA' in canonical
 
 
 def test_import_file(store, capsys):

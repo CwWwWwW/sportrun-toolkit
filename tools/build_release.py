@@ -43,7 +43,7 @@ def build_exe():
     run([sys.executable, '-m', 'pip', 'install', 'pyinstaller', '--disable-pip-version-check', '--quiet'])
     run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--console',
          '--name', 'sportrun', '--paths', str(ROOT / 'src'), '--collect-submodules', 'sportrun',
-         '--hidden-import', 'pefile', '--hidden-import', 'capstone',
+         '--hidden-import', 'pefile', '--hidden-import', 'capstone', '--hidden-import', 'socks',
          '--runtime-tmpdir', '.', str(ROOT / 'release_entry.py')], cwd=ROOT)
 
 
@@ -63,9 +63,13 @@ def assemble(version):
     template = ROOT / 'config' / 'trajectory_template.json'
     if template.exists():
         shutil.copy2(template, rel / 'config' / 'trajectory_template.json')
+    ssh_example = ROOT / 'config' / 'ssh_proxy.example.json'
+    if ssh_example.exists():
+        shutil.copy2(ssh_example, rel / 'config' / 'ssh_proxy.example.json')
     shutil.copy2(ROOT / 'data' / 'sportrun_endpoints.json', rel / 'data' / 'sportrun_endpoints.json')
     for name in ('cdp_wxlogin.js', 'WMPFDEBUGGER_PIN.json', 'flue_universal.py',
-                 'dump_endpoints.py', 'extract_api_spec.py', 'build_registry.py', 'gen_api_doc.py'):
+                 'dump_endpoints.py', 'extract_api_spec.py', 'build_registry.py', 'gen_api_doc.py',
+                 'ssh_socks_proxy.py', 'har_device_profile.py'):
         shutil.copy2(ROOT / 'tools' / name, rel / 'tools' / name)
     # 绿色版脚本直接调用 sportrun.exe，不依赖源码 Python
     shutil.copy2(ROOT / 'scripts' / 'sportrun.cmd', rel / 'sportrun.cmd')
@@ -78,7 +82,8 @@ def assemble(version):
     install_tasks = ROOT / 'scripts' / 'install_tasks.ps1'
     if install_tasks.exists():
         shutil.copy2(install_tasks, rel / 'scripts' / 'install_tasks.ps1')
-    package_docs = ('README.md', 'USAGE.md', 'CLI.md', '部署指南.md', '数据库.md', 'ARCHITECTURE.md',
+    package_docs = ('README.md', 'USAGE.md', 'CLI.md', '部署指南.md', '数据库.md', 'ACCOUNT_ARCHITECTURE.md',
+                    'ARCHITECTURE.md',
                     '接口清单.md', 'SERVER_VISIBLE.md', 'PRIVACY_AND_TRACES.md',
                     'OPSEC_MATRIX.md', '安全测试报告.md', '已知剩余风险与待办.md',
                     '程序依赖与已知问题清单.md')
@@ -120,6 +125,7 @@ def verify(rel, zpath):
                 'tools/cdp_wxlogin.js', 'tools/WMPFDEBUGGER_PIN.json',
                 'scripts/run_health.cmd', 'scripts/run_morning.cmd', 'scripts/install_tasks.ps1',
                 'docs/README.md', 'docs/CLI.md', 'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
+                'docs/ACCOUNT_ARCHITECTURE.md',
                 'README.txt', 'SHA256SUMS.txt', 'LICENSE']
     missing = [r for r in required if not (rel / r).exists()]
     if missing:

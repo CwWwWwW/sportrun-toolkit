@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""账号数据库系统：一个主库 + 若干独立分库（SQLite）。
+"""canonical 单库账号/分组/反馈存储（SQLite）。
 
-- 主库：data/db/master.sqlite3，首次运行自动创建，不自动删除；
-- 分库：data/db/accounts/sub-*.sqlite3，每个账号自动建库，也可由用户手动创建（可重命名）；
-- 主库汇总所有分库的账号/状态/跑步记录，主键去重；分库之间账号不重复（账号归属唯一）；
-- 支持增删改查、转移、创建/重命名分库、导出/导入、启动一致性检查。
-
-本模块只依赖标准库 sqlite3，数据库文件可直接迁移/备份。
+- 唯一活动数据库：data/db/master.sqlite3；没有物理分库。
+- openid 是 accounts 主键，userid 是普通字段。
+- 逻辑分组/成员、tombstones、server_feedback、历史诊断均在同一库。
+- 账号枚举唯一入口 enumerate_accounts(group=None, include_archived=False)。
+- schema v3；旧库首次打开前备份并迁移，旧物理分库文件忽略。
 """
 import argparse
 import json
@@ -15,7 +14,6 @@ import os
 import time
 import sqlite3
 import sys
-import uuid
 from datetime import date, datetime
 from pathlib import Path
 
@@ -23,12 +21,11 @@ from .paths import ROOT
 
 DB_DIR = Path(os.environ.get('SPORTRUN_DB_DIR') or (ROOT / 'data' / 'db'))
 MASTER_PATH = DB_DIR / 'master.sqlite3'
-SUBS_DIR = DB_DIR / 'accounts'
 BACKUP_DIR = DB_DIR.parent / 'db-backups'
-SCHEMA_VERSION = '2'
+SCHEMA_VERSION = '3'
 DEFAULT_GROUP = 'default'
 ACCOUNT_FIELDS = ('openid', 'userid', 'school_id', 'alias', 'created_date', 'created_at',
-                  'updated_at', 'active', 'note', 'subdb', 'extra')
+                  'updated_at', 'active', 'status', 'note', 'extra')
 
 
 def _now():
@@ -41,12 +38,11 @@ def _today():
 
 def _mkdirs():
     DB_DIR.mkdir(parents=True, exist_ok=True)
-    SUBS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _connect(path, is_master=False):
-    path = Path(path)
-    _mkdirs() if path.parent == DB_DIR else path.parent.mkdir(parents=True, exist_ok=True)
+def _connect(path=None, is_master=True):
+    path = Path(path or MASTER_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(path), timeout=15)
     conn.row_factory = sqlite3.Row
     try:
@@ -54,18 +50,27 @@ def _connect(path, is_master=False):
             conn.execute('PRAGMA journal_mode=WAL')
         except Exception:
             pass
-        _init_schema(conn, is_master)
+        _init_schema(conn)
     except Exception:
         conn.close()
         raise
     return conn
 
 
-def _init_schema(conn, is_master=False):
-    conn.executescript('''
+def _ro_connect(path=None):
+    import urllib.parse
+    path = Path(path or MASTER_PATH)
+    uri = 'file:' + urllib.parse.quote(path.as_posix(), safe='/') + '?mode=ro'
+    conn = sqlite3.connect(uri, uri=True, timeout=5)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _init_schema(conn):
+    conn.executescript("""
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
     CREATE TABLE IF NOT EXISTS accounts (
-        openid TEXT PRIMARY KEY,
+        openid TEXT PRIMARY KEY NOT NULL,
         userid TEXT NOT NULL DEFAULT '',
         school_id TEXT NOT NULL DEFAULT '',
         alias TEXT NOT NULL DEFAULT '',
@@ -73,8 +78,8 @@ def _init_schema(conn, is_master=False):
         created_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT '',
         active INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
         note TEXT NOT NULL DEFAULT '',
-        subdb TEXT NOT NULL DEFAULT '',
         extra TEXT NOT NULL DEFAULT '{}'
     );
     CREATE TABLE IF NOT EXISTS status (
@@ -92,6 +97,9 @@ def _init_schema(conn, is_master=False):
         detail_id TEXT NOT NULL DEFAULT '',
         mileage REAL NOT NULL DEFAULT 0,
         ts REAL NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ok',
+        attribution TEXT NOT NULL DEFAULT 'direct',
+        artifact_path TEXT NOT NULL DEFAULT '',
         extra TEXT NOT NULL DEFAULT '{}',
         UNIQUE (openid, kind, date, detail_id)
     );
@@ -119,6 +127,15 @@ def _init_schema(conn, is_master=False):
         attribution TEXT NOT NULL DEFAULT 'unknown',
         created_at TEXT NOT NULL DEFAULT ''
     );
+    CREATE TABLE IF NOT EXISTS legacy_orphans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_path TEXT NOT NULL,
+        detail_id TEXT NOT NULL DEFAULT '',
+        run_date TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT '',
+        payload TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL DEFAULT ''
+    );
     CREATE TABLE IF NOT EXISTS server_feedback (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         openid TEXT NOT NULL,
@@ -129,84 +146,47 @@ def _init_schema(conn, is_master=False):
         attempt_ts REAL NOT NULL DEFAULT 0,
         raw TEXT NOT NULL DEFAULT ''
     );
-    CREATE TABLE IF NOT EXISTS legacy_orphans (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        source_path TEXT NOT NULL,
-        detail_id TEXT NOT NULL DEFAULT '',
-        run_date TEXT NOT NULL DEFAULT '',
-        reason TEXT NOT NULL DEFAULT '',
-        payload TEXT NOT NULL DEFAULT '{}',
-        created_at TEXT NOT NULL DEFAULT ''
+    CREATE TABLE IF NOT EXISTS account_groups (
+        name TEXT PRIMARY KEY,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL DEFAULT '',
+        is_default INTEGER NOT NULL DEFAULT 0
     );
-    ''')
-    for table, col, ddl in (
-            ('accounts', 'userid', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'school_id', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'alias', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'created_date', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'created_at', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'updated_at', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'active', 'INTEGER NOT NULL DEFAULT 0'),
-            ('accounts', 'note', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'subdb', "TEXT NOT NULL DEFAULT ''"),
-            ('accounts', 'extra', "TEXT NOT NULL DEFAULT '{}'"),
-            ('accounts', 'enabled', 'INTEGER NOT NULL DEFAULT 1'),
-            ('runs', 'status', "TEXT NOT NULL DEFAULT 'ok'"),
-            ('runs', 'attribution', "TEXT NOT NULL DEFAULT 'direct'"),
-            ('runs', 'artifact_path', "TEXT NOT NULL DEFAULT ''"),
+    CREATE TABLE IF NOT EXISTS group_members (
+        group_name TEXT NOT NULL,
+        openid TEXT NOT NULL,
+        added_at TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (group_name, openid)
+    );
+    CREATE TABLE IF NOT EXISTS tombstones (
+        openid TEXT PRIMARY KEY,
+        deleted_at TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_group_members_openid ON group_members(openid);
+    CREATE INDEX IF NOT EXISTS idx_server_feedback_openid ON server_feedback(openid);
+    """)
+    for ddl in (
+        "ALTER TABLE accounts ADD COLUMN status TEXT NOT NULL DEFAULT 'active'",
     ):
-        cols = {r[1] for r in conn.execute('PRAGMA table_info(%s)' % table)}
-        if col not in cols:
-            conn.execute('ALTER TABLE %s ADD COLUMN %s %s' % (table, col, ddl))
-    conn.commit()
-    if is_master:
-        conn.executescript('''
-        CREATE TABLE IF NOT EXISTS subdbs (
-            name TEXT PRIMARY KEY,
-            path TEXT NOT NULL UNIQUE,
-            created_at TEXT NOT NULL DEFAULT '',
-            note TEXT NOT NULL DEFAULT ''
-        );
-        CREATE TABLE IF NOT EXISTS tombstones (
-            openid TEXT PRIMARY KEY,
-            deleted_at TEXT NOT NULL DEFAULT '',
-            reason TEXT NOT NULL DEFAULT ''
-        );
-        CREATE TABLE IF NOT EXISTS account_groups (
-            name TEXT PRIMARY KEY,
-            note TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT '',
-            updated_at TEXT NOT NULL DEFAULT '',
-            is_default INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS group_members (
-            group_name TEXT NOT NULL,
-            openid TEXT NOT NULL,
-            added_at TEXT NOT NULL DEFAULT '',
-            source TEXT NOT NULL DEFAULT '',
-            PRIMARY KEY (group_name, openid)
-        );
-        CREATE INDEX IF NOT EXISTS idx_group_members_openid ON group_members(openid);
-        CREATE INDEX IF NOT EXISTS idx_server_feedback_openid ON server_feedback(openid);
-        ''')
+        try:
+            conn.execute(ddl)
+        except Exception:
+            pass
     row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
-    if not row:
-        conn.execute("INSERT INTO meta(key,value) VALUES('schema_version',?)", (SCHEMA_VERSION,))
-    else:
+    if row:
         try:
             found = int(row['value'])
         except Exception:
             raise RuntimeError('数据库 schema_version 非法: %r' % (row['value'],))
         if found > int(SCHEMA_VERSION):
             raise RuntimeError('数据库版本 %s 高于当前程序 %s，拒绝打开' % (found, SCHEMA_VERSION))
-        if found < int(SCHEMA_VERSION):
-            conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)",
-                         (SCHEMA_VERSION,))
     conn.commit()
 
 
-def _needs_v2_migration():
-    """在打开主库（会执行建表/版本升级）之前，只读判断是否需要 v1→v2 迁移。"""
+def _needs_migration():
     if not MASTER_PATH.exists():
         return False
     try:
@@ -218,20 +198,25 @@ def _needs_v2_migration():
             meta = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM meta')}
             if not meta:
                 return False
-            if str(meta.get('groups_migrated') or '') == '1':
-                return False
-            return True
+            version = int(meta.get('schema_version') or 1)
+            if version < int(SCHEMA_VERSION):
+                return True
+            if 'subdbs' in tables:
+                return True
+            if str(meta.get('groups_migrated') or '') != '1':
+                return True
+            return False
         finally:
             conn.close()
     except Exception:
         return False
 
 
-def _backup_before_v2_migration():
+def _backup_before_migration():
     from datetime import datetime as _dt
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = _dt.now().strftime('%Y%m%d-%H%M%S-%f')
-    backup_path = BACKUP_DIR / ('pre-groups-v2-%s.sqlite3' % stamp)
+    backup_path = BACKUP_DIR / ('pre-single-db-v3-%s.sqlite3' % stamp)
     try:
         src = sqlite3.connect(str(MASTER_PATH))
         try:
@@ -243,197 +228,72 @@ def _backup_before_v2_migration():
         finally:
             src.close()
     except Exception as e:
-        raise RuntimeError('v2 迁移前备份失败，拒绝修改数据库: %s' % e)
+        raise RuntimeError('单库迁移前备份失败，拒绝修改数据库: %s' % e)
     return backup_path
 
 
 def ensure_master():
     _mkdirs()
-    if _needs_v2_migration():
-        _backup_before_v2_migration()
-    conn = _connect(MASTER_PATH, is_master=True)
+    if _needs_migration():
+        _backup_before_migration()
+    conn = _connect(MASTER_PATH)
     try:
-        _ensure_groups_migrated(conn)
+        _migrate_schema(conn)
     finally:
         conn.close()
     return MASTER_PATH
 
 
-def _ensure_groups_migrated(conn):
-    """v2 迁移：建立逻辑分组表，并把存量账号放入 default 组（只跑一次）。"""
-    row = conn.execute("SELECT value FROM meta WHERE key='groups_migrated'").fetchone()
-    if row and str(row['value']) == '1':
-        return
+def _migrate_schema(conn):
     now = _now()
     conn.execute("INSERT OR IGNORE INTO account_groups(name,note,created_at,updated_at,is_default) VALUES(?,?,?,?,1)",
-                 (DEFAULT_GROUP, '默认分组（迁移自动创建）', now, now))
+                 (DEFAULT_GROUP, '默认分组', now, now))
+    migrated = conn.execute("SELECT value FROM meta WHERE key='groups_migrated'").fetchone()
+    if not (migrated and str(migrated['value']) == '1'):
+        try:
+            accounts = conn.execute('SELECT openid FROM accounts').fetchall()
+            for a in accounts:
+                conn.execute('INSERT OR IGNORE INTO group_members(group_name,openid,added_at,source) VALUES(?,?,?,?)',
+                             (DEFAULT_GROUP, a['openid'], now, 'migration'))
+        except Exception:
+            pass
     try:
-        accounts = conn.execute('SELECT openid FROM accounts').fetchall()
-        for a in accounts:
-            conn.execute('INSERT OR IGNORE INTO group_members(group_name,openid,added_at,source) VALUES(?,?,?,?)',
-                         (DEFAULT_GROUP, a['openid'], now, 'v2-migration'))
-        conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('groups_migrated','1')")
-        conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", (SCHEMA_VERSION,))
-        conn.commit()
+        conn.execute('DROP TABLE IF EXISTS subdbs')
     except Exception:
-        conn.rollback()
-        raise
-
-
-def _ro_connect(path):
-    import urllib.parse
-    uri = 'file:' + urllib.parse.quote(Path(path).as_posix(), safe='/') + '?mode=ro'
-    conn = sqlite3.connect(uri, uri=True, timeout=5)
-    conn.row_factory = sqlite3.Row
-    return conn
+        pass
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(accounts)')}
+    if 'enabled' in cols:
+        try:
+            conn.execute("UPDATE accounts SET status='archived' WHERE enabled=0 AND (status IS NULL OR status='active')")
+        except Exception:
+            pass
+        try:
+            conn.execute('ALTER TABLE accounts DROP COLUMN enabled')
+        except Exception:
+            pass
+    if 'subdb' in cols:
+        try:
+            conn.execute('ALTER TABLE accounts DROP COLUMN subdb')
+        except Exception:
+            conn.execute("UPDATE accounts SET subdb=NULL")
+    if 'status' in cols:
+        conn.execute("UPDATE accounts SET status='active' WHERE status IS NULL OR status=''")
+    actives = conn.execute('SELECT openid FROM accounts WHERE active=1 ORDER BY updated_at DESC, openid').fetchall()
+    if actives:
+        conn.execute('UPDATE accounts SET active=0')
+        conn.execute('UPDATE accounts SET active=1 WHERE openid=?', (actives[0]['openid'],))
+    try:
+        conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS ux_accounts_active ON accounts(active) WHERE active=1')
+    except Exception:
+        pass
+    conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('groups_migrated','1')")
+    conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", (SCHEMA_VERSION,))
+    conn.commit()
 
 
 def _master():
     ensure_master()
-    return _connect(MASTER_PATH, is_master=True)
-
-
-def list_subdbs():
-    conn = _master()
-    try:
-        rows = [dict(r) for r in conn.execute('SELECT name,path,created_at,note FROM subdbs ORDER BY name')]
-    finally:
-        conn.close()
-    return rows
-
-
-def get_subdb(name):
-    conn = _master()
-    try:
-        row = conn.execute('SELECT name,path,created_at,note FROM subdbs WHERE name=?', (name,)).fetchone()
-        return dict(row) if row else None
-    finally:
-        conn.close()
-
-
-def _maybe_auto_subdb(alias='', openid=''):
-    base = (alias or ('acct-' + (openid or '')[-6:]) or 'account').strip()
-    base = ''.join(ch if ch.isalnum() or ch in '-_' else '-' for ch in base) or 'account'
-    name = base
-    idx = 1
-    while get_subdb(name):
-        idx += 1
-        name = '%s-%d' % (base, idx)
-    return create_subdb(name, note='自动创建')
-
-
-def create_subdb(name, note=''):
-    name = (name or '').strip()
-    if not name:
-        raise ValueError('分库名不能为空')
-    if name == 'master':
-        raise ValueError('分库名不能使用保留名 master')
-    if get_subdb(name):
-        raise ValueError('分库名已存在: %s' % name)
-    _mkdirs()
-    path = SUBS_DIR / ('sub-%s.sqlite3' % uuid.uuid4().hex[:12])
-    conn = _connect(path, is_master=False)
-    try:
-        conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('subdb_name',?)", (name,))
-        conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('created_at',?)", (_now(),))
-        conn.commit()
-    finally:
-        conn.close()
-    m = _master()
-    try:
-        m.execute('INSERT INTO subdbs(name,path,created_at,note) VALUES(?,?,?,?)',
-                  (name, str(path), _now(), note))
-        m.commit()
-    except Exception:
-        try:
-            m.close()
-        except Exception:
-            pass
-        try:
-            path.unlink(missing_ok=True)
-        except Exception:
-            pass
-        raise
-    else:
-        m.close()
-    return {'name': name, 'path': str(path), 'created_at': _now(), 'note': note}
-
-
-def register_subdb(name, path, note=''):
-    """登记一个已存在的分库文件（不创建新文件），用于收养未登记分库。"""
-    name = (name or '').strip()
-    if not name:
-        raise ValueError('分库名不能为空')
-    if name == 'master':
-        raise ValueError('分库名不能使用保留名 master')
-    if get_subdb(name):
-        raise ValueError('分库名已存在: %s' % name)
-    path = Path(path).resolve()
-    if not path.exists():
-        raise ValueError('分库文件不存在: %s' % path)
-    try:
-        conn = _connect(path)
-        try:
-            conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('subdb_name',?)", (name,))
-            conn.commit()
-        finally:
-            conn.close()
-    except Exception as e:
-        raise ValueError('分库不可读: %s' % e)
-    m = _master()
-    try:
-        m.execute('INSERT INTO subdbs(name,path,created_at,note) VALUES(?,?,?,?)',
-                  (name, str(path), _now(), note or '收养未登记分库'))
-        m.commit()
-    finally:
-        m.close()
-    return {'name': name, 'path': str(path), 'created_at': _now(), 'note': note or ''}
-
-
-def rename_subdb(old, new):
-    new = (new or '').strip()
-    if not new:
-        raise ValueError('新分库名不能为空')
-    if new == 'master':
-        raise ValueError('分库名不能使用保留名 master')
-    row = get_subdb(old)
-    if not row:
-        raise ValueError('分库不存在: %s' % old)
-    if new != old and get_subdb(new):
-        raise ValueError('分库名已存在: %s' % new)
-    m = _master()
-    try:
-        m.execute('UPDATE subdbs SET name=? WHERE name=?', (new, old))
-        m.execute('UPDATE accounts SET subdb=? WHERE subdb=?', (new, old))
-        m.commit()
-    finally:
-        m.close()
-    conn = _connect(row['path'])
-    try:
-        conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('subdb_name',?)", (new,))
-        conn.execute('UPDATE accounts SET subdb=?', (new,))
-        conn.commit()
-    finally:
-        conn.close()
-    return {'old': old, 'new': new, 'path': row['path']}
-
-
-def _owner_of(openid):
-    m = _master()
-    try:
-        row = m.execute('SELECT subdb FROM accounts WHERE openid=?', (openid,)).fetchone()
-        return row['subdb'] if row else ''
-    finally:
-        m.close()
-
-
-def _sub_conn(name):
-    row = get_subdb(name)
-    if not row:
-        raise ValueError('分库不存在: %s' % name)
-    if not Path(row['path']).exists():
-        raise ValueError('分库文件缺失: %s (%s)' % (name, row['path']))
-    return _connect(row['path'])
+    return _connect(MASTER_PATH)
 
 
 def _account_row(conn, openid):
@@ -441,38 +301,31 @@ def _account_row(conn, openid):
     return dict(row) if row else None
 
 
-def _upsert_account(conn, data, subdb):
+def _upsert_account(conn, data, commit=True):
     now = _now()
     openid = data['openid']
+    if int(data.get('active') or 0) == 1:
+        conn.execute('UPDATE accounts SET active=0 WHERE openid<>?', (openid,))
     existing = conn.execute('SELECT * FROM accounts WHERE openid=?', (openid,)).fetchone()
     if existing:
-        fields = []
-        vals = []
-        for key in ('userid', 'school_id', 'alias', 'note', 'active', 'enabled', 'extra', 'created_date'):
-            if key in data:
+        fields, vals = [], []
+        for key in ('userid', 'school_id', 'alias', 'note', 'active', 'status', 'extra', 'created_date'):
+            if key in data and data[key] is not None:
                 fields.append('%s=?' % key)
                 vals.append(data[key])
-        fields.append('updated_at=?')
-        vals.append(now)
-        fields.append('subdb=?')
-        vals.append(subdb)
-        vals.append(openid)
+        fields.append('updated_at=?'); vals.append(now); vals.append(openid)
         conn.execute('UPDATE accounts SET %s WHERE openid=?' % ','.join(fields), vals)
     else:
-        conn.execute('''INSERT INTO accounts(openid,userid,school_id,alias,created_date,created_at,
-                        updated_at,active,enabled,note,subdb,extra) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',
+        conn.execute("INSERT INTO accounts(openid,userid,school_id,alias,created_date,created_at,updated_at,active,status,note,extra) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                      (openid, data.get('userid', ''), data.get('school_id', ''), data.get('alias', ''),
                       data.get('created_date') or _today(), data.get('created_at') or now, now,
-                      int(data.get('active') or 0), int(data.get('enabled', 1)), data.get('note', ''), subdb,
+                      int(data.get('active') or 0), data.get('status') or 'active',
+                      data.get('note', ''),
                       data.get('extra') if isinstance(data.get('extra'), str)
                       else json.dumps(data.get('extra') or {}, ensure_ascii=False)))
-    conn.commit()
+    if commit:
+        conn.commit()
     return _account_row(conn, openid)
-
-
-def _mirror_account(m, row, subdb):
-    _upsert_account(m, dict(row, subdb=subdb), subdb)
-
 
 def _tombstoned(openid):
     m = _master()
@@ -492,8 +345,8 @@ def _clear_tombstone(openid):
 
 
 def _ensure_account_physical(openid, userid='', school_id='', alias='', note='', active=None,
-                            subdb=None, source='auto', resurrect=False):
-    """确保账号存在；新账号自动创建独立分库并写入主库。resurrect=False 时跳过已删除账号。"""
+                            source='auto', resurrect=False):
+    """单库物理落库：openid 为唯一主键，不再创建任何分库文件。"""
     if not openid:
         raise ValueError('openid 不能为空')
     if not _valid_openid(openid):
@@ -506,327 +359,292 @@ def _ensure_account_physical(openid, userid='', school_id='', alias='', note='',
         _clear_tombstone(openid)
     m = _master()
     try:
-        existing = m.execute('SELECT subdb FROM accounts WHERE openid=?', (openid,)).fetchone()
+        existing = m.execute('SELECT * FROM accounts WHERE openid=?', (openid,)).fetchone()
+        if existing:
+            fill = {}
+            for value, column in ((userid, 'userid'), (school_id, 'school_id'),
+                                  (alias, 'alias'), (note, 'note')):
+                if value and not str(existing[column] or ''):
+                    fill[column] = value
+            if active is not None and not active:
+                fill['active'] = 0
+            if fill:
+                _apply_account_fields(m, openid, fill)
+            if active:
+                set_active(openid)
+            return {'created': False, 'openid': openid}
+        data = {'openid': openid, 'userid': userid, 'school_id': school_id, 'alias': alias,
+                'created_date': _today(), 'active': int(active or 0),
+                'status': 'active', 'note': note,
+                'created_at': _now(), 'extra': {'source': source}}
+        _upsert_account(m, data)
+        if active:
+            m.execute('UPDATE accounts SET active=0')
+            m.execute('UPDATE accounts SET active=1 WHERE openid=?', (openid,))
+            m.commit()
     finally:
         m.close()
-    if existing and existing['subdb']:
-        name = existing['subdb']
-        row = get_subdb(name)
-        if row and Path(row['path']).exists():
-            _sync_existing(name, openid, userid, school_id, alias, note, active)
-            if active:
-                try:
-                    set_active(openid)
-                except Exception:
-                    pass
-            return {'created': False, 'subdb': name, 'openid': openid}
-    if not subdb:
-        info = _maybe_auto_subdb(alias, openid)
-        subdb = info['name']
-    if not get_subdb(subdb):
-        create_subdb(subdb, note='系统自动创建')
-    conn = _sub_conn(subdb)
-    try:
-        data = {'openid': openid, 'userid': userid, 'school_id': school_id, 'alias': alias,
-                'created_date': _today(), 'active': int(active or 0), 'enabled': 1, 'note': note,
-                'subdb': subdb, 'created_at': _now(), 'extra': {'source': source}}
-        row = _upsert_account(conn, data, subdb)
-        if active is not None:
-            conn.execute('UPDATE accounts SET active=0')
-            conn.execute('UPDATE accounts SET active=? WHERE openid=?', (1 if active else 0, openid))
-            conn.commit()
-        status_conn = conn
-        status_conn.execute('INSERT OR IGNORE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
-                            (openid, 'enabled', '1', _now()))
-        status_conn.commit()
-        m = _master()
-        try:
-            if active:
-                m.execute('UPDATE accounts SET active=0')
-            _mirror_account(m, dict(row, subdb=subdb), subdb)
-            m.commit()
-        finally:
-            m.close()
-    finally:
-        conn.close()
     if active:
         try:
             set_active(openid)
         except Exception:
             pass
-    return {'created': True, 'subdb': subdb, 'openid': openid}
+    return {'created': True, 'openid': openid}
 
-
-def ensure_account(openid, userid='', school_id='', alias='', note='', active=None,
-                   subdb=None, source='auto', resurrect=False):
-    """兼容入口：物理落库后自动加入 default 分组；身份仍以 openid 为主键。"""
+def ensure_account(openid, userid='', school_id='', alias='', note='', active=None, source='auto',
+                   resurrect=False):
+    """兼容入口：单库落库后新账号自动加入 default 分组。"""
     info = _ensure_account_physical(openid, userid, school_id, alias, note, active,
-                                    subdb=subdb, source=source, resurrect=resurrect)
+                                    source=source, resurrect=resurrect)
     if info.get('created'):
         _ensure_default_membership(openid, source='ensure-account')
     return info
 
-
-def _sync_existing(name, openid, userid='', school_id='', alias='', note='', active=None):
-    conn = _sub_conn(name)
-    try:
-        data = {'openid': openid}
-        for k, v in (('userid', userid), ('school_id', school_id), ('alias', alias), ('note', note)):
-            if v:
-                data[k] = v
-        row = _upsert_account(conn, data, name)
-        if active is not None:
-            conn.execute('UPDATE accounts SET active=? WHERE openid=?', (1 if active else 0, openid))
-            conn.commit()
-            row = _account_row(conn, openid)
-        m = _master()
-        try:
-            _mirror_account(m, dict(row, subdb=name), name)
-            m.commit()
-        finally:
-            m.close()
-    finally:
-        conn.close()
+def _apply_account_fields(m, openid, fields):
+    allowed = {'userid', 'school_id', 'alias', 'note', 'active', 'status', 'created_date', 'extra'}
+    cols, vals = [], []
+    for key, value in fields.items():
+        if key not in allowed:
+            raise ValueError('不支持的字段: %s' % key)
+        if key == 'extra' and not isinstance(value, str):
+            value = json.dumps(value, ensure_ascii=False)
+        cols.append('%s=?' % key); vals.append(value)
+    if not cols:
+        return _account_row(m, openid)
+    cols.append('updated_at=?'); vals.append(_now()); vals.append(openid)
+    m.execute('UPDATE accounts SET %s WHERE openid=?' % ','.join(cols), vals)
+    m.commit()
+    return _account_row(m, openid)
 
 
 def set_account(openid, fields):
-    """修改账号字段或状态；fields 支持 status.xxx 与普通账号列。"""
+    """修改 canonical 账号字段/状态；fields 支持 status.xxx。"""
     resolved = resolve_account(openid)
     openid = resolved['openid']
     for key in ('alias', 'userid'):
         if key in fields:
             _check_identity_field_unique(openid, key, fields[key])
-    name = _owner_of(openid)
-    if not name:
-        raise ValueError('账号不存在: %s' % openid)
-    conn = _sub_conn(name)
+    m = _master()
     try:
-        acc_cols = {'userid', 'school_id', 'alias', 'note', 'active', 'enabled', 'created_date', 'extra'}
         changed = []
+        account_fields = {}
         for key, value in fields.items():
             if key.startswith('status.'):
                 sk = key[len('status.'):]
-                conn.execute('INSERT OR REPLACE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
-                             (openid, sk, str(value), _now()))
-                changed.append(key)
-            elif key in acc_cols:
-                if key == 'extra' and not isinstance(value, str):
-                    value = json.dumps(value, ensure_ascii=False)
-                if key == 'active' and int(value):
-                    conn.execute('UPDATE accounts SET active=0')
-                conn.execute('UPDATE accounts SET %s=?, updated_at=? WHERE openid=?' % key,
-                             (value, _now(), openid))
+                m.execute('INSERT OR REPLACE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
+                          (openid, sk, str(value), _now()))
                 changed.append(key)
             else:
-                raise ValueError('不支持的字段: %s' % key)
-        conn.commit()
-        row = _account_row(conn, openid)
-        m = _master()
-        try:
-            _mirror_account(m, dict(row, subdb=name), name)
-            for key in changed:
-                if key.startswith('status.'):
-                    sk = key[len('status.'):]
-                    srow = conn.execute('SELECT value FROM status WHERE openid=? AND key=?', (openid, sk)).fetchone()
-                    m.execute('INSERT OR REPLACE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
-                              (openid, sk, srow['value'] if srow else '', _now()))
-            m.commit()
-        finally:
-            m.close()
+                if key not in ('userid', 'school_id', 'alias', 'note', 'active', 'status',
+                               'created_date', 'extra'):
+                    raise ValueError('不支持的字段: %s' % key)
+                account_fields[key] = value
+        if account_fields.get('active'):
+            m.execute('UPDATE accounts SET active=0')
+        updated = _apply_account_fields(m, openid, account_fields) if account_fields else _account_row(m, openid)
+        return {'openid': openid, 'account': updated, 'changed': changed + list(account_fields)}
     finally:
-        conn.close()
-    if fields.get('active') and int(fields.get('active')) == 1:
-        try:
-            set_active(openid)
-        except Exception:
-            pass
-    return {'openid': openid, 'subdb': name, 'changed': changed}
-
+        m.close()
 
 def set_status(openid, key, value):
-    return set_account(openid, {'status.' + key: value})
-
+    openid = resolve_account(openid)['openid']
+    m = _master()
+    try:
+        m.execute('INSERT OR REPLACE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
+                  (openid, key, str(value), _now()))
+        m.commit()
+        return {'openid': openid, 'key': key, 'value': value}
+    finally:
+        m.close()
 
 def add_run(openid, kind, run_date=None, detail_id='', mileage=0.0, ts=0.0, extra=None):
-    name = _owner_of(openid)
-    if not name:
-        info = ensure_account(openid, resurrect=False)
-        if info.get('skipped'):
-            return {}
-        name = _owner_of(openid)
-    run_date = run_date or _today()
-    conn = _sub_conn(name)
+    info = ensure_account(openid, resurrect=False)
+    if info.get('skipped'):
+        return {}
+    openid = info['openid']
+    m = _master()
     try:
-        conn.execute('''INSERT OR REPLACE INTO runs(openid,kind,date,detail_id,mileage,ts,extra)
-                        VALUES(?,?,?,?,?,?,?)''',
-                     (openid, kind, run_date, detail_id, float(mileage or 0), float(ts or 0),
-                      json.dumps(extra or {}, ensure_ascii=False)))
-        conn.commit()
-        row = conn.execute('SELECT * FROM runs WHERE openid=? AND kind=? AND date=? AND detail_id=?',
-                           (openid, kind, run_date, detail_id)).fetchone()
-        m = _master()
-        try:
-            m.execute('''INSERT OR REPLACE INTO runs(openid,kind,date,detail_id,mileage,ts,extra)
-                         VALUES(?,?,?,?,?,?,?)''',
-                      (openid, kind, run_date, detail_id, float(mileage or 0), float(ts or 0),
-                       json.dumps(extra or {}, ensure_ascii=False)))
-            m.commit()
-        finally:
-            m.close()
-        return dict(row) if row else {}
+        extra_json = extra if isinstance(extra, str) else json.dumps(extra or {}, ensure_ascii=False)
+        m.execute('INSERT OR REPLACE INTO runs(openid,kind,date,detail_id,mileage,ts,status,attribution,'
+                  'artifact_path,extra) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                  (openid, kind, run_date or _today(), detail_id, float(mileage or 0), float(ts or 0),
+                   'ok', 'direct', '', extra_json))
+        m.commit()
+        return {'openid': openid, 'kind': kind, 'date': run_date or _today(), 'detail_id': detail_id}
     finally:
-        conn.close()
-
+        m.close()
 
 def set_daily(openid, date_str, kind, detail_id='', mileage=0.0, ts=0.0, status='ok',
               verified_via='local', error_code='', error_msg=''):
-    # 写入/更新账号某日某任务状态（主库+分库）
-    name = _owner_of(openid)
-    if not name:
-        info = ensure_account(openid, resurrect=False)
-        if info.get('skipped'):
-            return {}
-        name = _owner_of(openid)
-    if not name:
-        raise ValueError('账号不存在: %s' % openid)
-    values = (openid, date_str, kind, detail_id, float(mileage or 0), float(ts or 0),
-              status, verified_via, error_code, error_msg, _now())
-    sql = ('INSERT OR REPLACE INTO account_daily(openid,date,kind,detail_id,mileage,ts,status,'
-           'verified_via,error_code,error_msg,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-    conn = _sub_conn(name)
-    try:
-        conn.execute(sql, values)
-        conn.commit()
-    finally:
-        conn.close()
+    info = ensure_account(openid, resurrect=False)
+    if info.get('skipped'):
+        return {}
+    openid = info['openid']
     m = _master()
     try:
-        m.execute(sql, values)
+        m.execute('INSERT OR REPLACE INTO account_daily(openid,date,kind,detail_id,mileage,ts,status,'
+                  'verified_via,error_code,error_msg,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                  (openid, date_str, kind, detail_id, float(mileage or 0), float(ts or 0),
+                   status, verified_via, error_code, error_msg, _now()))
         m.commit()
+        return {'openid': openid, 'date': date_str, 'kind': kind, 'detail_id': detail_id, 'status': status}
     finally:
         m.close()
-    return {'openid': openid, 'date': date_str, 'kind': kind, 'detail_id': detail_id, 'status': status}
-
 
 def today_done(openid, date_str=None):
     """仅诊断/展示历史，不得作为执行判定依据。"""
     date_str = date_str or _today()
-    name = _owner_of(openid)
-    if not name:
+    try:
+        openid = resolve_account(openid)['openid']
+    except ValueError:
         return {}
-    conn = _sub_conn(name)
-    try:
-        rows = conn.execute('SELECT kind,detail_id,status FROM account_daily WHERE openid=? AND date=?',
-                            (openid, date_str)).fetchall()
-        return {r['kind']: {'detailId': r['detail_id'], 'status': r['status']} for r in rows}
-    finally:
-        conn.close()
-
-
-def add_artifact(path, detail_id='', openid='', attribution='unknown', kind='run'):
-    import hashlib
-    path = Path(path)
-    try:
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    except Exception:
-        digest = ''
-    conn = _master()
-    try:
-        conn.execute('INSERT OR REPLACE INTO artifacts(path,sha256,kind,detail_id,openid,attribution,created_at) '
-                     'VALUES(?,?,?,?,?,?,?)',
-                     (str(path), digest, kind, detail_id, openid, attribution, _now()))
-        conn.commit()
-    finally:
-        conn.close()
-    return {'path': str(path), 'openid': openid, 'attribution': attribution}
-
-def set_active(openid):
-    ensure_master()
     m = _master()
     try:
-        row = m.execute('SELECT subdb FROM accounts WHERE openid=?', (openid,)).fetchone()
-        if not row:
-            raise ValueError('账号不存在: %s' % openid)
-        subs = [r['name'] for r in m.execute('SELECT name FROM subdbs')]
+        rows = m.execute('SELECT kind,detail_id,status FROM account_daily WHERE openid=? AND date=?',
+                         (openid, date_str)).fetchall()
+        return {r['kind']: {'detailId': r['detail_id'], 'status': r['status']} for r in rows}
+    finally:
+        m.close()
+
+def add_artifact(path, detail_id='', openid='', attribution='unknown', kind='run'):
+    openid = resolve_account(openid)['openid'] if openid else ''
+    m = _master()
+    try:
+        m.execute('INSERT OR REPLACE INTO artifacts(path,sha256,kind,detail_id,openid,attribution,created_at) '
+                  'VALUES(?,?,?,?,?,?,?)',
+                  (str(path), '', kind, detail_id, openid, attribution, _now()))
+        m.commit()
+        return {'path': str(path), 'openid': openid}
+    finally:
+        m.close()
+
+def clear_active():
+    m = _master()
+    try:
+        m.execute('UPDATE accounts SET active=0')
+        m.commit()
+        return {'active': ''}
+    finally:
+        m.close()
+
+
+def set_active(openid):
+    row = resolve_account(openid)
+    if str(row.get('status') or 'active') != 'active':
+        raise ValueError('账号已归档/非 active，不能设为当前账号: %s' % row['openid'])
+    openid = row['openid']
+    m = _master()
+    try:
         m.execute('UPDATE accounts SET active=0')
         m.execute('UPDATE accounts SET active=1, updated_at=? WHERE openid=?', (_now(), openid))
         m.commit()
     finally:
         m.close()
-    for sub in subs:
-        try:
-            conn = _sub_conn(sub)
-            try:
-                conn.execute('UPDATE accounts SET active=0')
-                conn.execute('UPDATE accounts SET active=1, updated_at=? WHERE openid=?', (_now(), openid))
-                conn.commit()
-            finally:
-                conn.close()
-        except Exception:
-            continue
     return {'active': openid}
 
-
 def switch_account(account, cfg_path=None, accounts_path=None):
-    """切换当前账号：原子写 config、accounts.json、DB active，并保持 schoolId 一致。"""
-    row = show_account(account, 'master')['account']
+    """切换当前账号：严格读取/校验 -> 原子写 config + mirror -> DB active。
+
+    设备配置属于全局配置，切换账号不修改 brand/model/ua；账号身份字段
+    (openid/userid/schoolId) 整体替换，目标没有 school_id 时显式清空，绝不保留
+    上一个账号的值。任何一步失败都回滚已写文件与 DB active。
+    """
+    from . import config as config_mod
+    from . import device as device_mod
+    row = show_account(account)['account']
+    openid = row['openid']
+    if str(row.get('status') or 'active') != 'active':
+        raise ValueError('账号已归档/非 active，拒绝切换: %s' % openid)
+    userid = str(row.get('userid') or '')
+    if not userid or '*' in userid or '...' in userid:
+        raise ValueError('目标账号缺少有效 userid，拒绝切换: %s' % openid)
     cfg_path = Path(cfg_path) if cfg_path else (ROOT / 'config/sportrun.json')
+    apt = Path(accounts_path) if accounts_path else (ROOT / 'config/accounts.json')
+    raw_cfg = None
+    raw_mirror = None
     try:
-        from .config import read_json_file
-        cfg = read_json_file(cfg_path) if cfg_path.exists() else {}
-    except Exception:
-        cfg = {}
-    cfg['openid'] = row['openid']
-    cfg['userid'] = row.get('userid', '')
-    if row.get('school_id'):
-        cfg['schoolId'] = row['school_id']
-    cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = cfg_path.with_name(cfg_path.name + '.tmp')
-    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
-    os.replace(tmp, cfg_path)
-    try:
-        apt = Path(accounts_path) if accounts_path else (ROOT / 'config/accounts.json')
+        if cfg_path.exists():
+            raw_cfg = cfg_path.read_text(encoding='utf-8')
+            current_cfg = config_mod.read_json_file(cfg_path)
+        else:
+            current_cfg = {}
+        # 设备配置校验必须在任何写入之前；非法/缺失设备配置时拒绝切换。
+        effective = config_mod.load_strict(cfg_path)
+        device_mod.resolve_profile(effective, row)
+        new_cfg = dict(current_cfg)
+        new_cfg['openid'] = openid
+        new_cfg['userid'] = userid
+        new_cfg['schoolId'] = str(row.get('school_id') or '')
         if apt.exists():
-            data = json.loads(apt.read_text(encoding='utf-8'))
-            for name, acc in (data.get('accounts') or {}).items():
-                if acc.get('openid') == row['openid']:
-                    data['active'] = name
-                    break
-            tmp = apt.with_name(apt.name + '.tmp')
-            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
-            os.replace(tmp, apt)
+            raw_mirror = apt.read_text(encoding='utf-8')
+            mirror = json.loads(raw_mirror)
+            if not isinstance(mirror, dict):
+                raise ValueError('accounts.json 结构非法，拒绝切换')
+            mirror_active = ''
+            for name, acc in (mirror.get('accounts') or {}).items():
+                if not isinstance(acc, dict):
+                    continue
+                if acc.get('openid') == openid:
+                    acc['userid'] = userid
+                    acc['schoolId'] = new_cfg['schoolId']
+                    if not mirror_active:
+                        mirror_active = name
+            if mirror_active:
+                mirror['active'] = mirror_active
+            else:
+                mirror['active'] = ''
+        else:
+            mirror = None
+        previous = None
+        m = _master()
+        try:
+            prev = m.execute('SELECT openid FROM accounts WHERE active=1 LIMIT 1').fetchone()
+            previous = prev['openid'] if prev else ''
+        finally:
+            m.close()
+        try:
+            config_mod.save_atomic(new_cfg, cfg_path)
+            if mirror is not None:
+                config_mod.save_atomic(mirror, apt)
+            set_active(openid)
+            import sys as _sys
+            runner_mod = _sys.modules.get('sportrun.runner')
+            if runner_mod is not None:
+                runner_mod.reload_config(path=cfg_path, require_identity=False)
+        except Exception:
+            # 回滚文件与 DB active
+            try:
+                if raw_cfg is not None:
+                    config_mod.save_atomic(json.loads(raw_cfg), cfg_path)
+                elif cfg_path.exists():
+                    cfg_path.unlink()
+            except Exception:
+                pass
+            try:
+                if raw_mirror is not None:
+                    config_mod.save_atomic(json.loads(raw_mirror), apt)
+            except Exception:
+                pass
+            try:
+                mm = _master()
+                try:
+                    mm.execute('UPDATE accounts SET active=0')
+                    if previous:
+                        mm.execute('UPDATE accounts SET active=1 WHERE openid=?', (previous,))
+                    mm.commit()
+                finally:
+                    mm.close()
+            except Exception:
+                pass
+            raise
     except Exception:
-        pass
-    set_active(row['openid'])
+        raise
     try:
         from . import privacy
         privacy.harden_config(cfg_path)
     except Exception:
         pass
     return row
-
-
-def clear_active():
-    """清除所有库的 active 标记（恢复“原账号不存在”状态）。"""
-    ensure_master()
-    m = _master()
-    try:
-        subs = [r['name'] for r in m.execute('SELECT name FROM subdbs')]
-        m.execute('UPDATE accounts SET active=0')
-        m.commit()
-    finally:
-        m.close()
-    for name in subs:
-        try:
-            c = _sub_conn(name)
-            try:
-                c.execute('UPDATE accounts SET active=0')
-                c.commit()
-            finally:
-                c.close()
-        except Exception:
-            pass
-    return {'active': ''}
 
 
 def _validate_group_name(name):
@@ -855,8 +673,7 @@ def list_groups():
     try:
         rows = [dict(r) for r in m.execute(
             'SELECT g.name,g.note,g.created_at,g.updated_at,g.is_default,'
-            '(SELECT COUNT(*) FROM group_members m JOIN accounts a ON a.openid=m.openid '
-            'WHERE m.group_name=g.name) AS members '
+            '(SELECT COUNT(*) FROM group_members m WHERE m.group_name=g.name) AS members '
             'FROM account_groups g ORDER BY g.is_default DESC,g.name')]
         return rows
     finally:
@@ -970,28 +787,16 @@ def move_account(account, source_group, dest_group):
         m.close()
 
 
-def enumerate_accounts(group=None):
-    """统一枚举入口：主库全部有效账号，或某逻辑分组的有效账号。"""
-    rows = list_group_accounts(group) if group else list_accounts('master')
-    out = []
-    for row in rows:
-        openid = str(row.get('openid') or '')
-        if openid and '*' not in openid and '...' not in openid:
-            out.append(row)
-    return out
-
-
-def list_group_accounts(group):
-    group = _validate_group_name(group)
+def archive_account(account, archived=True):
+    row = resolve_account(account)
     m = _master()
     try:
-        if not m.execute('SELECT 1 FROM account_groups WHERE name=?', (group,)).fetchone():
-            raise ValueError('分组不存在: %s' % group)
-        rows = [dict(r) for r in m.execute(
-            'SELECT a.openid,a.userid,a.school_id,a.alias,a.note,a.active,a.enabled,a.subdb,'
-            'm.added_at,m.source FROM group_members m JOIN accounts a ON a.openid=m.openid '
-            'WHERE m.group_name=? ORDER BY m.added_at,a.openid', (group,))]
-        return rows
+        m.execute('UPDATE accounts SET status=?, updated_at=? WHERE openid=?',
+                  ('archived' if archived else 'active', _now(), row['openid']))
+        if archived:
+            m.execute('UPDATE accounts SET active=0 WHERE openid=?', (row['openid'],))
+        m.commit()
+        return {'openid': row['openid'], 'status': 'archived' if archived else 'active'}
     finally:
         m.close()
 
@@ -1017,14 +822,13 @@ def import_accounts_to_group(source, dest_group):
         if not m.execute('SELECT 1 FROM account_groups WHERE name=?', (dest_group,)).fetchone():
             raise ValueError('目标分组不存在: %s' % dest_group)
         if source in ('master', 'all', '全部', ''):
-            openids = [r['openid'] for r in m.execute('SELECT openid FROM accounts ORDER BY openid')]
-            src_label = 'master'
+            openids = [r['openid'] for r in enumerate_accounts()]
+            src_label = 'all'
         else:
             source = _validate_group_name(source)
             if not m.execute('SELECT 1 FROM account_groups WHERE name=?', (source,)).fetchone():
                 raise ValueError('源分组不存在: %s' % source)
-            openids = [r['openid'] for r in m.execute(
-                'SELECT openid FROM group_members WHERE group_name=? ORDER BY openid', (source,))]
+            openids = [r['openid'] for r in enumerate_accounts(source)]
             src_label = source
         added = 0
         existed = 0
@@ -1063,31 +867,20 @@ def reconcile_groups():
         orphan_accounts = [dict(r) for r in m.execute(
             'SELECT a.openid FROM accounts a WHERE NOT EXISTS '
             '(SELECT 1 FROM group_members gm WHERE gm.openid=a.openid)')]
-        fixed = []
-        # 确定性修复：删除指向不存在账号/分组的悬空成员关系（不删除账号）
+        # 确定性修复：删除成员关系里指向不存在分组的悬空行（保留账号本身）
         for row in bad_group:
             if row['group_name']:
                 m.execute('DELETE FROM group_members WHERE group_name=?', (row['group_name'],))
-                fixed.append('dangling-group:%s' % row['group_name'])
-        for row in bad_account:
-            if row['openid']:
-                m.execute('DELETE FROM group_members WHERE openid=?', (row['openid'],))
-                fixed.append('dangling-account:%s' % row['openid'])
-        # 无分组账号进入默认组（显式 reconcile 的确定性修复）
-        for row in orphan_accounts:
-            m.execute('INSERT OR IGNORE INTO group_members(group_name,openid,added_at,source) VALUES(?,?,?,?)',
-                      (DEFAULT_GROUP, row['openid'], now, 'reconcile-default'))
-            fixed.append('default:%s' % row['openid'])
         m.commit()
-        return {'ok': True, 'default_group': DEFAULT_GROUP,
+        return {'ok': not bad_group and not bad_account, 'default_group': DEFAULT_GROUP,
                 'bad_groups': bad_group, 'dangling_members': bad_account,
-                'accounts_without_group': [], 'fixed': fixed}
+                'accounts_without_group': orphan_accounts}
     finally:
         m.close()
 
 
 def record_server_feedback(openid, task, retcode, retmsg='', detail_id='', raw=None, attempt_ts=None):
-    if not _valid_openid(openid):
+    if not openid or '*' in str(openid):
         raise ValueError('拒绝为无效 openid 记录服务端反馈')
     m = _master()
     try:
@@ -1115,70 +908,6 @@ def list_server_feedback(openid=None, limit=100):
         m.close()
 
 
-def register_account(account_data, group=None, source='auto', resurrect=False, create_group_if_missing=False):
-    """统一账号注册：openid 为唯一身份，登记/复用主库账号，并幂等加入分组。"""
-    data = dict(account_data or {})
-    openid = str(data.get('openid') or '').strip()
-    if not openid:
-        raise ValueError('openid 不能为空')
-    if not _valid_openid(openid):
-        raise ValueError('openid 无效: %s' % openid)
-    userid = str(data.get('userid') or '').strip()
-    if userid and '*' in userid:
-        raise ValueError('userid 是打码/占位值')
-    alias_in = str(data.get('alias') or '').strip()
-    if alias_in:
-        _check_identity_field_unique(openid, 'alias', alias_in)
-    group = _validate_group_name(group) if group else DEFAULT_GROUP
-    if _tombstoned(openid):
-        if not resurrect:
-            return {'ok': False, 'registered': False, 'tombstoned': True,
-                    'openid': openid, 'group': group, 'conflict': 'tombstoned'}
-        _clear_tombstone(openid)
-    m = _master()
-    try:
-        existing = m.execute('SELECT * FROM accounts WHERE openid=?', (openid,)).fetchone()
-        existing = dict(existing) if existing else None
-        if not m.execute('SELECT 1 FROM account_groups WHERE name=?', (group,)).fetchone():
-            if create_group_if_missing:
-                create_group(group, note='账号发现自动创建')
-            else:
-                raise ValueError('分组不存在: %s' % group)
-    finally:
-        m.close()
-
-    conflict = ''
-    if existing:
-        old_userid = str(existing.get('userid') or '')
-        if old_userid and userid and old_userid != userid:
-            conflict = 'userid_mismatch'
-        # 只补空字段，绝不覆盖已有非空身份字段
-        fill = {}
-        for incoming, column in ((userid, 'userid'), (data.get('schoolId') or data.get('school_id') or '', 'school_id'),
-                                 (data.get('alias') or '', 'alias'), (data.get('note') or '', 'note')):
-            if incoming and not str(existing.get(column) or ''):
-                fill[column] = incoming
-        if fill:
-            try:
-                set_account(openid, fill)
-            except Exception:
-                pass
-        info = {'created': False}
-    else:
-        info = _ensure_account_physical(openid, userid, data.get('schoolId') or data.get('school_id') or '',
-                              data.get('alias') or '', data.get('note') or '', active=data.get('active'),
-                              source=source)
-    try:
-        member = add_account_to_group(openid, group, source=source)
-    except Exception as e:
-        return {'ok': False, 'registered': bool(existing is None), 'openid': openid, 'group': group,
-                'conflict': conflict, 'error': '分组写入失败: %s' % e, 'created': info.get('created')}
-    return {'ok': True, 'registered': True, 'created': bool(info.get('created')),
-            'existing': bool(existing), 'openid': openid, 'group': group,
-            'membership_added': member.get('added'), 'already_member': member.get('already_member'),
-            'conflict': conflict}
-
-
 def get_account(openid):
     m = _master()
     try:
@@ -1194,13 +923,119 @@ def _resolve_openid(m, account):
         return ''
     if m.execute('SELECT 1 FROM accounts WHERE openid=?', (account,)).fetchone():
         return account
-    for column in ('userid', 'alias'):
-        rows = m.execute('SELECT openid FROM accounts WHERE %s=?' % column, (account,)).fetchall()
-        if len(rows) == 1:
-            return rows[0]['openid']
-        if len(rows) > 1:
-            raise ValueError('账号标识有歧义(%s): %s' % (column, account))
-    return ''
+    row = m.execute('SELECT openid FROM accounts WHERE alias=? OR userid=? ORDER BY openid LIMIT 1',
+                    (account, account)).fetchone()
+    return row['openid'] if row else ''
+
+
+def enumerate_accounts(group=None, include_archived=False):
+    """唯一 canonical 账号枚举入口：只读、单库、openid 排序、排除 archived/tombstone/非法 openid。"""
+    if not MASTER_PATH.exists():
+        return []
+    m = _master()
+    try:
+        status_sql = '' if include_archived else " AND a.status='active'"
+        if group:
+            group = _validate_group_name(group)
+            if not m.execute('SELECT 1 FROM account_groups WHERE name=?', (group,)).fetchone():
+                raise ValueError('分组不存在: %s' % group)
+            rows = [dict(r) for r in m.execute(
+                'SELECT a.* FROM accounts a JOIN group_members gm ON gm.openid=a.openid '
+                'WHERE gm.group_name=?' + status_sql + ' ORDER BY a.openid', (group,))]
+        else:
+            rows = [dict(r) for r in m.execute(
+                'SELECT a.* FROM accounts a WHERE a.openid IS NOT NULL' + status_sql + ' ORDER BY a.openid')]
+        out = []
+        for row in rows:
+            openid = str(row.get('openid') or '')
+            if openid and '*' not in openid and '...' not in openid:
+                out.append(row)
+        return out
+    finally:
+        m.close()
+
+
+def register_account(account_data, group=None, source='auto', resurrect=False, create_group_if_missing=False):
+    """单事务 canonical 注册：账号 upsert + 分组 membership 同提交，避免半注册。"""
+    data = dict(account_data or {})
+    openid = str(data.get('openid') or '').strip()
+    if not openid:
+        raise ValueError('openid 不能为空')
+    if not _valid_openid(openid):
+        raise ValueError('openid 无效: %s' % openid)
+    userid = str(data.get('userid') or '').strip()
+    if userid and '*' in userid:
+        raise ValueError('userid 是打码/占位值')
+    alias_in = str(data.get('alias') or '').strip()
+    group = _validate_group_name(group) if group else DEFAULT_GROUP
+    m = _master()
+    try:
+        if m.execute('SELECT 1 FROM tombstones WHERE openid=?', (openid,)).fetchone():
+            if not resurrect:
+                return {'ok': False, 'registered': False, 'tombstoned': True,
+                        'openid': openid, 'group': group, 'conflict': 'tombstoned'}
+            m.execute('DELETE FROM tombstones WHERE openid=?', (openid,))
+        archived = m.execute("SELECT status FROM accounts WHERE openid=?", (openid,)).fetchone()
+        if archived and str(archived['status'] or 'active') != 'active':
+            return {'ok': False, 'registered': False, 'openid': openid, 'group': group,
+                    'conflict': 'archived', 'error': '账号已归档，请先恢复后再注册'}
+        if not m.execute('SELECT 1 FROM account_groups WHERE name=?', (group,)).fetchone():
+            if create_group_if_missing:
+                m.execute('INSERT INTO account_groups(name,note,created_at,updated_at,is_default) VALUES(?,?,?,?,0)',
+                          (group, '账号发现自动创建', _now(), _now()))
+            else:
+                raise ValueError('分组不存在: %s' % group)
+        if alias_in and m.execute('SELECT openid FROM accounts WHERE alias=? AND openid<>?',
+                                  (alias_in, openid)).fetchone():
+            raise ValueError('alias 已被其他账号使用: %s' % alias_in)
+        existing = m.execute('SELECT * FROM accounts WHERE openid=?', (openid,)).fetchone()
+        conflict = ''
+        created = existing is None
+        if existing:
+            old_userid = str(existing['userid'] or '')
+            if old_userid and userid and old_userid != userid:
+                conflict = 'userid_mismatch'
+            fill = {}
+            for incoming, column in ((userid, 'userid'),
+                                     (data.get('schoolId') or data.get('school_id') or '', 'school_id'),
+                                     (data.get('alias') or '', 'alias'), (data.get('note') or '', 'note')):
+                if incoming and not str(existing[column] or ''):
+                    fill[column] = incoming
+            if fill:
+                cols = []
+                vals = []
+                for key, value in fill.items():
+                    cols.append('%s=?' % key)
+                    vals.append(value)
+                vals.append(openid)
+                m.execute('UPDATE accounts SET %s WHERE openid=?' % ','.join(cols), vals)
+        else:
+            _upsert_account(m, {'openid': openid, 'userid': userid,
+                                'school_id': data.get('schoolId') or data.get('school_id') or '',
+                                'alias': data.get('alias') or '', 'created_date': _today(),
+                                'active': int(data.get('active') or 0),
+                                'status': 'active', 'note': data.get('note') or '',
+                                'extra': {'source': source}}, commit=False)
+        member = m.execute('SELECT 1 FROM group_members WHERE group_name=? AND openid=?',
+                           (group, openid)).fetchone()
+        if not member:
+            m.execute('INSERT OR IGNORE INTO group_members(group_name,openid,added_at,source) VALUES(?,?,?,?)',
+                      (group, openid, _now(), source or 'auto'))
+            added = True
+        else:
+            added = False
+        if data.get('active'):
+            m.execute('UPDATE accounts SET active=0')
+            m.execute('UPDATE accounts SET active=1 WHERE openid=?', (openid,))
+        m.commit()
+        return {'ok': True, 'registered': True, 'created': created, 'existing': not created,
+                'openid': openid, 'group': group, 'membership_added': added,
+                'already_member': not added, 'conflict': conflict}
+    except Exception:
+        m.rollback()
+        raise
+    finally:
+        m.close()
 
 
 def _ensure_default_membership(openid, source='auto-register'):
@@ -1220,19 +1055,11 @@ def _ensure_default_membership(openid, source='auto-register'):
 
 
 def list_accounts(db='master'):
-    if db == 'master':
-        m = _master()
-        try:
-            rows = [dict(r) for r in m.execute('SELECT * FROM accounts ORDER BY subdb, alias, openid')]
-        finally:
-            m.close()
-        return rows
-    conn = _sub_conn(db)
+    m = _master()
     try:
-        return [dict(r) for r in conn.execute('SELECT * FROM accounts ORDER BY alias, openid')]
+        return [dict(r) for r in m.execute('SELECT * FROM accounts ORDER BY openid')]
     finally:
-        conn.close()
-
+        m.close()
 
 def resolve_account(account):
     """唯一账号解析：openid 精确优先，其次 userid/alias；歧义必须报错。"""
@@ -1275,153 +1102,40 @@ def _check_identity_field_unique(openid, key, value):
 def show_account(account, db='master'):
     canonical = resolve_account(account)
     openid = canonical['openid']
-    rows = list_accounts(db)
-    row = next((r for r in rows if r['openid'] == openid), None)
-    if not row:
-        raise ValueError('账号不存在: %s' % account)
+    row = dict(canonical)
     try:
         row['extra'] = json.loads(row.get('extra') or '{}')
     except Exception:
         pass
-    subdb = row.get('subdb') or db
-    conn = _sub_conn(subdb) if subdb != 'master' else _master()
+    m = _master()
     try:
-        status = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM status WHERE openid=?', (openid,))
-              if not r['key'].startswith('today_') and not (r['key'] == 'last_skip_reason' and r['value'] == 'done_today')}
-        runs = [dict(r) for r in conn.execute('SELECT * FROM runs WHERE openid=? ORDER BY date DESC, id DESC LIMIT 50', (openid,))]
+        status = {r['key']: r['value'] for r in m.execute('SELECT key,value FROM status WHERE openid=?', (openid,))
+                  if not r['key'].startswith('today_') and not (r['key'] == 'last_skip_reason' and r['value'] == 'done_today')}
+        runs = [dict(r) for r in m.execute('SELECT * FROM runs WHERE openid=? ORDER BY date DESC, id DESC LIMIT 50', (openid,))]
     finally:
-        conn.close()
+        m.close()
     try:
         feedback = list_server_feedback(openid, limit=20)
     except Exception:
         feedback = []
     return {'account': row, 'status': status, 'runs': runs, 'server_feedback': feedback}
 
-
-def delete_account(account, db='master', delete_empty_subdb=False):
-    row = show_account(account, db)['account']
+def delete_account(account):
+    row = show_account(account)['account']
     openid = row['openid']
-    subdb = row.get('subdb')
-    if not subdb:
-        raise ValueError('无法确定账号所属分库')
-    conn = _sub_conn(subdb)
-    try:
-        conn.execute('DELETE FROM accounts WHERE openid=?', (openid,))
-        conn.execute('DELETE FROM status WHERE openid=?', (openid,))
-        conn.execute('DELETE FROM runs WHERE openid=?', (openid,))
-        conn.execute('DELETE FROM account_daily WHERE openid=?', (openid,))
-        conn.execute('DELETE FROM artifacts WHERE openid=?', (openid,))
-        conn.commit()
-        remaining = conn.execute('SELECT COUNT(*) c FROM accounts').fetchone()['c']
-    finally:
-        conn.close()
     m = _master()
     try:
         m.execute('DELETE FROM accounts WHERE openid=?', (openid,))
         m.execute('DELETE FROM status WHERE openid=?', (openid,))
         m.execute('DELETE FROM group_members WHERE openid=?', (openid,))
-        # 保留 runs / account_daily / artifacts / server_feedback 作为历史证据
+        if row.get('active'):
+            m.execute('UPDATE accounts SET active=0')
         m.execute('INSERT OR REPLACE INTO tombstones(openid,deleted_at,reason) VALUES(?,?,?)',
                   (openid, _now(), 'delete_account'))
         m.commit()
     finally:
         m.close()
-    if delete_empty_subdb and remaining == 0:
-        info = get_subdb(subdb)
-        if info:
-            try:
-                Path(info['path']).unlink(missing_ok=True)
-            except Exception:
-                pass
-            m = _master()
-            m.execute('DELETE FROM subdbs WHERE name=?', (subdb,))
-            m.commit()
-            m.close()
-    return {'deleted': openid, 'subdb': subdb}
-
-
-def transfer_account(account, src, dst, fields=None):
-    # 把账号从 src 分库转移到 dst；fields 可指定要复制的账号列/状态/runs（默认全部）
-    if src == dst:
-        raise ValueError('源和目标是同一个分库')
-    if not get_subdb(dst):
-        raise ValueError('目标分库不存在: %s' % dst)
-    field_set = set(fields or [])
-    account = resolve_account(account)['openid']
-    con_s = _sub_conn(src)
-    try:
-        row = _account_row(con_s, account)
-        if not row:
-            rows = con_s.execute('SELECT * FROM accounts').fetchall()
-            row = next((dict(r) for r in rows if r['alias'] == account or r['userid'] == account), None)
-        if not row:
-            raise ValueError('源分库中不存在账号: %s' % account)
-        openid = row['openid']
-        status = [dict(r) for r in con_s.execute('SELECT * FROM status WHERE openid=?', (openid,))]
-        runs = [dict(r) for r in con_s.execute('SELECT * FROM runs WHERE openid=?', (openid,))]
-        daily = [dict(r) for r in con_s.execute('SELECT * FROM account_daily WHERE openid=?', (openid,))]
-    finally:
-        con_s.close()
-    if _owner_of(openid) != src:
-        raise ValueError('账号不属于源分库: %s' % src)
-    con_d = _sub_conn(dst)
-    try:
-        if _account_row(con_d, openid):
-            raise ValueError('目标分库已存在同账号: %s' % openid)
-        was_active = int(row.get('active') or 0)
-        data = dict(row, subdb=dst, active=was_active)
-        if field_set:
-            for key in list(data):
-                if key not in ('openid', 'userid', 'subdb') and key not in field_set:
-                    if key in ('alias', 'note', 'extra'):
-                        data[key] = ''
-                    elif key == 'enabled':
-                        data[key] = 1
-                    elif key == 'active':
-                        data[key] = 0
-        _upsert_account(con_d, data, dst)
-        for st in status:
-            if field_set and st['key'] not in field_set and ('status.' + st['key']) not in field_set:
-                continue
-            con_d.execute('INSERT OR REPLACE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
-                          (openid, st['key'], st['value'], st['updated_at']))
-        if not field_set or 'runs' in field_set:
-            for run in runs:
-                con_d.execute('INSERT OR REPLACE INTO runs(openid,kind,date,detail_id,mileage,ts,extra) '
-                              'VALUES(?,?,?,?,?,?,?)',
-                              (openid, run['kind'], run['date'], run['detail_id'], run['mileage'],
-                               run['ts'], run['extra']))
-            for d in daily:
-                con_d.execute('INSERT OR REPLACE INTO account_daily(openid,date,kind,detail_id,mileage,ts,status,'
-                              'verified_via,error_code,error_msg,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                              (openid, d['date'], d['kind'], d['detail_id'], d['mileage'], d['ts'],
-                               d['status'], d['verified_via'], d['error_code'], d['error_msg'], d['updated_at']))
-        con_d.commit()
-    finally:
-        con_d.close()
-    con_s = _sub_conn(src)
-    try:
-        con_s.execute('DELETE FROM accounts WHERE openid=?', (openid,))
-        con_s.execute('DELETE FROM status WHERE openid=?', (openid,))
-        if not field_set or 'runs' in field_set:
-            con_s.execute('DELETE FROM runs WHERE openid=?', (openid,))
-            con_s.execute('DELETE FROM account_daily WHERE openid=?', (openid,))
-        con_s.commit()
-    finally:
-        con_s.close()
-    m = _master()
-    try:
-        _upsert_account(m, dict(row, subdb=dst), dst)
-        m.commit()
-    finally:
-        m.close()
-    if was_active:
-        try:
-            set_active(openid)
-        except Exception:
-            pass
-    return {'moved': openid, 'from': src, 'to': dst, 'fields': sorted(field_set) if field_set else 'all'}
-
+    return {'deleted': openid, 'openid': openid}
 
 def _dump_conn(conn):
     out = {
@@ -1529,40 +1243,22 @@ def _ensure_default_memberships_for_unassigned(m):
 
 
 def export_data(db='master', out=None):
+    if db not in ('master', None):
+        raise ValueError('单库架构只支持导出 master')
     result = {'format': 'sportrun-db', 'schema_version': SCHEMA_VERSION,
-              'exported_at': _now(), 'master': None, 'subdbs': []}
-    if db == 'master':
-        m = _master()
-        try:
-            result['master'] = _dump_conn(m)
-            result['master']['subdbs'] = [dict(r) for r in m.execute(
-                'SELECT name,path,created_at,note FROM subdbs')]
-            result['master']['tombstones'] = [dict(r) for r in m.execute(
-                'SELECT openid,deleted_at,reason FROM tombstones')]
-            subs = [dict(r) for r in m.execute('SELECT name,path,created_at,note FROM subdbs')]
-        finally:
-            m.close()
-        for sub in subs:
-            if not Path(sub['path']).exists():
-                result.setdefault('errors', []).append('分库文件缺失: %s' % sub['name'])
-                continue
-            conn = _connect(sub['path'])
-            try:
-                result['subdbs'].append({'name': sub['name'], 'created_at': sub['created_at'],
-                                         'note': sub['note'], 'data': _dump_conn(conn)})
-            finally:
-                conn.close()
-    else:
-        conn = _sub_conn(db)
-        try:
-            result['subdb'] = {'name': db, 'data': _dump_conn(conn)}
-        finally:
-            conn.close()
+              'exported_at': _now(), 'master': None}
+    m = _master()
+    try:
+        result['master'] = _dump_conn(m)
+        result['master']['account_groups'] = [dict(r) for r in m.execute('SELECT * FROM account_groups')]
+        result['master']['group_members'] = [dict(r) for r in m.execute('SELECT * FROM group_members')]
+        result['master']['tombstones'] = [dict(r) for r in m.execute('SELECT openid,deleted_at,reason FROM tombstones')]
+    finally:
+        m.close()
     if out:
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')
     return result
-
 
 def import_data(path):
     bundle = json.loads(Path(path).read_text(encoding='utf-8'))
@@ -1574,279 +1270,102 @@ def import_data(path):
         incoming_version = 1
     if incoming_version > int(SCHEMA_VERSION):
         raise ValueError('导出文件版本 %s 高于当前程序 %s，拒绝导入' % (incoming_version, SCHEMA_VERSION))
-    sub_entries = bundle.get('subdbs') or []
-    if bundle.get('subdb'):
-        sub_entries = [bundle['subdb']]
+    master = bundle.get('master') or {}
+    warnings = []
+    if bundle.get('subdbs') or bundle.get('subdb'):
+        warnings.append('旧版导出包含物理分库，已忽略；按单库架构仅导入 master canonical 数据')
     imported = []
     skipped_tombstoned = []
-    sub_accounts = []
-    for sub in sub_entries:
-        base = (sub.get('name') or 'imported').strip()
-        name = base
-        if get_subdb(name):
-            # 幂等合并：同名分库已存在时复用，不再创建 name-2/name-3
-            pass
-        else:
-            create_subdb(name, note=sub.get('note', ''))
-        data = sub.get('data') or {}
-        conn = _sub_conn(name)
-        try:
-            for acc in data.get('accounts', []):
-                if acc.get('openid'):
-                    if not _valid_openid(acc['openid']):
-                        skipped_tombstoned.append(acc['openid'])
-                        continue
-                    if _tombstoned(acc['openid']):
-                        skipped_tombstoned.append(acc['openid'])
-                        continue
-                    _upsert_account(conn, dict(acc, subdb=name), name)
-                    imported.append(acc['openid'])
-                    sub_accounts.append((name, acc))
-            _insert_status_rows(conn, data.get('status'))
-            _insert_run_rows(conn, data.get('runs'))
-            _insert_daily_rows(conn, data.get('account_daily'))
-            _insert_artifact_rows(conn, data.get('artifacts'))
-            _insert_orphan_rows(conn, data.get('legacy_orphans'))
-            conn.commit()
-        finally:
-            conn.close()
-    master = bundle.get('master') or {}
-    master_accounts = master.get('accounts') or []
-    subs_exported = master.get('subdbs') or []
-    if not subs_exported and sub_entries:
-        subs_exported = [{'name': s.get('name')} for s in sub_entries]
     m = _master()
     try:
-        uniq = []
-        seen = set()
-        for acc in master_accounts:
-            if acc.get('openid') and acc['openid'] not in seen:
-                seen.add(acc['openid'])
-                uniq.append(acc)
-        master_accounts = uniq
-        for acc in master_accounts:
-            openid = acc['openid']
-            if _tombstoned(openid):
+        tombstones = {r['openid'] for r in m.execute('SELECT openid FROM tombstones')}
+        accounts = master.get('accounts') or []
+        active_openid = next((str(a.get('openid')) for a in accounts if a.get('active')), None)
+        for acc in accounts:
+            openid = str(acc.get('openid') or '')
+            if not openid or not _valid_openid(openid):
+                continue
+            if openid in tombstones:
                 skipped_tombstoned.append(openid)
                 continue
-            subdb = acc.get('subdb') or ''
-            if not subdb or not get_subdb(subdb):
-                # 找该 openid 实际所在分库；找不到则用现有一个或新建
-                subdb = _owner_of(openid) or ''
-                if not subdb:
-                    target = next((s.get('name') for s in subs_exported
-                                   if any(a.get('openid') == openid for a in
-                                          (next((x.get('data') or {} for x in sub_entries
-                                                 if x.get('name') == s.get('name')), {})).get('accounts', []))), '')
-                    if target and get_subdb(target):
-                        subdb = target
-                    else:
-                        subdb = _maybe_auto_subdb(acc.get('alias', ''), openid)['name']
-            if get_subdb(subdb):
-                conn = _sub_conn(subdb)
-                try:
-                    if not _account_row(conn, openid):
-                        _upsert_account(conn, dict(acc, subdb=subdb), subdb)
-                        _insert_status_rows(conn, [s for s in master.get('status', []) if s.get('openid') == openid])
-                        _insert_run_rows(conn, [r for r in master.get('runs', []) if r.get('openid') == openid])
-                        _insert_daily_rows(conn, [d for d in master.get('account_daily', []) if d.get('openid') == openid])
-                    conn.commit()
-                finally:
-                    conn.close()
-            _upsert_account(m, dict(acc, subdb=subdb), subdb)
+            payload = {k: v for k, v in acc.items() if k != 'subdb'}
+            payload['active'] = 1 if openid == active_openid else 0
+            _upsert_account(m, payload)
             imported.append(openid)
-        # 仅导入分库/子库时，也必须把账号登记进 canonical master 和默认分组
-        for sub_name, acc in sub_accounts:
-            openid = acc.get('openid')
-            if not openid or m.execute('SELECT 1 FROM accounts WHERE openid=?', (openid,)).fetchone():
-                continue
-            _upsert_account(m, dict(acc, subdb=sub_name), sub_name)
         _insert_status_rows(m, master.get('status'))
         _insert_run_rows(m, master.get('runs'))
         _insert_daily_rows(m, master.get('account_daily'))
         _insert_artifact_rows(m, master.get('artifacts'))
         _insert_orphan_rows(m, master.get('legacy_orphans'))
         _insert_group_rows(m, master.get('account_groups'))
-        members = [x for x in (master.get('group_members') or [])
-                   if x.get('openid') and not _tombstoned(x.get('openid'))
-                   and m.execute('SELECT 1 FROM accounts WHERE openid=?', (x.get('openid'),)).fetchone()]
-        _insert_member_rows(m, members)
+        existing_openids = {r['openid'] for r in m.execute('SELECT openid FROM accounts')}
+        valid_members = [x for x in (master.get('group_members') or [])
+                         if x.get('openid') and x.get('openid') not in tombstones
+                         and x.get('openid') in existing_openids]
+        _insert_member_rows(m, valid_members)
         _insert_feedback_rows(m, master.get('server_feedback'))
-        _ensure_default_memberships_for_unassigned(m)
         for t in master.get('tombstones', []):
             m.execute('INSERT OR REPLACE INTO tombstones(openid,deleted_at,reason) VALUES(?,?,?)',
                       (t.get('openid'), t.get('deleted_at', ''), t.get('reason', '')))
+        _ensure_default_memberships_for_unassigned(m)
         m.commit()
     finally:
         m.close()
     report = check_consistency(fix=True, import_legacy=False)
     return {'imported': sorted(set(imported)), 'count': len(set(imported)),
-            'skipped_tombstoned': sorted(set(skipped_tombstoned)), 'report': report}
-
+            'skipped_tombstoned': sorted(set(skipped_tombstoned)),
+            'warnings': warnings, 'report': report}
 
 def _purge_today_status():
-    # v0.3.1: 不再把“今日已完成”写入 status；历史键只清理，不新增
     m = _master()
-    subs = []
     try:
         m.execute("DELETE FROM status WHERE key LIKE 'today_%' OR (key='last_skip_reason' AND value='done_today')")
         m.commit()
-        subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]
     finally:
         m.close()
-    for sub in subs:
-        if not Path(sub['path']).exists():
-            continue
-        try:
-            conn = _connect(sub['path'])
-            try:
-                conn.execute("DELETE FROM status WHERE key LIKE 'today_%' OR (key='last_skip_reason' AND value='done_today')")
-                conn.commit()
-            finally:
-                conn.close()
-        except Exception:
-            continue
-
 
 def check_consistency(fix=True, import_legacy=False):
-    """启动/手动一致性检查：主库汇总所有分库账号，且无重复。"""
-    report = {'ok': True, 'fixed': [], 'warnings': [], 'subdbs': 0, 'accounts': 0}
+    """单库一致性检查：canonical 账号、分组、tombstone、历史表。"""
+    report = {'ok': True, 'fixed': [], 'warnings': [], 'accounts': 0, 'groups': 0}
     ensure_master()
     if fix:
         _purge_today_status()
     m = _master()
     try:
-        subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]
+        accounts = m.execute('SELECT COUNT(*) c FROM accounts').fetchone()['c']
+        report['accounts'] = accounts
+        report['groups'] = m.execute('SELECT COUNT(*) c FROM account_groups').fetchone()['c']
+        duplicate = m.execute('SELECT openid,COUNT(*) c FROM accounts GROUP BY openid HAVING c>1').fetchall()
+        if duplicate:
+            report['warnings'].append('canonical 账号重复: %d' % len(duplicate))
+        if not m.execute("SELECT 1 FROM account_groups WHERE name=?", (DEFAULT_GROUP,)).fetchone():
+            if fix:
+                m.execute("INSERT INTO account_groups(name,note,created_at,updated_at,is_default) VALUES(?,?,?,?,1)",
+                          (DEFAULT_GROUP, '默认分组', _now(), _now()))
+                report['fixed'].append('创建默认分组')
+            else:
+                report['warnings'].append('缺少默认分组')
+        bad_groups = m.execute('SELECT DISTINCT gm.group_name FROM group_members gm LEFT JOIN account_groups g '
+                               'ON g.name=gm.group_name WHERE g.name IS NULL').fetchall()
+        bad_accounts = m.execute('SELECT DISTINCT gm.openid FROM group_members gm LEFT JOIN accounts a '
+                                 'ON a.openid=gm.openid WHERE a.openid IS NULL').fetchall()
+        if fix:
+            for r in bad_groups:
+                m.execute('DELETE FROM group_members WHERE group_name=?', (r['group_name'],))
+                report['fixed'].append('清理悬空分组成员: %s' % r['group_name'])
+            for r in bad_accounts:
+                m.execute('DELETE FROM group_members WHERE openid=?', (r['openid'],))
+                report['fixed'].append('清理悬空账号成员: %s' % r['openid'])
+        else:
+            if bad_groups: report['warnings'].append('悬空分组成员: %d' % len(bad_groups))
+            if bad_accounts: report['warnings'].append('悬空账号成员: %d' % len(bad_accounts))
+        m.commit()
     finally:
         m.close()
-    known_paths = {s['path'] for s in subs}
-    for path in sorted(SUBS_DIR.glob('sub-*.sqlite3')):
-        if str(path) in known_paths:
-            continue
-        conn = _connect(path)
-        try:
-            meta = {r['key']: r['value'] for r in conn.execute('SELECT key,value FROM meta')}
-            name = meta.get('subdb_name') or ('imported-' + path.stem[-6:])
-        finally:
-            conn.close()
-        if fix:
-            try:
-                register_subdb(name, path, note='启动检查发现未登记分库')
-            except ValueError as e:
-                report['warnings'].append('分库文件未登记且自动登记失败: %s (%s)' % (path, e))
-            else:
-                report['fixed'].append('收养已存在分库 %s' % name)
-        else:
-            report['warnings'].append('分库文件未登记: %s' % path)
-    subs = list_subdbs()
-    report['subdbs'] = len(subs)
-    owners = {}
-    for sub in subs:
-        path = Path(sub['path'])
-        if not path.exists():
-            report['warnings'].append('分库文件缺失: %s' % sub['name'])
-            continue
-        try:
-            conn = _connect(path)
-        except Exception as e:
-            report['warnings'].append('分库无法打开: %s (%s)' % (sub['name'], e))
-            continue
-        try:
-            rows = [dict(r) for r in conn.execute('SELECT * FROM accounts')]
-            for row in rows:
-                openid = row['openid']
-                if not row.get('subdb'):
-                    conn.execute('UPDATE accounts SET subdb=? WHERE openid=?', (sub['name'], openid))
-                    conn.commit()
-                if openid in owners and owners[openid] != sub['name']:
-                    report['warnings'].append('账号重复出现在多个分库: %s (%s / %s)' % (openid, owners[openid], sub['name']))
-                    continue
-                owners[openid] = sub['name']
-                if not _valid_identity(openid):
-                    report['warnings'].append('分库账号 openid 无效，跳过: %s' % openid)
-                    continue
-                if _tombstoned(openid):
-                    report['warnings'].append('分库账号已删除(tombstone)，不复活: %s' % openid)
-                    continue
-                if fix:
-                    m = _master()
-                    try:
-                        existing = m.execute('SELECT * FROM accounts WHERE openid=?', (openid,)).fetchone()
-                        if not existing:
-                            m.execute('''INSERT OR REPLACE INTO accounts(openid,userid,school_id,alias,created_date,
-                                         created_at,updated_at,active,enabled,note,subdb,extra)
-                                         VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',
-                                      (openid, row.get('userid', ''), row.get('school_id', ''),
-                                       row.get('alias', ''), row.get('created_date', ''), row.get('created_at', ''),
-                                       row.get('updated_at', ''), row.get('active', 0),
-                                       row.get('enabled', 1), row.get('note', ''),
-                                       sub['name'], row.get('extra', '{}')))
-                            _ensure_default_memberships_for_unassigned(m)
-                            report['fixed'].append('主库补录账号 %s' % openid)
-                        else:
-                            # 主库是 canonical：不拿旧分库覆盖已有非空字段；只补空值
-                            fill = []
-                            vals = []
-                            for col in ('userid', 'school_id', 'alias', 'note', 'extra'):
-                                if not str(existing[col] or '') and str(row.get(col) or ''):
-                                    fill.append('%s=?' % col)
-                                    vals.append(row.get(col))
-                            if not existing['subdb']:
-                                fill.append('subdb=?'); vals.append(sub['name'])
-                            if fill:
-                                vals.append(openid)
-                                m.execute('UPDATE accounts SET %s WHERE openid=?' % ','.join(fill), vals)
-                                report['fixed'].append('主库补空字段 %s' % openid)
-                            if existing['subdb'] and existing['subdb'] != sub['name']:
-                                report['warnings'].append('主库账号归属与分库不一致: %s' % openid)
-                        for st in conn.execute('SELECT * FROM status'):
-                            m.execute('INSERT OR REPLACE INTO status(openid,key,value,updated_at) VALUES(?,?,?,?)',
-                                      (st['openid'], st['key'], st['value'], st['updated_at']))
-                        for run in conn.execute('SELECT * FROM runs'):
-                            ex = m.execute('SELECT id FROM runs WHERE openid=? AND kind=? AND date=? AND detail_id=?',
-                                           (run['openid'], run['kind'], run['date'], run['detail_id'])).fetchone()
-                            if ex:
-                                m.execute('UPDATE runs SET mileage=?,ts=?,extra=? WHERE id=?',
-                                          (run['mileage'], run['ts'], run['extra'], ex['id']))
-                            else:
-                                m.execute('INSERT INTO runs(openid,kind,date,detail_id,mileage,ts,extra) '
-                                          'VALUES(?,?,?,?,?,?,?)',
-                                          (run['openid'], run['kind'], run['date'], run['detail_id'],
-                                           run['mileage'], run['ts'], run['extra']))
-                        for daily in conn.execute('SELECT * FROM account_daily'):
-                            m.execute('INSERT OR REPLACE INTO account_daily(openid,date,kind,detail_id,mileage,ts,'
-                                      'status,verified_via,error_code,error_msg,updated_at) '
-                                      'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-                                      (daily['openid'], daily['date'], daily['kind'], daily['detail_id'],
-                                       daily['mileage'], daily['ts'], daily['status'], daily['verified_via'],
-                                       daily['error_code'], daily['error_msg'], daily['updated_at']))
-                        m.commit()
-                    finally:
-                        m.close()
-        finally:
-            conn.close()
-    try:
-        m = _master()
-        master_openids = {r['openid'] for r in m.execute('SELECT openid FROM accounts')}
-        m.close()
-        ghosts = master_openids - set(owners)
-        if ghosts:
-            report['warnings'].append('主库存在分库中找不到的账号: %d 个' % len(ghosts))
-    except Exception as e:
-        report['warnings'].append('主库账号校验失败: %s' % e)
-    report['accounts'] = len(owners)
     if import_legacy:
         report['legacy'] = _import_legacy()
-        subs_after = list_subdbs()
-        report['subdbs'] = len(subs_after)
-        m = _master()
-        try:
-            report['accounts'] = m.execute('SELECT COUNT(*) c FROM accounts').fetchone()['c']
-        finally:
-            m.close()
     report['ok'] = not report['warnings']
     return report
-
 
 def _legacy_sources_hash():
     import hashlib
@@ -1956,13 +1475,13 @@ def _import_legacy():
             accounts_data = read_json_file(accounts_path)
             accounts = accounts_data.get('accounts') or {}
             for name, acc in accounts.items():
-                if acc.get('openid') and not _owner_of(acc['openid']) and not _tombstoned(acc['openid']):
+                if acc.get('openid') and not get_account(acc['openid']) and not _tombstoned(acc['openid']):
                     ensure_account(acc['openid'], acc.get('userid', ''), acc.get('schoolId', ''),
                                    name, acc.get('note', ''), source='accounts.json', resurrect=False)
                     out['accounts_json'] += 1
             if accounts_data.get('active'):
                 acc = accounts.get(accounts_data['active'])
-                if acc and acc.get('openid') and _owner_of(acc['openid']):
+                if acc and acc.get('openid') and get_account(acc['openid']):
                     set_active(acc['openid'])
         except Exception as e:
             out['error_accounts'] = str(e)
@@ -2077,68 +1596,48 @@ def _import_legacy():
 
 
 def read_owner(openid):
-    if not MASTER_PATH.exists():
-        return ''
-    conn = _ro_connect(MASTER_PATH)
     try:
-        row = conn.execute('SELECT subdb FROM accounts WHERE openid=?', (openid,)).fetchone()
-        return row[0] if row else ''
-    except Exception:
+        return resolve_account(openid)['openid']
+    except ValueError:
         return ''
-    finally:
-        conn.close()
-
 
 def read_snapshot():
-    # 只读快照：不建库、不写任何东西
     if not MASTER_PATH.exists():
-        return {'exists': False, 'master': str(MASTER_PATH), 'subdbs': 0, 'accounts': 0,
-                'runs': 0, 'warnings': ['主库尚未创建']}
-    conn = sqlite3.connect('file:%s?mode=ro' % MASTER_PATH.as_posix(), uri=True, timeout=5)
+        return {'exists': False, 'master': str(MASTER_PATH), 'accounts': 0, 'groups': 0,
+                'runs': 0, 'daily': 0, 'warnings': ['主库尚未创建']}
+    conn = _ro_connect(MASTER_PATH)
     try:
-        conn.row_factory = sqlite3.Row
         accounts = conn.execute('SELECT COUNT(*) c FROM accounts').fetchone()['c']
-        subdbs = conn.execute('SELECT COUNT(*) c FROM subdbs').fetchone()['c']
+        groups = conn.execute('SELECT COUNT(*) c FROM account_groups').fetchone()['c']
         runs = conn.execute('SELECT COUNT(*) c FROM runs').fetchone()['c']
         daily = conn.execute('SELECT COUNT(*) c FROM account_daily').fetchone()['c']
         warnings = []
         multi_active = conn.execute('SELECT COUNT(*) c FROM accounts WHERE active=1').fetchone()['c']
         if multi_active > 1:
-            warnings.append('主库存在多个 active 账号: %d' % multi_active)
-        sub_rows = [dict(r) for r in conn.execute('SELECT name,path FROM subdbs')]
-        for sub in sub_rows:
-            if not Path(sub['path']).exists():
-                warnings.append('分库文件缺失: %s' % sub['name'])
-        missing = [r['openid'] for r in conn.execute(
-            'SELECT a.openid FROM accounts a LEFT JOIN subdbs s ON s.name=a.subdb WHERE s.name IS NULL')]
-        if missing:
-            warnings.append('主库账号归属分库不存在: %d 个' % len(missing))
-        return {'exists': True, 'master': str(MASTER_PATH), 'subdbs': subdbs, 'accounts': accounts,
-                'runs': runs, 'daily': daily, 'warnings': warnings,
+            warnings.append('存在多个 active 账号: %d' % multi_active)
+        archived = conn.execute("SELECT COUNT(*) c FROM accounts WHERE status<>'active'").fetchone()['c']
+        return {'exists': True, 'master': str(MASTER_PATH), 'accounts': accounts, 'groups': groups,
+                'runs': runs, 'daily': daily, 'archived': archived, 'warnings': warnings,
                 'duplicate_openids': [], 'active_count': multi_active}
     finally:
         conn.close()
-
 
 def startup_check(verbose=False, apply=True):
     try:
         if not apply:
             snap = read_snapshot()
             return {'ok': not snap.get('warnings'), 'readonly': True,
-                    'warnings': snap.get('warnings', []), 'subdbs': snap.get('subdbs', 0),
-                    'accounts': snap.get('accounts', 0), 'legacy': {'skipped': True}}
+                    'warnings': snap.get('warnings', []), 'accounts': snap.get('accounts', 0),
+                    'groups': snap.get('groups', 0), 'legacy': {'skipped': True}}
         report = check_consistency(fix=True, import_legacy=False)
         if verbose:
-            print('[db] 主库: %s' % MASTER_PATH)
-            print('[db] 分库: %d，账号: %d' % (report['subdbs'], report['accounts']))
+            print('[db] 单库: %s' % MASTER_PATH)
+            print('[db] 账号: %d，分组: %d' % (report.get('accounts', 0), report.get('groups', 0)))
             for item in report.get('warnings', []):
                 print('[db][警告] %s' % item)
         return report
     except Exception as e:
-        if verbose:
-            print('[db][警告] 数据库检查失败: %s' % e)
-        return {'ok': False, 'error': str(e)}
-
+        return {'ok': False, 'warnings': [str(e)], 'accounts': 0, 'groups': 0}
 
 # ---------------- CLI ----------------
 def _parse_fields(pairs):
@@ -2171,7 +1670,7 @@ def backup_database(out=None):
 
 
 def _backup_delete_files(paths):
-    """删除前复制所有将被删除的 DB 文件（含未登记分库），返回备份目录。"""
+    """删除前复制所有将被删除的 canonical DB 文件，返回备份目录。"""
     import datetime as _dt
     import shutil
     stamp = _dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
@@ -2201,99 +1700,61 @@ def _backup_delete_files(paths):
 
 
 def delete_all_databases(backup=True):
-    """删除主库和全部分库：先备份，再移入 trash，全部移动成功后才提交。"""
+    """删除 canonical 主库；旧分库文件保持不动并由单库架构忽略。"""
     ensure_master()
-    m = _master()
-    try:
-        subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]
-    finally:
-        m.close()
-    paths = [MASTER_PATH] + [Path(x['path']) for x in subs]
-    paths += list(SUBS_DIR.glob('sub-*.sqlite3'))
-    paths = list(dict.fromkeys(str(Path(x)) for x in paths))
     backup_path = ''
     backup_json = ''
     if backup:
         try:
             backup_json = backup_database()['backup']
-            backup_path = _backup_delete_files(paths)
+            backup_path = _backup_delete_files([str(MASTER_PATH)])
         except Exception as e:
             raise ValueError('自动备份失败，取消删除: %s' % e)
-    import datetime as _dt
-    trash = BACKUP_DIR / ('trash-%s' % _dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
-    trash.mkdir(parents=True, exist_ok=True)
-    moved = []
-    targets = []
-    try:
-        for path in paths:
-            for suffix in ('', '-wal', '-shm'):
-                src = Path(str(path) + suffix)
-                if not src.exists():
-                    continue
-                dest = trash / (src.name + ('-%d' % len(moved)))
-                src.replace(dest)
-                moved.append((dest, src))
-                targets.append(str(src))
-        ensure_master()
-        m = _master()
+    paths = [Path(str(MASTER_PATH) + s) for s in ('', '-wal', '-shm')]
+    removed = []
+    for path in paths:
         try:
-            m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_import_disabled','1')")
-            m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_sources_hash',?)",
-                      (_legacy_sources_hash(),))
-            m.commit()
-        finally:
-            m.close()
-    except Exception as e:
-        for dest, src in reversed(moved):
-            try:
-                dest.replace(src)
-            except Exception:
-                pass
-        try:
-            if trash.exists():
-                import shutil
-                shutil.rmtree(trash)
+            if path.exists():
+                path.unlink()
+                removed.append(str(path))
         except Exception:
             pass
-        raise RuntimeError('数据库删除失败，已回滚: %s' % e)
-    try:
-        import shutil
-        shutil.rmtree(trash)
-    except Exception:
-        pass
-    return {'deleted': sorted(targets), 'master': str(MASTER_PATH), 'backup': backup_path,
-            'backup_json': backup_json, 'accounts': 0, 'subdbs': 0}
-
-
-def verify_all():
-    """对主库/分库执行 PRAGMA integrity_check，返回可读结果。"""
+    remaining = [str(p) for p in paths if p.exists()]
+    if remaining:
+        raise RuntimeError('主库文件被占用，删除未完成: %s' % ', '.join(remaining))
     ensure_master()
     m = _master()
     try:
-        subs = [dict(r) for r in m.execute('SELECT name,path FROM subdbs')]
+        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_import_disabled','1')")
+        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_sources_hash',?)",
+                  (_legacy_sources_hash(),))
+        m.commit()
     finally:
         m.close()
-    dbs = [('master', MASTER_PATH)] + [(x['name'], Path(x['path'])) for x in subs]
-    out = {'ok': True, 'databases': []}
-    for name, path in dbs:
-        one = {'name': name, 'path': str(path), 'exists': path.exists(), 'ok': False}
-        if path.exists():
-            try:
-                conn = _ro_connect(path)
-                try:
-                    row = conn.execute('PRAGMA integrity_check').fetchone()
-                    one['integrity'] = row[0] if row else ''
-                    one['ok'] = one['integrity'] == 'ok'
-                finally:
-                    conn.close()
-            except Exception as e:
-                one['error'] = str(e)
-        else:
-            one['error'] = 'missing'
-        out['ok'] = out['ok'] and one['ok']
-        out['databases'].append(one)
-    return out
+    return {'deleted': sorted(removed), 'master': str(MASTER_PATH), 'backup': backup_path,
+            'backup_json': backup_json, 'accounts': 0, 'groups': 0,
+            'ignored_legacy_subdbs': True}
 
+def verify_all():
+    ensure_master()
+    out = {'ok': True, 'databases': []}
+    one = {'name': 'master', 'path': str(MASTER_PATH), 'exists': MASTER_PATH.exists(), 'ok': False}
+    if MASTER_PATH.exists():
+        try:
+            conn = _ro_connect(MASTER_PATH)
+            try:
+                row = conn.execute('PRAGMA integrity_check').fetchone()
+                one['integrity'] = row[0] if row else ''
+                one['ok'] = one['integrity'] == 'ok'
+            finally:
+                conn.close()
+        except Exception as e:
+            one['error'] = str(e)
+    else:
+        one['error'] = 'missing'
+    out['ok'] = out['ok'] and one['ok']
+    out['databases'].append(one)
+    return out
 
 def _mask_identity(obj):
     """递归打码 openid/userid 字段（仅用于 --mask 显示）。"""
@@ -2312,72 +1773,47 @@ def _mask_identity(obj):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog='sportrun db', description='账号数据库管理（主库+分库）')
+    ap = argparse.ArgumentParser(prog='sportrun db', description='canonical 单库：账号/分组/反馈/备份')
     sub = ap.add_subparsers(dest='cmd', required=True)
-    sub.add_parser('init', help='创建主库/目录')
-    sub.add_parser('info', help='查看主库与分库概览')
-    p = sub.add_parser('check', help='一致性检查并修复主库汇总')
-    p.add_argument('--import-legacy', action='store_true', help='显式导入旧 config/state/artifact')
-    sub.add_parser('verify', help='PRAGMA integrity_check 校验主库/全部分库')
-    sub.add_parser('reconcile', help='主库/分组一致性对账（幂等）')
-    p = sub.add_parser('list', help='列出账号')
-    p.add_argument('--db', default='master')
-    p.add_argument('--show-secret', action='store_true', help='兼容旧参数：显示完整 openid（默认已完整，--mask 优先）')
-    p.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整；与 --show-secret 同给时以本参数为准）')
-    p = sub.add_parser('subdbs', help='列出分库')
-    p = sub.add_parser('show', help='查看账号详情/状态/记录')
+    sub.add_parser('init', help='创建 canonical 数据库并显式导入旧配置')
+    sub.add_parser('info', help='查看单库概览')
+    p = sub.add_parser('check', help='一致性检查（默认不导入 legacy）')
+    p.add_argument('--import-legacy', action='store_true')
+    sub.add_parser('verify', help='PRAGMA integrity_check')
+    sub.add_parser('reconcile', help='分组/成员一致性对账（幂等）')
+    p = sub.add_parser('list', help='列出 active canonical 账号')
+    p.add_argument('--mask', action='store_true')
+    p = sub.add_parser('show', help='查看账号详情/历史/反馈')
     p.add_argument('--account', required=True)
-    p.add_argument('--db', default='master')
-    p.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')
-    p = sub.add_parser('create', help='创建分库')
-    p.add_argument('--name', required=True)
-    p.add_argument('--note', default='')
-    p = sub.add_parser('rename', help='重命名分库（显示名，文件不移动）')
-    p.add_argument('--old', required=True)
-    p.add_argument('--new', required=True)
-    p = sub.add_parser('set', help='修改账号一项或多项数据')
+    p.add_argument('--mask', action='store_true')
+    p = sub.add_parser('set', help='修改账号字段/状态')
     p.add_argument('--account', required=True)
-    p.add_argument('--db', default='master')
-    p.add_argument('--field', action='append', default=[], help='key=value，可多次；status.xxx 修改状态')
-    p = sub.add_parser('delete', help='删除账号；--all 删除整个数据库')
-    p.add_argument('--account', default='', help='要删除的账号；--all 时不需要')
-    p.add_argument('--db', default='master')
-    p.add_argument('--delete-empty-subdb', action='store_true')
-    p.add_argument('--all', action='store_true', help='删除整个数据库（主库+全部分库，需 --yes 或交互确认）')
-    p.add_argument('--yes', action='store_true', help='跳过删除整个数据库的确认')
-    p.add_argument('--no-backup', action='store_true', help='删除前不做 JSON 自动备份（危险）')
-    p = sub.add_parser('transfer', help='把账号从一个分库转移到另一个分库')
-    p.add_argument('--account', required=True)
-    p.add_argument('--from', dest='src', required=True)
-    p.add_argument('--to', dest='dst', required=True)
-    p.add_argument('--field', action='append', default=[], help='只转移指定字段/status.xxx/runs，可多次')
-    p = sub.add_parser('import', help='从 master/其他分库导入账号（转移）')
-    p.add_argument('--from', dest='src', default='master')
-    p.add_argument('--to', dest='dst', required=True)
-    p.add_argument('--account', required=True, help='账号 openid/别名，多个用逗号分隔')
-    p.add_argument('--no-prompt', action='store_true')
-    p = sub.add_parser('backup', help='导出一致性数据库备份 JSON')
+    p.add_argument('--field', action='append', default=[])
+    p = sub.add_parser('delete', help='删除账号（tombstone）；--all 删除 canonical 数据库')
+    p.add_argument('--account', default='')
+    p.add_argument('--all', action='store_true')
+    p.add_argument('--yes', action='store_true')
+    p.add_argument('--no-backup', action='store_true')
+    p = sub.add_parser('backup', help='导出 JSON 备份')
     p.add_argument('--out', default='')
-    p = sub.add_parser('export', help='导出数据库为 JSON（可迁移）')
-    p.add_argument('--db', default='master')
+    p = sub.add_parser('export', help='导出 canonical JSON')
     p.add_argument('--out', required=True)
-    p = sub.add_parser('import-json', help='从导出 JSON 导入')
+    p = sub.add_parser('import-json', help='导入 canonical JSON（旧分库字段忽略）')
     p.add_argument('--in', dest='inp', required=True)
-    p = sub.add_parser('query', help='在指定库执行只读 SQL 查询')
-    p.add_argument('--db', default='master')
+    p = sub.add_parser('query', help='只读 SQL 查询 canonical 数据库')
     p.add_argument('--sql', required=True)
-    p = sub.add_parser('active', help='设置当前激活账号（同时写 config）')
+    p = sub.add_parser('active', help='切换当前 active 账号（同时写 config）')
     p.add_argument('--account', required=True)
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     cmd = args.cmd
-    if cmd in ('info', 'list', 'subdbs', 'show', 'verify', 'query') and not MASTER_PATH.exists():
+    if cmd in ('info', 'list', 'show', 'verify', 'query') and not MASTER_PATH.exists():
         if cmd in ('show', 'query'):
             print('数据库尚未创建: %s' % MASTER_PATH, file=sys.stderr)
             return 2
         if cmd == 'verify':
             print(json.dumps({'ok': False, 'exists': False, 'databases': []}, ensure_ascii=False, indent=1))
             return 1
-        print(json.dumps({'exists': False, 'master': str(MASTER_PATH), 'accounts': 0, 'subdbs': 0},
+        print(json.dumps({'exists': False, 'master': str(MASTER_PATH), 'accounts': 0, 'groups': 0},
                          ensure_ascii=False, indent=1))
         return 0
     try:
@@ -2390,13 +1826,12 @@ def main(argv=None):
             finally:
                 m.close()
             report = check_consistency(fix=True, import_legacy=True)
-            print('主库: %s' % MASTER_PATH)
-            print('分库: %d 个，账号: %d 个' % (report['subdbs'], report['accounts']))
+            print('canonical 数据库: %s' % MASTER_PATH)
+            print('账号: %d 个，分组: %d 个' % (report['accounts'], report['groups']))
             return 0
         if cmd == 'info':
             report = check_consistency(fix=False, import_legacy=False)
-            subs = list_subdbs()
-            print(json.dumps({'master': str(MASTER_PATH), 'subdbs': subs, 'summary': report,
+            print(json.dumps({'master': str(MASTER_PATH), 'summary': report,
                               'groups': list_groups()}, ensure_ascii=False, indent=1))
             return 0 if report.get('ok') else 1
         if cmd == 'verify':
@@ -2417,52 +1852,41 @@ def main(argv=None):
             print(json.dumps(report, ensure_ascii=False, indent=1))
             return 0 if report.get('ok') else 1
         if cmd == 'list':
-            rows = list_accounts(args.db)
+            rows = enumerate_accounts()
             from . import privacy
             use_mask = getattr(args, 'mask', False)
-            print('%-6s %-14s %-12s %-30s %s' % ('active', '别名', '分库', 'openid', 'userid'))
-            print('-' * 92)
+            print('%-6s %-14s %-12s %-30s %s' % ('active', 'status', '别名', 'openid', 'userid'))
+            print('-' * 100)
             for r in rows:
                 oid = r.get('openid') or ''
                 uid = r.get('userid') or ''
                 shown_oid = privacy.mask_text(oid) if use_mask else oid
                 shown_uid = privacy.mask_text(uid) if use_mask else uid
-                print('%-6s %-14s %-12s %-30s %s' % (r.get('active', 0), r.get('alias') or '(无别名)',
-                                                      r.get('subdb'), shown_oid, shown_uid))
-            print('共 %d 个账号' % len(rows))
-            return 0
-        if cmd == 'subdbs':
-            for subdb in list_subdbs():
-                print('%-24s %s' % (subdb['name'], subdb['path']))
+                print('%-6s %-14s %-12s %-30s %s' % (r.get('active', 0), r.get('status') or 'active',
+                                                      r.get('alias') or '(无别名)', shown_oid, shown_uid))
+            print('共 %d 个 active 账号' % len(rows))
             return 0
         if cmd == 'show':
-            data = show_account(args.account, args.db)
+            data = show_account(args.account)
             if getattr(args, 'mask', False):
                 data = _mask_identity(data)
             print(json.dumps(data, ensure_ascii=False, indent=1))
             return 0
-        if cmd == 'create':
-            info = create_subdb(args.name, args.note)
-            print(json.dumps(info, ensure_ascii=False, indent=1))
-            return 0
-        if cmd == 'rename':
-            print(json.dumps(rename_subdb(args.old, args.new), ensure_ascii=False, indent=1))
-            return 0
         if cmd == 'set':
             fields = _parse_fields(args.field)
             if not fields:
-                print('至少一个 --field key=value')
+                print('至少一个 --field key=value', file=sys.stderr)
                 return 2
             print(json.dumps(set_account(args.account, fields), ensure_ascii=False, indent=1))
             return 0
         if cmd == 'delete':
-            if getattr(args, 'all', False):
+            if args.all:
                 if not args.yes:
                     if not sys.stdin.isatty():
-                        print('删除整个数据库需要显式 --yes（非交互模式）', file=sys.stderr)
+                        print('删除 canonical 数据库需要显式 --yes（非交互模式）', file=sys.stderr)
                         return 2
                     try:
-                        answer = input('确认删除整个数据库（主库+全部分库，不可恢复）？输入 YES: ')
+                        answer = input('确认删除 canonical 数据库（不可恢复）？输入 YES: ')
                     except (EOFError, OSError):
                         answer = ''
                     if answer.strip() != 'YES':
@@ -2472,48 +1896,17 @@ def main(argv=None):
                                  ensure_ascii=False, indent=1))
                 return 0
             if not args.account:
-                print('用法错误（sportrun db delete）: 缺少必需参数: --account（或使用 --all 删除整个数据库）',
-                      file=sys.stderr)
+                print('用法错误（sportrun db delete）: 缺少必需参数: --account（或使用 --all）', file=sys.stderr)
                 print('输入 help db 查看用法，或 help 查看命令列表。', file=sys.stderr)
                 return 2
-            print(json.dumps(delete_account(args.account, args.db, args.delete_empty_subdb),
-                             ensure_ascii=False, indent=1))
-            return 0
-        if cmd == 'transfer':
-            print(json.dumps(transfer_account(args.account, args.src, args.dst, args.field), ensure_ascii=False, indent=1))
-            return 0
-        if cmd == 'import':
-            names = _csv(args.account)
-            moved = []
-            for account in names:
-                owner = _owner_of(account) or _owner_of(
-                    next((r['openid'] for r in list_accounts(args.src)
-                          if r.get('openid') == account or r.get('alias') == account), account))
-                if not owner:
-                    print('未找到账号: %s' % account)
-                    continue
-                src = owner if args.src == 'master' else args.src
-                if src == args.dst:
-                    print('账号已在目标库: %s' % account)
-                    continue
-                info = transfer_account(account, src, args.dst)
-                moved.append(info)
-                print('已转移 %s: %s -> %s' % (info['moved'], info['from'], info['to']))
-            if moved and not args.no_prompt:
-                try:
-                    import_more = input('检测到 %d 个账号已导入。是否立即遍历执行这些账号的跑步任务？[y/N]: ' % len(moved)).strip().lower()
-                except (EOFError, OSError):
-                    import_more = ''
-                if import_more in ('y', 'yes'):
-                    from . import multirun
-                    return multirun.main(['--accounts', ','.join(m['moved'] for m in moved)])
+            print(json.dumps(delete_account(args.account), ensure_ascii=False, indent=1))
             return 0
         if cmd == 'backup':
             print(json.dumps(backup_database(args.out or None), ensure_ascii=False, indent=1))
             return 0
         if cmd == 'export':
-            data = export_data(args.db, args.out)
-            print('已导出 %s -> %s（分库 %d 个）' % (args.db, args.out, len(data.get('subdbs', []))))
+            export_data('master', args.out)
+            print('已导出 canonical 数据库 -> %s' % args.out)
             return 0
         if cmd == 'import-json':
             result = import_data(args.inp)
@@ -2522,20 +1915,19 @@ def main(argv=None):
             return 0 if report.get('ok') else 1
         if cmd == 'query':
             if not args.sql.strip().lower().startswith(('select', 'pragma', 'with', 'explain')):
-                print('query 仅允许只读 SQL（SELECT/PRAGMA/WITH/EXPLAIN）；修改请用 set', file=sys.stderr)
+                print('query 仅允许只读 SQL（SELECT/PRAGMA/WITH/EXPLAIN）', file=sys.stderr)
                 return 2
-            conn = _master() if args.db == 'master' else _sub_conn(args.db)
+            conn = _master()
             try:
                 conn.execute('PRAGMA query_only=ON')
-                cur = conn.execute(args.sql)
-                rows = [dict(r) for r in cur.fetchall()]
+                rows = [dict(r) for r in conn.execute(args.sql).fetchall()]
             finally:
                 conn.close()
             print(json.dumps(rows, ensure_ascii=False, indent=1))
             return 0
         if cmd == 'active':
             row = switch_account(args.account)
-            print('已激活: %s (%s)' % (row.get('alias') or row['openid'], row.get('subdb')))
+            print('已激活: %s (%s)' % (row.get('alias') or row['openid'], row.get('userid') or ''))
             return 0
     except Exception as e:
         print('[db] 失败: %s' % e, file=sys.stderr)

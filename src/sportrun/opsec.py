@@ -36,33 +36,28 @@ PROFILE_PRESETS = [
 
 
 def validate_profile(cfg):
-    """检查 brand/model/UA 是否互相一致，返回问题列表。"""
-    issues = []
-    ua = str(cfg.get('ua') or '')
-    brand = str(cfg.get('brand') or '')
-    model = str(cfg.get('model') or '')
-    if not ua or not brand or not model:
-        issues.append('brand/model/ua 不能为空')
-        return issues
-    if 'MiniProgramEnv/Windows' in ua:
-        issues.append('UA 含 MiniProgramEnv/Windows：服务端会判定环境异常(000016)，必须用 android UA')
-    if 'MiniProgramEnv/android' not in ua:
-        issues.append('UA 缺少 MiniProgramEnv/android')
-    if 'iPhone' in ua or 'iOS' in ua:
-        if brand.lower() not in ('apple',):
-            issues.append('UA 是 iOS，但 brand=%r 不是 Apple' % brand)
-    else:
-        if brand.lower() in ('apple',):
-            issues.append('brand=Apple 但 UA 不是 iOS')
-    if brand and brand not in ua and not (brand == 'Xiaomi' and 'Xiaomi' in ua):
-        # 大多数安卓 UA 不一定带 brand，仅在明显冲突时提示
-        pass
-    if model and model not in ua and not ua.startswith('Mozilla/5.0 (Linux; Android'):
-        pass
-    return issues
+    """检查设备配置自洽性；返回问题列表。只校验本地，不能证明服务端常用设备绑定。"""
+    from . import device
+    cfg = cfg or {}
+    try:
+        profile = device.DeviceProfile(
+            str(cfg.get('brand') or ''), str(cfg.get('model') or ''), str(cfg.get('ua') or ''))
+        return device.profile_issues(profile)
+    except Exception as e:
+        return [str(e)]
 
 
-def apply_profile(name=None, config_path=None):
+def find_profile(brand, model):
+    brand = str(brand or '').strip().lower()
+    model = str(model or '').strip()
+    for preset in PROFILE_PRESETS:
+        if preset['brand'].lower() == brand and preset['model'] == model:
+            return preset
+    return None
+
+
+def apply_profile(name=None, config_path=None, dry_run=False):
+    """显式用户操作：套用预设。返回 previous/changed/backup；不自动被 repair 调用。"""
     preset = None
     for p in PROFILE_PRESETS:
         if name is None or p['name'] == name:
@@ -70,13 +65,24 @@ def apply_profile(name=None, config_path=None):
             break
     if preset is None:
         return {'ok': False, 'error': 'unknown profile: %s' % name}
+    from . import config
     path = Path(config_path) if config_path else CONFIG
-    cfg = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
-    cfg['brand'] = preset['brand']
-    cfg['model'] = preset['model']
-    cfg['ua'] = preset['ua']
-    path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
-    return {'ok': True, 'profile': preset['name'], 'brand': preset['brand'], 'model': preset['model']}
+    previous = config.read_json_file(path) if path.exists() else {}
+    changed = {k: previous.get(k) for k in ('brand', 'model', 'ua')
+               if previous.get(k) != (preset['brand'] if k == 'brand' else preset['model'] if k == 'model' else preset['ua'])}
+    if dry_run:
+        return {'ok': True, 'dry_run': True, 'profile': preset['name'],
+                'previous': {k: previous.get(k) for k in ('brand', 'model', 'ua')},
+                'target': {'brand': preset['brand'], 'model': preset['model'], 'ua': preset['ua']},
+                'changed': changed}
+    updated = dict(previous)
+    updated['brand'] = preset['brand']
+    updated['model'] = preset['model']
+    updated['ua'] = preset['ua']
+    config.save_atomic(updated, path)
+    return {'ok': True, 'profile': preset['name'], 'brand': preset['brand'],
+            'model': preset['model'], 'previous': {k: previous.get(k) for k in ('brand', 'model', 'ua')},
+            'changed': changed}
 
 
 def _sha256(text):

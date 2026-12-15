@@ -45,7 +45,7 @@ def main(argv=None):
     p.add_argument('account')
     p.add_argument('--from', dest='src', required=True)
     p.add_argument('--to', dest='dst', required=True)
-    p = sub.add_parser('import', help='把 master 或某分组的账号导入目标分组')
+    p = sub.add_parser('import', help='把全部 active 账号或某分组的账号导入目标分组')
     p.add_argument('source', nargs='?', default='master')
     p.add_argument('--to', dest='dst', required=True)
     try:
@@ -62,7 +62,7 @@ def main(argv=None):
             return _out({'groups': db.list_groups()})
         if args.cmd == 'show':
             group = db.get_group(args.group)
-            rows = db.list_group_accounts(args.group)
+            rows = db.enumerate_accounts(args.group, include_archived=True)
             return _out({'group': group, 'accounts': rows, 'count': len(rows)})
         if args.cmd == 'create':
             return _out(db.create_group(args.group, args.note))

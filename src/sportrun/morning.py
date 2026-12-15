@@ -17,6 +17,9 @@ import time
 from datetime import datetime
 
 from . import runner as A
+from . import server_errors
+
+HARD_GATE_CODES = ('000017', '000016', '000009')
 
 CAMPUS = 'shangchuan'
 
@@ -83,11 +86,32 @@ def _attempt_run_inner(pace_s_per_km=None, target_km=None, campus=None):
         A.log('存在未结束跑步 detailId=%s，先结束它...' % line.get('detailId'))
         rr = A.clear_unfinished_run(line.get('detailId'))
         if rr.get('retcode') != '000000':
+            err = server_errors.classify_server_error(rr)
+            if err and err.code in HARD_GATE_CODES:
+                A.LAST_RUN_RESULT.update({
+                    'status': ('device_binding_rejected' if err.code == '000017'
+                               else 'account_not_registered' if err.code == '000009'
+                               else 'environment_rejected'),
+                    'gate': 'cleanupStopRun', 'residual_cleanup_retcode': err.code,
+                    'retmsg': err.message,
+                    'classification': {'kind': err.kind, 'category': err.category,
+                                       'retryable': False},
+                    'raw_response': err.raw_response, 'profile_unchanged': True})
+                A.log(server_errors.describe_error(err))
+                return 3, 'device_or_env_rejected: %s %s' % (err.code, err.message)
             A.LAST_RUN_RESULT = {'status': 'residual', 'error': 'clear_unfinished_run failed: %s' % rr.get('retcode')}
             return 1, 'residual'
         line = get_line_info(campus)
         log_line(line)
     if line.get('retcode') != '000000':
+        err = server_errors.classify_server_error(line)
+        if err and err.code in ('000017', '000016', '000009'):
+            A.LAST_RUN_RESULT = {'status': ('device_binding_rejected' if err.code == '000017' else 'account_not_registered' if err.code == '000009' else 'environment_rejected'),
+                                 'get_run_line_retcode': err.code, 'retmsg': err.message,
+                                 'classification': {'kind': err.kind, 'category': err.category,
+                                                    'retryable': False}}
+            A.log(server_errors.describe_error(err))
+            return 3, 'device_or_env_rejected: %s %s' % (err.code, err.message)
         return 1, 'getRunLine failed: %s' % line.get('retmsg')
     lat = float(line['latitude'])
     lng = float(line['longitude'])
@@ -98,12 +122,36 @@ def _attempt_run_inner(pace_s_per_km=None, target_km=None, campus=None):
                                         json.dumps(res, ensure_ascii=False)[:500]))
     if res.get('retcode') == '000012':
         A.log('startRun 提示存在未结束跑步 detailId=%s，先结束并重试...' % res.get('detailId'))
-        A.clear_unfinished_run(res.get('detailId'))
+        rr = A.clear_unfinished_run(res.get('detailId'))
+        rr_err = server_errors.classify_server_error(rr)
+        if rr_err and rr_err.code in HARD_GATE_CODES:
+            A.LAST_RUN_RESULT.update({
+                'status': ('device_binding_rejected' if rr_err.code == '000017'
+                           else 'account_not_registered' if rr_err.code == '000009'
+                           else 'environment_rejected'),
+                'gate': 'cleanupStopRun', 'residual_cleanup_retcode': rr_err.code,
+                'retmsg': rr_err.message,
+                'classification': {'kind': rr_err.kind, 'category': rr_err.category,
+                                   'retryable': False},
+                'raw_response': rr_err.raw_response, 'profile_unchanged': True})
+            A.log(server_errors.describe_error(rr_err))
+            return 3, 'device_or_env_rejected: %s %s' % (rr_err.code, rr_err.message)
         res = A.start_run(campus, line, lat, lng, run_type=1)
         A.log('晨跑 startRun(retry): %s %s' % (res.get('retcode'), res.get('retmsg')))
     if res.get('retcode') != '000000':
         A.LAST_RUN_RESULT = {'status': 'start_failed', 'start_retcode': res.get('retcode'),
                              'retmsg': res.get('retmsg', '')}
+        err = server_errors.classify_server_error(res)
+        if err and err.code in ('000017', '000016', '000009'):
+            A.LAST_RUN_RESULT.update({
+                'status': ('device_binding_rejected' if err.code == '000017'
+                           else 'account_not_registered' if err.code == '000009'
+                           else 'environment_rejected'),
+                'gate': 'startRun', 'start_retcode': err.code,
+                'classification': {'kind': err.kind, 'category': err.category,
+                                   'retryable': False}})
+            A.log(server_errors.describe_error(err))
+            return 3, 'device_or_env_rejected: %s %s' % (err.code, err.message)
         return 1, 'startRun rejected: %s %s' % (res.get('retcode'), res.get('retmsg'))
     detail = res['detailId']
     A._ACTIVE_DETAIL = detail
@@ -118,15 +166,40 @@ def _attempt_run_inner(pace_s_per_km=None, target_km=None, campus=None):
         cards = [c for c in (res.get('lineArray') or []) if str(c.get('deviceType')) != '3']
         plan = [(duration * (i + 1) / (len(cards) + 1.0), c) for i, c in enumerate(cards)]
         punch_fail = []
+        punch_rejected = None
         for at, c in plan:
             while time.time() - t0 < at:
                 time.sleep(min(5, max(0.2, at - (time.time() - t0))))
             r = A.punch_card(detail, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
             A.log('晨跑 runPunchCard[%s] -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
             if r.get('retcode') != '000000':
+                _err = server_errors.classify_server_error(r)
+                if _err and _err.code in ('000017', '000016', '000009'):
+                    punch_rejected = _err
+                    A.LAST_RUN_RESULT.update({
+                        'status': ('device_binding_rejected' if _err.code == '000017' else 'account_not_registered' if _err.code == '000009' else 'environment_rejected'),
+                        'gate': 'runPunchCard', 'punch_retcode': _err.code,
+                        'retmsg': _err.message,
+                        'classification': {'kind': _err.kind, 'category': _err.category,
+                                           'retryable': False},
+                        'raw_response': _err.raw_response, 'profile_unchanged': True})
+                    A.log('晨跑 runPunchCard 设备/环境被拒（%s），中止剩余打卡' % _err.code)
+                    break
                 time.sleep(2)
                 r = A.punch_card(detail, c.get('deviceId'), c.get('latitude'), c.get('longitude'))
                 A.log('晨跑 runPunchCard[%s] retry -> %s %s' % (c.get('deviceId'), r.get('retcode'), r.get('retmsg')))
+                retry_err = server_errors.classify_server_error(r)
+                if retry_err and retry_err.code in HARD_GATE_CODES:
+                    punch_rejected = retry_err
+                    A.LAST_RUN_RESULT.update({
+                        'status': ('device_binding_rejected' if retry_err.code == '000017' else 'account_not_registered' if retry_err.code == '000009' else 'environment_rejected'),
+                        'gate': 'runPunchCardRetry', 'punch_retcode': retry_err.code,
+                        'retmsg': retry_err.message,
+                        'classification': {'kind': retry_err.kind, 'category': retry_err.category,
+                                           'retryable': False},
+                        'raw_response': retry_err.raw_response, 'profile_unchanged': True})
+                    A.log('晨跑 runPunchCard 重试被设备/环境拒绝（%s），中止剩余打卡' % retry_err.code)
+                    break
             if r.get('retcode') != '000000':
                 punch_fail.append(str(c.get('deviceId')))
         remain = duration - (time.time() - t0)
@@ -146,20 +219,78 @@ def _attempt_run_inner(pace_s_per_km=None, target_km=None, campus=None):
         A.log('晨跑 stopRun: %s %s (swipeStatus=%s) | %s' % (
             res2.get('retcode'), res2.get('retmsg'), sw_flag,
             json.dumps(res2, ensure_ascii=False)[:600]))
+        A.LAST_RUN_RESULT.update({'stop_retcode': res2.get('retcode', ''),
+                                  'retmsg': res2.get('retmsg', '')})
+        if res2.get('retcode') != '000000':
+            A.LAST_RUN_RESULT['status'] = 'stop_failed'
+        stop_err = server_errors.classify_server_error(res2)
+        if punch_rejected is not None:
+            # 清理 stopRun 无论成功失败都不再自动重试；避免 finally 再发一次 stopRun。
+            A._ACTIVE_DETAIL = None
+            A.LAST_RUN_RESULT.update({
+                'status': ('device_binding_rejected' if punch_rejected.code == '000017' else 'account_not_registered' if punch_rejected.code == '000009' else 'environment_rejected'),
+                'gate': 'runPunchCard', 'punch_retcode': punch_rejected.code,
+                'retmsg': punch_rejected.message,
+                'classification': {'kind': punch_rejected.kind, 'category': punch_rejected.category,
+                                   'retryable': False},
+                'raw_response': punch_rejected.raw_response, 'profile_unchanged': True})
+            return 3, 'device_or_env_rejected: %s %s' % (punch_rejected.code, punch_rejected.message)
+        if stop_err is not None and stop_err.code in ('000017', '000016', '000009'):
+            A._ACTIVE_DETAIL = None
+            A.LAST_RUN_RESULT.update({
+                'status': ('device_binding_rejected' if stop_err.code == '000017' else 'account_not_registered' if stop_err.code == '000009' else 'environment_rejected'),
+                'stop_retcode': stop_err.code, 'retmsg': stop_err.message,
+                'classification': {'kind': stop_err.kind, 'category': stop_err.category,
+                                   'retryable': False},
+                'raw_response': stop_err.raw_response, 'profile_unchanged': True})
+            return 3, 'device_or_env_rejected: %s %s' % (stop_err.code, stop_err.message)
         home = A.get_home()
         A.log('晨跑后 getHome: runScore=%s retmsg=%s' % (home.get('runScore'), home.get('retmsg')))
-        ok = res2.get('retcode') == '000000'
+        post_home_err = server_errors.classify_server_error(home)
+        if post_home_err and post_home_err.code in HARD_GATE_CODES:
+            A.LAST_RUN_RESULT.update({
+                'status': ('device_binding_rejected' if post_home_err.code == '000017'
+                           else 'account_not_registered' if post_home_err.code == '000009'
+                           else 'environment_rejected'),
+                'gate': 'getHomeAfter', 'post_home_retcode': post_home_err.code,
+                'retmsg': post_home_err.message,
+                'classification': {'kind': post_home_err.kind, 'category': post_home_err.category,
+                                   'retryable': False},
+                'raw_response': post_home_err.raw_response, 'profile_unchanged': True})
+            A.log('晨跑后 getHome 被设备/环境拒绝（%s），不标记完成' % post_home_err.code)
+        ok = res2.get('retcode') == '000000' and not (
+            post_home_err and post_home_err.code in HARD_GATE_CODES)
+        upload_err = None
         if ok:
             try:
                 rp = A.build_runpoints(line, t0, times_sum, total_m, lat, lng)
                 tr = A.upload_trajectory(detail, rp)
                 A.log('晨跑轨迹上传: %s %s' % (tr.get('retcode'), tr.get('retmsg')))
+                upload_err = server_errors.classify_server_error(tr)
+                if upload_err and upload_err.code in HARD_GATE_CODES:
+                    A.LAST_RUN_RESULT.update({
+                        'status': ('device_binding_rejected' if upload_err.code == '000017'
+                                   else 'account_not_registered' if upload_err.code == '000009'
+                                   else 'environment_rejected'),
+                        'gate': 'uploadFile', 'upload_retcode': upload_err.code,
+                        'retmsg': upload_err.message,
+                        'classification': {'kind': upload_err.kind, 'category': upload_err.category,
+                                           'retryable': False},
+                        'raw_response': upload_err.raw_response, 'profile_unchanged': True})
+                    A.log('晨跑轨迹上传被设备/环境拒绝（%s），不标记完成' % upload_err.code)
+                    ok = False
             except Exception as e:
                 A.log('晨跑轨迹上传异常: %s' % e)
+        if ok:
             A.mark_done('morning', {'detailId': detail, 'mileage': round(total_m / 1000.0, 2),
                                     'ts': time.time(), 'swipeStatus': sw_flag})
         if punch_fail:
             A.log('警告：打卡失败点 %s（记录可能无效）' % punch_fail)
+        hard_after = upload_err if (upload_err is not None and upload_err.code in HARD_GATE_CODES) else None
+        if hard_after is None and post_home_err and post_home_err.code in HARD_GATE_CODES:
+            hard_after = post_home_err
+        if hard_after is not None:
+            return 3, 'device_or_env_rejected: %s %s' % (hard_after.code, hard_after.message)
         return (0 if ok else 2), 'stopRun: %s %s' % (res2.get('retcode'), res2.get('retmsg'))
     finally:
         if A._ACTIVE_DETAIL:
@@ -167,6 +298,11 @@ def _attempt_run_inner(pace_s_per_km=None, target_km=None, campus=None):
 
 
 def attempt_run(pace_s_per_km=None, target_km=None, campus=None):
+    try:
+        A.reload_config(require_identity=True)
+    except Exception as e:
+        A.log('晨跑运行上下文无效，未发起请求: %s' % e)
+        return 3, 'config_invalid: %s' % e
     lock = A.acquire_run_lock()
     if lock is None:
         A.log('已有另一个跑步/晨跑流程运行中，跳过本次晨跑')
@@ -178,14 +314,7 @@ def attempt_run(pace_s_per_km=None, target_km=None, campus=None):
         raise
     finally:
         try:
-            retcode = (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('stop_retcode') or \
-                (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('start_retcode') or ''
-            if retcode and retcode not in ('NO_CODE', 'NET_ERR'):
-                from . import db
-                db.record_server_feedback(A.OPENID, 'morning', retcode,
-                                          (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('retmsg', ''),
-                                          (getattr(A, 'LAST_RUN_RESULT', {}) or {}).get('detailId', ''),
-                                          raw=getattr(A, 'LAST_RUN_RESULT', {}))
+            A._record_run_feedback(task='morning')
         except Exception:
             pass
         A._abort_active_run()
@@ -219,7 +348,12 @@ def main(argv=None):
     A.log('=== SportRun 晨跑混合流程 mode=%s ===' % mode)
     if mode == 'test':
         A.log('只读探测：getRunLine/getTimeStatus（不会 startRun）')
-        line = get_line_info()
+        try:
+            A.reload_config(require_identity=True)
+            line = get_line_info()
+        except Exception as e:
+            A.log('配置/设备上下文无效，未发起请求: %s' % e)
+            return 1
         log_line(line)
         try:
             ts = A.get_time_status()

@@ -3,6 +3,22 @@ import datetime as _dt
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _runner_context(monkeypatch):
+    from sportrun import device, runner as R
+    profile = device.build_profile(
+        'Xiaomi', 'M2012K11AC',
+        'Mozilla/5.0 (Linux; Android 13; M2012K11AC) MiniProgramEnv/android')
+    monkeypatch.setattr(R, '_CFG', {'openid': 'openid-test', 'userid': 'userid-test',
+                                    'schoolId': 'SH001005'})
+    monkeypatch.setattr(R, 'OPENID', 'openid-test')
+    monkeypatch.setattr(R, 'USERID', 'userid-test')
+    monkeypatch.setattr(R, 'SCHOOL_ID', 'SH001005')
+    monkeypatch.setattr(R, 'DEVICE_PROFILE', profile)
+    monkeypatch.setattr(R, 'reload_config', lambda *a, **k: {})
+
+
+
 def _isolate_runner(monkeypatch, tmp_path):
     from sportrun import runner as R
     monkeypatch.setattr(R, 'WORK', tmp_path)

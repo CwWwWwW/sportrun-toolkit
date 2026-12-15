@@ -110,7 +110,7 @@
 | 命令元数据 | `cli_help.py` | 帮助/子命令/文档由同一注册表渲染；注册表与模块映射做一致性测试 | ruff/uv 的 `help <command>` / `uv help [COMMAND]` |
 | 任务内核 | `runner.py` / `morning.py` | 只负责一次跑步/晨跑执行；多账号不复制内核 | playwright/gh 的单命令职责 |
 | 多账号循环 | `multirun.py` | 选账号 → 等待人工切微信 → 校验身份 → 调内核；不本地判重复 | `gh auth switch`、ansible serial/手动步骤 |
-| 数据层 | `db.py` | 主库+分库、JSON 备份、PRAGMA integrity_check、启动迁移有开关 | SQLite backup/VACUUM INTO 与成熟工具的数据迁移方式 |
+| 数据层 | `db.py` | 单个 canonical SQLite、逻辑分组、JSON 备份、PRAGMA integrity_check、显式 schema 迁移 | SQLite backup/VACUUM INTO 与成熟工具的数据迁移方式 |
 | 错误/编码 | `errors.py` / `cli._prepare_io` | 0/1/2/3/4/130；Windows 按父控制台代码页选择输出编码 | PEP 528/540、argparse/clap 的用法错误约定 |
 | 运维安全 | `privacy.py` / `opsec.py` | 日志/审计脱敏；配置 ACL；清理需确认 | 隐私最小化与审计链的常见做法 |
 
@@ -123,9 +123,9 @@
 
 ## v0.5 账号存储与分组架构
 
-- 主库 master.sqlite3 是 canonical：accounts(openid PK)、account_groups、group_members、tombstones、server_feedback。
-- 分库 sub-*.sqlite3 是账号数据物理分区，不承担身份/分组判定；主库与分库同步由 db 服务负责。
-- 逻辑分组与物理分库解耦：group 命令管理成员关系；一个账号可属于多个分组。
+- canonical 数据库 master.sqlite3 唯一：accounts(openid PK)、account_groups、group_members、tombstones、server_feedback、历史诊断。
+- 不存在物理分库/分库路由；旧 accounts/sub-*.sqlite3 文件不参与运行。
+- 逻辑分组只存在 canonical DB：group 命令管理成员关系；一个账号可属于多个分组。
 - 账号注册统一走 db.register_account：校验 openid、幂等、userid 冲突显式报告、默认组、tombstone 不复活。
 - 账号切换统一走 db.switch_account：config + accounts.json + DB active 一次完成。
 - 执行判定与本地历史解耦：server_feedback 保存真实 retcode（字符串，保留前导零）；runs/account_daily/state 仅为诊断，不作为跳过依据。

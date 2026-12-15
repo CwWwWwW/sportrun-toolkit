@@ -16,7 +16,7 @@ def test_cli_help_registry_covers_commands():
     for special in ('help', 'flows', 'version'):
         assert special in names
     db_spec = next(c for c in cli_help.COMMANDS if c['name'] == 'db')
-    assert 'subdbs' in {s[0] for s in db_spec['subs']}
+    assert 'subdbs' not in {s[0] for s in db_spec['subs']}
 
 def test_no_external_agent_paths_in_project_files():
     from pathlib import Path

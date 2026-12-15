@@ -1,4 +1,21 @@
+import pytest
+
 from sportrun import autoflow, multirun, opsec, runner
+
+
+@pytest.fixture(autouse=True)
+def _runner_context(monkeypatch):
+    from sportrun import device, runner as R
+    profile = device.build_profile(
+        'Xiaomi', 'M2012K11AC',
+        'Mozilla/5.0 (Linux; Android 13; M2012K11AC) MiniProgramEnv/android')
+    monkeypatch.setattr(R, '_CFG', {'openid': 'openid-test', 'userid': 'userid-test',
+                                    'schoolId': 'SH001005'})
+    monkeypatch.setattr(R, 'OPENID', 'openid-test')
+    monkeypatch.setattr(R, 'USERID', 'userid-test')
+    monkeypatch.setattr(R, 'SCHOOL_ID', 'SH001005')
+    monkeypatch.setattr(R, 'DEVICE_PROFILE', profile)
+
 
 
 def test_multi_rejects_bad_pace(monkeypatch, tmp_path):
@@ -14,6 +31,7 @@ def test_cmd_check_reflects_network_failure(monkeypatch, capsys):
     monkeypatch.setattr(runner, 'in_health_window', lambda: False)
     monkeypatch.setattr(runner.opsec, 'audit_event', lambda *a, **k: None)
     assert runner.cmd_check('shangchuan') is False
+    assert 'NET_ERR' in capsys.readouterr().out
 
 
 def test_opsec_purge_requires_yes_noninteractive(monkeypatch):

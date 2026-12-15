@@ -1,3 +1,30 @@
+## SportRun Toolkit v0.6.0
+
+### 单库架构（schema v3）
+- 唯一活动数据库 data/db/master.sqlite3；移除物理分库、subdbs 注册表、分库路由/创建/转移/导入/对账代码。
+- accounts.openid 仍是唯一主键；userid 普通字段；status（active/archived）作为生命周期，删除写 tombstone。
+- 逻辑分组 account_groups/group_members 存在 canonical DB；一个账号可属多组；删除分组不删除账号。
+- 新增 db.enumerate_accounts(group=None, include_archived=False) 作为唯一账号选择服务：稳定 openid 排序、未知分组报错、排除 archived/非法 openid、不受本地完成状态过滤。
+- multi 批次开始冻结枚举结果；account list、multi、group 相关入口共享同一选择规则。
+- 新增 account archive/restore；account list 默认 canonical（--saved 查看旧 accounts.json 镜像）。
+- account discover 先校验/注册 canonical，再同步 config；注册与分组写入同一事务。
+- 移除 CLI：db subdbs/create/rename/transfer/import 与 --db/--delete-empty-subdb；db 保留 init/info/check/verify/reconcile/backup/export/import-json/query/active/list/show/set/delete。
+- v2->v3 迁移：迁移前 SQLite 快照，保留 master canonical 账号/分组/历史，DROP 旧 subdbs/accounts.subdb/enabled；旧物理分库文件不读取、不自动删除、不自动合并（用户接受重新录入）。
+- 旧 bundle 导入只取 master canonical 部分并 warning；拒绝未来 schema；server_feedback 与本地历史分离。
+
+### 设备配置 / 000017
+- 新增 device.py：全局配置（example 默认 + 真实 config 覆盖）与可选账号级 accounts.extra.device 覆盖统一解析、校验；不完整/非法设备配置显式失败。
+- runner 不再写死 Xiaomi/M2012K11AC，getHome/startRun/stopRun 与 API 使用同一运行时设备快照；reload 失败保留旧快照，不发布半更新状态。
+- 账号切换严格读取配置、替换 openid/userid/schoolId 并保留全局设备配置；失败回滚 config/mirror/DB active；切换后刷新已导入 runner。
+- server_errors 统一分类：000017 为 device_binding_rejected，保留原始 retcode/retmsg/raw；getHome 000017 提前中止，不进入 getRunLine/startRun，不自动重试或轮换设备。
+- server_feedback 只记录真实 business code；transport/local/异常不伪造服务端反馈。
+- repair 不再自动套用 Xiaomi：repair device 只做可证明安全的 UA 修复或明确报告；repair config / autoflow 不再静默写设备档案。
+
+### 验证
+- pytest 219 passed；ruff 全绿；全部测试文件独立进程隔离通过；CLI 单库/枚举/分组/migration/设备配置 smoke。
+
+### 构建
+- 版本：v0.6.0；
 ## SportRun Toolkit v0.5.0
 
 ### 账号存储 / 分组架构（schema v2）

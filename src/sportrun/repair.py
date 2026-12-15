@@ -16,6 +16,7 @@ import os
 import sys
 
 from . import db
+from . import server_errors
 from . import doctor
 from . import nodeutil
 from . import privacy
@@ -67,11 +68,18 @@ def detect_config():
         return _item('config', 'fail', 'JSON 损坏: %s' % e, 'sportrun repair config')
     required = ['openid', 'userid', 'datakey', 'linekey', 'schoolkey', 'schoolId', 'brand', 'model']
     missing = [k for k in required if not cfg.get(k)]
-    ua_ok = 'MiniProgramEnv/android' in str(cfg.get('ua') or '')
     if missing:
         return _item('config', 'fail', '缺少: %s' % ', '.join(missing), 'sportrun repair config')
+    try:
+        from . import device as device_mod
+        issues = device_mod.profile_issues(device_mod.DeviceProfile(
+            cfg.get('brand', ''), cfg.get('model', ''), cfg.get('ua', '')))
+        ua_ok = not issues
+    except Exception:
+        issues = ['设备档案无法校验']
+        ua_ok = False
     return _item('config', 'ok' if ua_ok else 'warn',
-                 '字段齐全' + ('' if ua_ok else '；UA 缺少 MiniProgramEnv/android'),
+                 '字段齐全' + ('' if ua_ok else '；' + '; '.join(issues)),
                  '' if ua_ok else 'sportrun repair device')
 
 
@@ -149,8 +157,8 @@ def detect_db():
         snap = db.read_snapshot()
     except Exception as e:
         return _item('db', 'fail', str(e), 'sportrun repair db')
-    detail = '分库 %s / 账号 %s / 跑步记录 %s / 警告 %s' % (
-        snap.get('subdbs'), snap.get('accounts'), snap.get('runs'), len(snap.get('warnings') or []))
+    detail = '账号 %s / 分组 %s / 跑步记录 %s / 警告 %s' % (
+        snap.get('accounts'), snap.get('groups'), snap.get('runs'), len(snap.get('warnings') or []))
     if not snap.get('exists'):
         return _item('db', 'warn', detail, '首次运行会自动创建主库，或执行 sportrun db init')
     bad = bool(snap.get('warnings') or snap.get('duplicate_openids') or snap.get('active_count', 1) > 1)
@@ -163,6 +171,11 @@ def detect_api(offline=False):
     try:
         R.reload_config()
         home = R.get_home()
+        home_err = server_errors.classify_server_error(home)
+        if home_err and home_err.code == '000017':
+            return _item('api', 'fail',
+                         'getHome 返回 000017：设备绑定不符（不是 creds/config 本身）',
+                         '核对该账号真实常用设备；不要自动轮换设备档案')
         personal = R.get_personal()
         ts = R.get_time_status()
         line = R.get_run_line(_cfg().get('campus_default') or 'shangchuan')
@@ -254,7 +267,7 @@ def repair_config():
         cfg = {}
     changed = []
     for key, val in {'campus_default': 'shangchuan', 'pace': '6:00', 'km': 1.52,
-                     'schoolId': 'SH001005', 'api': 'https://go.sportoa.com'}.items():
+                     'api': 'https://go.sportoa.com'}.items():
         if not cfg.get(key):
             cfg[key] = val
             changed.append(key)
@@ -264,32 +277,60 @@ def repair_config():
     CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
     if changed or not CFG_PATH.exists():
         CFG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding='utf-8')
-    if 'MiniProgramEnv/android' not in str(cfg.get('ua') or ''):
-        try:
-            from . import opsec
-            opsec.apply_profile('xiaomi-m2012k11ac', config_path=CFG_PATH)
-            changed.append('ua')
-            cfg = _cfg()
-        except Exception:
-            pass
     try:
         privacy.harden_config(CFG_PATH)
     except Exception:
         pass
+    from . import opsec
+    issues = opsec.validate_profile(cfg)
+    if issues:
+        return _item('config', 'warn',
+                     '已补齐非设备字段；设备配置未自动修改: %s' % '; '.join(issues),
+                     'sportrun repair device')
     return _item('config', 'ok', '已补齐: %s' % ', '.join(changed) if changed else '完整')
 
 
-def repair_device():
+def repair_device(dry_run=False):
+    """只修复可证明安全的本地字段；不自动把账号身份改成某个硬编码机型。"""
     try:
-        from . import opsec
-        if not opsec.validate_profile(_cfg()):
-            return _item('device', 'ok', '一致')
-        res = opsec.apply_profile('xiaomi-m2012k11ac', config_path=CFG_PATH)
-        return _item('device', 'ok', '已套用 Xiaomi M2012K11AC: %s' % res)
+        from . import opsec, config as config_mod
+        cfg = _cfg()
+        issues = opsec.validate_profile(cfg)
+        if not issues:
+            return _item('device', 'ok', '本地档案一致（服务端常用设备绑定无法由本地验证）')
+        brand = str(cfg.get('brand') or '')
+        model = str(cfg.get('model') or '')
+        preset = opsec.find_profile(brand, model)
+        if not preset:
+            return _item('device', 'warn',
+                         '设备配置不完整/不一致，且无法从 brand/model 匹配已知预设: %s' % '; '.join(issues),
+                         '请核对账号真实常用设备后手动设置 brand/model/ua，或使用 opsec --fix-profile <预设名>')
+        previous_ua = str(cfg.get('ua') or '')
+        target_ua = preset['ua']
+        if dry_run:
+            return _item('device', 'warn',
+                         '将仅修复 UA（brand/model 保持不变）: %s -> %s' % (previous_ua[:60], target_ua[:60]),
+                         'sportrun repair device')
+        backup = CFG_PATH.with_name(CFG_PATH.name + '.bak-device')
+        if CFG_PATH.exists():
+            backup.write_bytes(CFG_PATH.read_bytes())
+        updated = dict(cfg)
+        updated['ua'] = target_ua
+        config_mod.save_atomic(updated, CFG_PATH)
+        try:
+            from . import privacy
+            privacy.harden_config(CFG_PATH)
+        except Exception:
+            pass
+        try:
+            from . import runner as R
+            R.reload_config()
+        except Exception:
+            pass
+        return _item('device', 'ok',
+                     '已仅修复 UA（brand/model 不变，备份 %s）' % backup.name)
     except Exception as e:
-        return _item('device', 'warn', '修复失败: %s' % e, 'sportrun repair device')
-
-
+        return _item('device', 'fail', '修复失败: %s' % e, 'sportrun repair device')
 def repair_keys():
     cfg = _cfg()
     if all(cfg.get(k) for k in ('datakey', 'linekey', 'schoolkey')):
@@ -389,8 +430,8 @@ def repair_db():
     try:
         report = db.check_consistency(fix=True, import_legacy=True)
         return _item('db', 'ok' if report.get('ok') else 'warn',
-                     '分库 %s / 账号 %s / 修复 %s / 警告 %s' % (
-                         report.get('subdbs'), report.get('accounts'),
+                     '账号 %s / 分组 %s / 修复 %s / 警告 %s' % (
+                         report.get('accounts'), report.get('groups'),
                          len(report.get('fixed') or []), len(report.get('warnings') or [])),
                      '' if report.get('ok') else 'sportrun db check')
     except Exception as e:
@@ -462,7 +503,21 @@ def run_detect(targets, as_json=False, offline=False, strict=False, quiet=False)
 
 def run_repair(targets, as_json=False, force=False, dry_run=False, offline=False, quiet=False, yes=False):
     if dry_run:
-        return run_detect(targets, as_json=as_json, offline=offline, quiet=quiet)
+        items = []
+        detectors = _detectors(True) if offline else DETECTORS
+        for target in targets:
+            if target == 'device':
+                item = repair_device(dry_run=True)
+            else:
+                detector = detectors.get(target)
+                item = detector() if detector else _item(target, 'warn', '无 dry-run 预览')
+            items.append(item)
+            if not as_json:
+                _print_item(item, quiet)
+        if as_json:
+            print(json.dumps({'command': 'repair', 'dry_run': True, 'targets': items},
+                             ensure_ascii=False, indent=1))
+        return 1 if any(i['status'] == 'fail' for i in items) else 0
     items = []
     for target in targets:
         if target in DESTRUCTIVE_REPAIRS and not yes and not force:

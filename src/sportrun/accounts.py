@@ -26,7 +26,7 @@ def _valid_identity(openid, userid):
         return bool(openid and userid) and '*' not in text and '...' not in text
 
 
-def _db_account(openid, userid='', school='', alias='', note='', active=None):
+def _db_account(openid, userid='', school='', alias='', note='', active=None, device=None):
     try:
         from . import db
         info = db.register_account({'openid': openid, 'userid': userid, 'schoolId': school or '',
@@ -38,6 +38,16 @@ def _db_account(openid, userid='', school='', alias='', note='', active=None):
             return None
         if active:
             db.set_active(openid)
+        if device:
+            current = db.get_account(openid) or {}
+            try:
+                extra = json.loads(current.get('extra') or '{}')
+            except Exception:
+                extra = {}
+            if not isinstance(extra, dict):
+                extra = {}
+            extra['device'] = dict(device)
+            db.set_account(openid, {'extra': extra})
         return info
     except Exception as e:
         print('[account] 数据库注册异常: %s' % e, file=sys.stderr)
@@ -92,15 +102,16 @@ def activate(name):
         print('账号无效或已打码，拒绝切换: %s' % name, file=sys.stderr)
         return 2
     reg = _db_account(acc.get('openid', ''), acc.get('userid', ''), acc.get('schoolId', ''),
-                      name, acc.get('note', ''), active=True)
+                      name, acc.get('note', ''), active=False)
     if not reg:
         print('数据库注册失败，未切换账号: %s' % name, file=sys.stderr)
         return 1
     from . import db
-    db.switch_account(acc.get('openid', ''), cfg_path=CONFIG, accounts_path=ACCOUNTS)
-    data = load_accounts()
-    data['active'] = name
-    save_accounts(data)
+    try:
+        db.switch_account(acc.get('openid', ''), cfg_path=CONFIG, accounts_path=ACCOUNTS)
+    except Exception as e:
+        print('切换失败: %s' % e, file=sys.stderr)
+        return 1
     cfg = _load_config()
     try:
         from . import privacy, opsec
@@ -112,6 +123,36 @@ def activate(name):
     return 0
 
 
+def _resolve_device_args(args):
+    """解析 account set 的账号级设备覆盖；部分字段/非法组合显式失败。"""
+    from . import device, opsec
+    profile_name = getattr(args, 'device_profile', '') or ''
+    brand = getattr(args, 'device_brand', '') or ''
+    model = getattr(args, 'device_model', '') or ''
+    ua = getattr(args, 'device_ua', '') or ''
+    if profile_name:
+        if brand or model or ua:
+            print('--device-profile 不能与 --device-brand/model/ua 同时使用', file=sys.stderr)
+            return None
+        preset = next((p for p in opsec.PROFILE_PRESETS if p['name'] == profile_name), None)
+        if not preset:
+            print('未知设备预设: %s' % profile_name, file=sys.stderr)
+            return None
+        brand, model, ua = preset['brand'], preset['model'], preset['ua']
+    elif brand or model or ua:
+        if not (brand and model and ua):
+            print('账号设备覆盖必须同时提供 brand/model/ua（或使用 --device-profile）', file=sys.stderr)
+            return None
+    else:
+        return None
+    try:
+        p = device.build_profile(brand, model, ua)
+    except Exception as e:
+        print('设备配置无效: %s' % e, file=sys.stderr)
+        return None
+    return p.as_dict()
+
+
 def cmd_set(args):
     if not args.openid or not args.userid:
         print('用法: sportrun account set --openid <OPENID> --userid <USERID> [--name 别名] [--school SH001005]')
@@ -120,17 +161,21 @@ def cmd_set(args):
         print('拒绝写入打码/占位账号: %s / %s' % (args.openid, args.userid), file=sys.stderr)
         return 2
     name = args.name or ('acct-%s' % args.userid[-4:] if args.userid else 'default')
-    school = args.school or _load_config().get('schoolId', 'SH001005')
-    if not _db_account(args.openid, args.userid, school, name, args.note or '', active=True):
+    school = args.school or ''
+    device = _resolve_device_args(args)
+    if device is None and any(getattr(args, k, None) for k in
+                             ('device_profile', 'device_brand', 'device_model', 'device_ua')):
+        return 2
+    if not _db_account(args.openid, args.userid, school, name, args.note or '', active=False,
+                       device=device):
         print('数据库注册失败，未写入 config/accounts.json', file=sys.stderr)
         return 1
     data = load_accounts()
     data.setdefault('accounts', {})[name] = {
         'openid': args.openid, 'userid': args.userid,
-        'schoolId': args.school or _load_config().get('schoolId', 'SH001005'),
+        'schoolId': school,
         'note': args.note or '',
     }
-    data['active'] = name
     save_accounts(data)
     from . import db
     db.switch_account(args.openid, cfg_path=CONFIG, accounts_path=ACCOUNTS)
@@ -144,23 +189,46 @@ def cmd_set(args):
     return 0
 
 
-def cmd_list(args):
-    data = load_accounts()
-    active = data.get('active') or ''
-    use_mask = bool(getattr(args, 'mask', False))
-    print('%-16s %-12s %-12s %s' % ('名称', 'openid', 'userid', '备注'))
-    print('-' * 64)
-    for name, acc in (data.get('accounts') or {}).items():
-        flag = ' *' if name == active else ''
-        print('%-16s %-12s %-12s %s%s' % (name, _display(acc.get('openid'), use_mask),
-                                          _display(acc.get('userid'), use_mask),
-                                          acc.get('note', ''), flag))
-    if not data.get('accounts'):
-        cfg = _load_config()
-        print('(暂无已保存账号；当前身份来自 config/sportrun.json: %s / %s)' % (
-            _display(cfg.get('openid'), use_mask), _display(cfg.get('userid'), use_mask)))
-    return 0
+def _canonical_rows(group=None, mask=False):
+    from . import db, privacy
+    rows = db.enumerate_accounts(group)
+    out = []
+    for row in rows:
+        item = dict(row)
+        item['groups'] = [m['group_name'] for m in db.group_memberships(row['openid'])]
+        if mask:
+            item['openid'] = privacy.mask_text(item.get('openid', ''))
+            item['userid'] = privacy.mask_text(item.get('userid', ''))
+        out.append(item)
+    return out
 
+
+def cmd_list(args):
+    from . import db
+    if getattr(args, 'saved', False):
+        data = load_accounts()
+        active = data.get('active') or ''
+        use_mask = bool(getattr(args, 'mask', False))
+        print('%-16s %-12s %-12s %s' % ('名称', 'openid', 'userid', '备注'))
+        print('-' * 64)
+        for name, acc in (data.get('accounts') or {}).items():
+            flag = ' *' if name == active else ''
+            print('%-16s %-12s %-12s %s%s' % (name, _display(acc.get('openid'), use_mask),
+                                              _display(acc.get('userid'), use_mask),
+                                              acc.get('note', ''), flag))
+        return 0
+    if not db.MASTER_PATH.exists():
+        print(json.dumps({'accounts': [], 'count': 0, 'group': getattr(args, 'group', None)},
+                         ensure_ascii=False, indent=1))
+        return 0
+    try:
+        rows = _canonical_rows(getattr(args, 'group', None), bool(getattr(args, 'mask', False)))
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(json.dumps({'group': getattr(args, 'group', None), 'accounts': rows, 'count': len(rows)},
+                     ensure_ascii=False, indent=1))
+    return 0
 
 def cmd_use(args):
     return activate(args.name)
@@ -205,39 +273,40 @@ def cmd_import(args):
 
 
 def cmd_delete(args):
+    from . import db
     data = load_accounts()
-    if args.name in (data.get('accounts') or {}):
-        acc = data['accounts'][args.name]
-        del data['accounts'][args.name]
-        was_active = data.get('active') == args.name
-        if was_active:
-            data['active'] = ''
-        save_accounts(data)
+    name = args.name
+    openid = ''
+    for n, acc in list((data.get('accounts') or {}).items()):
+        if n == name or acc.get('openid') == name:
+            openid = acc.get('openid', '')
+            break
+    if not openid:
         try:
-            from . import db
-            if acc.get('openid') and db._owner_of(acc['openid']):
-                db.delete_account(acc['openid'])
-        except Exception:
-            pass
-        if was_active:
-            remain = list((data.get('accounts') or {}).keys())
-            if remain:
-                activate(remain[0])
-            else:
-                cfg = _load_config()
-                cfg.pop('openid', None)
-                cfg.pop('userid', None)
-                _save_config(cfg)
-                try:
-                    from . import db
-                    db.clear_active()
-                except Exception:
-                    pass
-        print('已删除账号: %s' % args.name)
-        return 0
-    print('账号不存在: %s' % args.name)
-    return 2
-
+            openid = db.resolve_account(name)['openid']
+        except ValueError:
+            print('账号不存在: %s' % name, file=sys.stderr)
+            return 2
+    try:
+        db.delete_account(openid)
+    except Exception as e:
+        print('数据库删除失败: %s' % e, file=sys.stderr)
+        return 1
+    for n, acc in list((data.get('accounts') or {}).items()):
+        if acc.get('openid') == openid:
+            del data['accounts'][n]
+    active_name = data.get('active') or ''
+    was_active = bool(active_name and ((data.get('accounts') or {}).get(active_name) is None))
+    if was_active:
+        data['active'] = ''
+    save_accounts(data)
+    if was_active:
+        cfg = _load_config()
+        cfg.pop('openid', None); cfg.pop('userid', None); cfg.pop('schoolId', None)
+        _save_config(cfg)
+        db.clear_active()
+    print('已删除账号: %s' % (openid or name))
+    return 0
 
 def _display(value, use_mask):
     return mask(value) if use_mask else str(value or '')
@@ -301,21 +370,20 @@ def cmd_discover(args):
 
 
 def cmd_canonical_list(args):
-    from . import db, privacy
-    if not db.MASTER_PATH.exists():
-        print(json.dumps({'accounts': [], 'count': 0}, ensure_ascii=False, indent=1))
+    return cmd_list(args)
+
+def cmd_archive(args):
+    from . import db
+    try:
+        result = db.archive_account(args.name, archived=not getattr(args, 'restore', False))
+        print(json.dumps(result, ensure_ascii=False, indent=1))
         return 0
-    rows = db.list_accounts('master')
-    out = []
-    for row in rows:
-        item = dict(row)
-        item['groups'] = [m['group_name'] for m in db.group_memberships(row['openid'])]
-        if args.mask:
-            item['openid'] = privacy.mask_text(item.get('openid', ''))
-            item['userid'] = privacy.mask_text(item.get('userid', ''))
-        out.append(item)
-    print(json.dumps({'accounts': out, 'count': len(out)}, ensure_ascii=False, indent=1))
-    return 0
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    except Exception as e:
+        print('归档失败: %s' % e, file=sys.stderr)
+        return 1
 
 
 def main(argv=None):
@@ -330,8 +398,14 @@ def main(argv=None):
     sp.add_argument('--name', default='')
     sp.add_argument('--school', default='')
     sp.add_argument('--note', default='')
-    p_list = sub.add_parser('list', help='列出已保存账号（默认完整显示）')
-    p_list.add_argument('--canonical', action='store_true', help='列主库 canonical 账号与分组')
+    sp.add_argument('--device-profile', default='', help='账号级设备预设（如 xiaomi-m2012k11ac）')
+    sp.add_argument('--device-brand', default='')
+    sp.add_argument('--device-model', default='')
+    sp.add_argument('--device-ua', default='')
+    p_list = sub.add_parser('list', help='列出 canonical active 账号')
+    p_list.add_argument('--group', default='', help='只列指定逻辑分组的账号')
+    p_list.add_argument('--canonical', action='store_true', help='兼容旧参数（单库下即默认行为）')
+    p_list.add_argument('--saved', action='store_true', help='查看旧 accounts.json 镜像（legacy）')
     p_list.add_argument('--mask', action='store_true', help='打码显示 openid/userid（默认完整）')
     up = sub.add_parser('use', help='切换到已保存账号')
     up.add_argument('name')
@@ -343,20 +417,25 @@ def main(argv=None):
     disc.add_argument('--create-group', action='store_true', help='目标分组不存在时自动创建')
     disc.add_argument('--timeout', type=int, default=60)
     disc.add_argument('--mask', action='store_true')
-    dl = sub.add_parser('delete', help='删除已保存账号')
+    dl = sub.add_parser('delete', help='删除 canonical 账号（tombstone）')
     dl.add_argument('name')
+    arch = sub.add_parser('archive', help='归档账号（不删除历史）')
+    arch.add_argument('name')
+    arch.add_argument('--restore', action='store_true', help='恢复归档')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     cmd = args.cmd or 'show'
     if cmd == 'set':
         return cmd_set(args)
     if cmd == 'list':
-        return cmd_canonical_list(args) if getattr(args, 'canonical', False) else cmd_list(args)
+        return cmd_list(args)
     if cmd == 'use':
         return cmd_use(args)
     if cmd == 'import':
         return cmd_import(args)
     if cmd == 'delete':
         return cmd_delete(args)
+    if cmd == 'archive':
+        return cmd_archive(args)
     if cmd == 'discover':
         return cmd_discover(args)
     return cmd_show(args)
