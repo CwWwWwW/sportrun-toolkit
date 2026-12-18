@@ -31,14 +31,14 @@
 - 固定 Tor Expert Bundle 15.0.26（SHA-256 `c1988c701de2f24f7d098d1d6d7f507b58f27740d097f29c246e0524d639b252`）；只安全解包 `tor/`、`data/`、`docs/` 到 gitignored `work/tor`，迁移时保留该目录并运行 `tor start`。
 - 项目 SOCKS5 固定 `127.0.0.1:19050`，Control 固定 `127.0.0.1:19051` 且仅使用本地 cookie；torrc 固定 `ExcludeExitNodes {cn},{hk},{mo},{tw}`，GeoIP 验证 30 分钟过期。
 - API、runner、设备解析、bootstrap、netcheck、OPSEC 统一走 `tor_bridge`；`require_tor=true` 时 Tor 停止、bootstrap/circuit 未就绪、哈希变化、验证过期或出口无法确认均 fail closed，不回退旧代理或直连。
-- transport 按 direct → WebTunnel → Snowflake → obfs4 尝试。本机实测 WebTunnel 完成 bootstrap 100% 并验证到非禁行国家；公网 HTTPS 正常，但 `go.sportoa.com:443` 从测试的 Tor exit 持续连接超时，服务端可能拒绝 Tor 出口；严格模式如实阻断，不绕过。
+- transport 按 direct → WebTunnel → Snowflake → obfs4 尝试。本机实测 WebTunnel 完成 bootstrap 100% 并验证到非禁行国家；公网 HTTPS 正常。10 个有效 Tor exit 国家（US/DE/NL/FR/SG/JP/KR/AU/CH/SE）访问 `go.sportoa.com` 目标 IP 均超时；同一 circuit 能访问 Cloudflare/Microsoft/Example，却无法访问百度/QQ/阿里云/SportRun，而普通海外代理可访问 SportRun。根因是中国大陆入口侧对 Tor exit 连接的整体丢弃，不是 SportRun 应用层单站拒绝或本地 DNS；客户端无法再区分 GFW、ISP 与云入口。
 
 ### 验证
-- pytest 262 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置/Tor 严格转发 smoke。
+- pytest 263 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置/Tor 严格转发 smoke。
 
 ### 构建
 - 版本：v0.6.0；
-- 发布实测：`sportrun-win-x64-v0.6.0.zip`，SHA256 `2ca59b7b12c36bfece546a0f436f0f0387c2281787836b054b7d64e502451815`；解包 exe 包含 `tor` 严格转发命令与文档，此前 device catalog/许可证/形态校正表校验继续通过。
+- 发布实测：`sportrun-win-x64-v0.6.0.zip`，SHA256 `2dfc9f12a8efbc608c033fa3053307a0714a2009988c43294492497d22687000`；解包 exe 包含 `tor` 严格转发命令与文档，此前 device catalog/许可证/形态校正表校验继续通过。
 ## SportRun Toolkit v0.5.0
 
 ### 账号存储 / 分组架构（schema v2）

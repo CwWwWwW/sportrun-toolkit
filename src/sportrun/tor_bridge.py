@@ -250,12 +250,25 @@ def _torrc(*, socks_port: int, control_port: int, transport: str) -> str:
 
 def _read_control_reply(stream) -> list[str]:
     lines = []
+    data_block = False
     while True:
         raw = stream.readline(65536)
         if not raw:
             break
         line = raw.decode('utf-8', 'replace').rstrip('\r\n')
+        if data_block:
+            if line == '.':
+                data_block = False
+                continue
+            lines.append(line)
+            continue
         lines.append(line)
+        # Both '-' and '+' are multiline continuation codes.  GETINFO returns
+        # multi-line values with '+', so accepting only '-' silently dropped
+        # circuit-status/bootstrap data.
+        if len(line) >= 4 and line[3] == '+':
+            data_block = True
+            continue
         if len(line) < 4 or line[3] != '-':
             break
     return lines
@@ -277,7 +290,7 @@ def _control_command(state: dict, command: str, *, timeout: float = 4.0) -> list
             raise TorBridgeError('Tor control authentication 失败')
         sock.sendall((command.rstrip('\r\n') + '\r\n').encode('ascii'))
         reply = _read_control_reply(stream)
-        if not reply or not reply[-1].startswith('250'):
+        if not reply or not reply[0].startswith('250'):
             raise TorBridgeError('Tor control command 失败: %s' % command.split()[0])
         return reply
 

@@ -1,7 +1,16 @@
 import json
+import io
 from datetime import datetime, timedelta, timezone
 
 from sportrun import cli, tor_bridge, tor_cli
+
+
+def test_control_reader_consumes_plus_data_blocks_for_circuit_status():
+    stream = io.BytesIO(
+        b'250+circuit-status=\r\n1 BUILT $FINGERPRINT~relay\r\n.\r\n250 OK\r\n'
+    )
+    reply = tor_bridge._read_control_reply(stream)
+    assert reply == ['250+circuit-status=', '1 BUILT $FINGERPRINT~relay', '250 OK']
 
 
 def test_torrc_pins_project_listener_and_excludes_forbidden_exits():

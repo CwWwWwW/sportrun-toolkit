@@ -61,4 +61,6 @@ sportrun tor test [--json]
 
 ## 已知服务端限制
 
-WebTunnel/Tor 自身可以访问普通公网 HTTPS，出口已验证；但在本机对 `go.sportoa.com:443` 的只读探测从多个 Tor exit（测试了不同海外国家）均发生连接超时，而此前经普通代理的 `getHome` 可返回 000000。因此 SportRun 服务端或其上游很可能拒绝/无法到达 Tor exit。项目不会为了绕过这一限制而回退直连；严格模式下该超时会被如实报告并阻断业务操作。
+WebTunnel/Tor 自身可以访问普通公网 HTTPS，出口已验证；但对 `go.sportoa.com` 与目标 IP `43.140.151.79:443` 的只读探测从 10 个有效 Tor exit 国家（US/DE/NL/FR/SG/JP/KR/AU/CH/SE）均发生 CONNECT 超时，而普通海外代理能访问同一个 URL。同一 circuit 能连接 Cloudflare、Microsoft、Example，却不能连接百度、QQ、阿里云和 SportRun。
+
+该对照说明问题不是 SportRun 应用层单站拒绝 Tor，也不是本地 Tor/DNS：更符合中国大陆入口网络/云边界对 Tor exit 连接的整体丢弃。客户端无法继续区分 GFW、国内 ISP 或腾讯云入口，需要境内侧抓包或防火墙日志。因为不同国家的 Tor exit 都出现同一现象，继续遍历国家无法解决；项目不会为了绕过这一限制而回退直连。
