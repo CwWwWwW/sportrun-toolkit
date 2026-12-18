@@ -304,7 +304,7 @@ def repair_device(dry_run=False):
         if not preset:
             return _item('device', 'warn',
                          '设备配置不完整/不一致，且无法从 brand/model 匹配已知预设: %s' % '; '.join(issues),
-                         '请核对账号真实常用设备后手动设置 brand/model/ua，或使用 opsec --fix-profile <预设名>')
+                         '新账号请运行 sportrun device resolve；旧档案不会被自动猜测或改写')
         previous_ua = str(cfg.get('ua') or '')
         target_ua = preset['ua']
         if dry_run:

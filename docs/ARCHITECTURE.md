@@ -30,12 +30,19 @@
     │   ├── bootstrap.py             # 一键重建（依赖/调试器/key/凭据/注册表）
     │   ├── keys.py                  # 从本机 wxapkg 中重新提取 datakey/linekey/schoolkey
     │   ├── credentials.py           # 通过 WMPFDebugger CDP 重新获取 openid/userid
+    │   ├── device.py                # 设备档案优先级、严格校验与 setup 闸门
+    │   ├── device_catalog.py        # 有限目录加载、选项层级与候选生成
+    │   ├── device_profiles.py       # 账号级 verified/rejected 档案持久化
+    │   ├── device_resolver.py       # 只读 getHome 状态机
+    │   ├── device_cli.py            # device resolve/list/show/use/catalog
+    │   ├── device_catalog/          # 版本化 iOS/Android/OHOS/诊断目录与来源元数据
     │   ├── wxapkg.py                # V1MMWX 解密 / 解包 / 重打包工具
     │   └── srlib.py                 # wxapkg 解析/构建库
     ├── config/
     │   ├── sportrun.example.json    # 配置模板（无凭据）
     │   └── sportrun.json            # 本机真实配置（私密仓库内按项目要求提交）
     ├── data/
+    │   ├── device_catalog/form_factor_overrides.json # 显式非手机品牌/型号校正表
     │   ├── data/api_endpoints.json       # 从小程序包静态提取的接口原始清单
     │   ├── api_spec_raw.json        # 每个接口的参数/签名原始推断
     │   ├── api_probe_result.json    # 只读接口实测结果
@@ -73,6 +80,10 @@
               ├─ dump/extract/build ──► data/data/sportrun_endpoints.json（83 接口注册表）
               └─ WMPFDebugger + CDP ──► credentials.py ──► openid/userid ──► config/sportrun.json
                                                         │
+                                                        └─ 新账号 setup_required ──► device resolve 选项树
+                                                                                         │
+                                                                      只读 getHome 000000 ──► verified profile
+                                                        │
     api.py  ◄── config + registry ── 签名请求 ──► go.sportoa.com /f/api/*
         ├─ runner.py：getRunLine → startRun → runPunchCard×N → stopRun（1.5km 健康跑）
         ├─ morning.py：07:00 起尝试 startRun，检测刷卡放行后完成晨跑
@@ -94,6 +105,9 @@
 | bootstrap.py | 环境重建、依赖下载、调试器启动 | requests/pip/npm/node |
 | keys.py | wxapkg 缓存定位、key 重提取 | src/sportrun/srlib.py |
 | credentials.py | CDP wx.login 换 openid/userid | node + WMPFDebugger + CDP |
+| device_catalog.py / device_cli.py | 版本化有限目录、选项树、候选生成与账号档案命令 | 标准库 |
+| device_resolver.py | 只读 getHome 顺序验证与 000000/000017/000016 状态机 | requests |
+| device_profiles.py | 账号 extra 中 verified/rejected 档案、激活与 setup 状态 | db.py |
 | wxapkg.py / srlib.py | V1MMWX 解密/打包 | pycryptodome |
 
 ## 约定
@@ -102,6 +116,7 @@
 - 接口注册表是唯一事实来源：运行时只读 data/data/sportrun_endpoints.json。
 - 小程序版本变化后按 README 的「一键重建」章节重新生成，不需要改代码。
 - 测试离线运行（CI 不触网、不访问 SportRun 服务）。
+- 新账号设备字段只来自版本化目录选项；请求前必须通过账号 setup 闸门，验证只允许只读 `getHome`，不调用写接口。
 ## 分层与外部借鉴
 
 | 层 | 模块 | 规则 | 借鉴 |

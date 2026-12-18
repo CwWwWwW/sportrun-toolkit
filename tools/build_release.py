@@ -39,10 +39,12 @@ def run(cmd, **kw):
     subprocess.run([str(c) for c in cmd], check=True, **kw)
 
 
-def build_exe():
-    run([sys.executable, '-m', 'pip', 'install', 'pyinstaller', '--disable-pip-version-check', '--quiet'])
+def build_exe(skip_install=False):
+    if not skip_install:
+        run([sys.executable, '-m', 'pip', 'install', 'pyinstaller', '--disable-pip-version-check', '--quiet'])
     run([sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onefile', '--console',
          '--name', 'sportrun', '--paths', str(ROOT / 'src'), '--collect-submodules', 'sportrun',
+         '--collect-data', 'sportrun',
          '--hidden-import', 'pefile', '--hidden-import', 'capstone', '--hidden-import', 'socks',
          '--runtime-tmpdir', '.', str(ROOT / 'release_entry.py')], cwd=ROOT)
 
@@ -67,9 +69,12 @@ def assemble(version):
     if ssh_example.exists():
         shutil.copy2(ssh_example, rel / 'config' / 'ssh_proxy.example.json')
     shutil.copy2(ROOT / 'data' / 'sportrun_endpoints.json', rel / 'data' / 'sportrun_endpoints.json')
+    overrides = ROOT / 'data' / 'device_catalog' / 'form_factor_overrides.json'
+    if overrides.exists():
+        shutil.copy2(overrides, rel / 'data' / 'DEVICE_CATALOG_FORM_FACTOR_OVERRIDES.json')
     for name in ('cdp_wxlogin.js', 'WMPFDEBUGGER_PIN.json', 'flue_universal.py',
                  'dump_endpoints.py', 'extract_api_spec.py', 'build_registry.py', 'gen_api_doc.py',
-                 'ssh_socks_proxy.py', 'har_device_profile.py'):
+                 'ssh_socks_proxy.py'):
         shutil.copy2(ROOT / 'tools' / name, rel / 'tools' / name)
     # 绿色版脚本直接调用 sportrun.exe，不依赖源码 Python
     shutil.copy2(ROOT / 'scripts' / 'sportrun.cmd', rel / 'sportrun.cmd')
@@ -99,6 +104,13 @@ def assemble(version):
         src = ROOT / name
         if src.exists():
             shutil.copy2(src, rel / name)
+    catalog_sources = ROOT / 'src' / 'sportrun' / 'device_catalog' / 'SOURCES.md'
+    if catalog_sources.exists():
+        shutil.copy2(catalog_sources, rel / 'DEVICE_CATALOG_SOURCES.md')
+    catalog_license = ROOT / 'src' / 'sportrun' / 'device_catalog' / 'MOBILEMODELS-LICENSE.txt'
+    if catalog_license.exists():
+        (rel / 'LICENSES').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(catalog_license, rel / 'LICENSES' / 'MobileModels-CC-BY-NC-SA-4.0.txt')
     readme_text = (ROOT / 'release_readme.txt').read_text(encoding='utf-8')
     (rel / 'README.txt').write_text('版本: v%s\n\n%s' % (version, readme_text), encoding='utf-8')
 
@@ -122,11 +134,14 @@ def make_zip(rel):
 def verify(rel, zpath):
     required = ['sportrun.exe', 'sportrun.cmd', 'config/sportrun.example.json',
                 'config/trajectory_template.json', 'data/sportrun_endpoints.json',
+                'data/DEVICE_CATALOG_FORM_FACTOR_OVERRIDES.json',
                 'tools/cdp_wxlogin.js', 'tools/WMPFDEBUGGER_PIN.json',
                 'scripts/run_health.cmd', 'scripts/run_morning.cmd', 'scripts/install_tasks.ps1',
                 'docs/README.md', 'docs/CLI.md', 'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
                 'docs/ACCOUNT_ARCHITECTURE.md',
-                'README.txt', 'SHA256SUMS.txt', 'LICENSE']
+                'README.txt', 'SHA256SUMS.txt', 'LICENSE',
+                'THIRD_PARTY_NOTICES.md', 'DEVICE_CATALOG_SOURCES.md']
+    required.append('LICENSES/MobileModels-CC-BY-NC-SA-4.0.txt')
     missing = [r for r in required if not (rel / r).exists()]
     if missing:
         raise SystemExit('发布目录缺少: %s' % ', '.join(missing))
@@ -167,7 +182,7 @@ def main(argv=None):
                          % (version, m.group(1) if m else '(缺失)'))
     print('版本:', version)
     if not args.skip_build:
-        build_exe()
+        build_exe(skip_install=args.skip_install)
     rel = assemble(version)
     zpath = make_zip(rel)
     verify(rel, zpath)

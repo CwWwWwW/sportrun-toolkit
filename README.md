@@ -19,6 +19,7 @@
 - **交互式 CLI**：启动 `sportrun` 进入命令界面，之后无需重复输入前缀；内置 `help` 命令列表与跨阶段流程引导，命令结构参考 ruff/uv/cargo/git 的官方帮助模板。
 - **跑步自动化**：健康跑按时间窗执行；晨跑值守需本人现场刷校园卡，程序不能伪造。
 - **账号数据库（单库）**：data/db/master.sqlite3 为唯一 canonical 数据库，逻辑分组在同一库内，支持账号/分组/反馈/备份/校验。
+- **有限设备目录解析**：WMPF 录入的新账号必须先通过选项树选择平台、品牌、系列、机型和地区/版本，只用只读 `getHome` 验证；返回 `000000` 后保存账号设备档案。
 - **多账号执行**：自动检测或指定账号，逐账号执行；程序会校验当前 PC 微信身份，拒绝跨账号错配。
 - **环境自检/重建**：`detect` / `repair` 统一检测与修复，`bootstrap` 补齐运行环境。
 - **隐私与安全**：配置权限收紧、日志脱敏、设备指纹一致性、审计链校验。
@@ -68,6 +69,7 @@ auto                   按当前时间自动选择晨跑/健康跑/等待窗口
 repair --yes           修复可自动处理的问题
 db init                首次创建账号主库并迁移旧数据
 creds sync             检测当前微信并录入/切换账号
+device resolve --account 新账号别名   完成固定设备选项解析
 run check              检查跑步时间窗
 run start              立即执行健康跑
 help                   查看命令列表（help <命令> 看详情）
@@ -76,6 +78,16 @@ exit                   退出
 ```
 
 也可以一次性执行：`sportrun db info`、`sportrun detect`、`sportrun run check`。
+
+新账号经 WMPF/`creds sync` 或 `account discover` 录入后，数据库会写入 `device_setup_required=true`。交互终端固定进入 `sportrun device resolve --account <别名>`；非交互终端只返回下一步提示。完成目录选择和只读 `getHome` 验证前，跑步、上传、状态查询、环境探测等业务命令会被阻止。
+
+设备输入不接收自由文本、HAR/API 字段、UA 或“未知设备”猜测。目录来自版本化数据快照，默认选择不会猜营销名就是 `Build.MODEL`：Android 保留来源中的精确型号代码，并为零售品牌/厂商归属生成最多 4 个有据可查的 `Build.BRAND` 候选，最终必须由只读 `getHome` 的 `000000` 确认；iOS 按逆向的 `unknown<硬件标识>` 规则生成最多 4 个有序候选；HarmonyOS 只开放已经验证过原生微信 bridge `brand/model` 的条目。当前快照没有可证明的 HarmonyOS 原生条目，因此这些记录只保留为不可选的 `deferred` 覆盖数据。来源、哈希、过滤规则和数量见 [设备目录来源](src/sportrun/device_catalog/SOURCES.md)。
+
+对来源名称无法可靠区分形态的设备，使用版本化的 [非手机形态校正表](data/device_catalog/form_factor_overrides.json) 显式移除并记录哈希；超过 4 个品牌候选的条目会完整保留在 `deferred` 中，不会静默截断。独立审计会分别校验生成结果、校正表、golden 样本和删除数量。
+
+两份公开数据源都不能证明“市面上每一台区域/OEM 手机都已收录”：MobileModels 对部分品牌明确是部分覆盖，Google Play 清单也不提供销售地区和完整 OS 版本。CLI 会把已验证、来源候选、品牌待验证、地区未知、OS 兼容性未知和 deferred 分开报告，不会把来源条目数量说成已验证覆盖率。
+
+`getHome` 返回 `000000` 才保存档案；`000017` 才继续下一候选，最多 4 个且间隔约 1.2 秒；`000016`、其他业务码、5xx 或非 JSON 响应立即停止。网络异常最多重试一次。该流程不调用写接口，也不根据删除本地档案推测服务端槽位已重置。
 
 ## 常用命令
 

@@ -163,6 +163,10 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
                     print('[失败] 微信账号读取成功，但数据库注册失败: %s' % (reg.get('error') or reg.get('conflict')),
                           file=sys.stderr)
                     return {**result, 'ok': False, 'retmsg': '数据库注册失败', 'result': reg}
+                if reg.get('created'):
+                    from . import device_profiles
+                    result['device_setup_required'] = device_profiles.ensure_setup_required(
+                        new_openid, 'wmpf-account-ingest')
             except Exception as e:
                 print('[失败] 微信账号读取成功，但数据库注册异常: %s' % e, file=sys.stderr)
                 return {**result, 'ok': False, 'retmsg': '数据库注册异常: %s' % e}
@@ -204,6 +208,10 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
             print('[失败] 微信账号读取成功，但数据库注册失败: %s' % (reg.get('error') or reg.get('conflict')),
                   file=sys.stderr)
             return {**result, 'ok': False, 'retmsg': '数据库注册失败', 'result': reg}
+        if record and reg.get('created'):
+            from . import device_profiles
+            result['device_setup_required'] = device_profiles.ensure_setup_required(
+                new_openid, 'wmpf-account-ingest')
     except Exception as e:
         print('[失败] 微信账号读取成功，但数据库注册异常: %s' % e, file=sys.stderr)
         return {**result, 'ok': False, 'retmsg': '数据库注册异常: %s' % e}
@@ -256,6 +264,8 @@ def sync_credential(dry_run=False, record=True, alias='', mask=False):
     print('已写入: %s' % CFG_PATH)
     if record:
         print('账号已录入: %s（旧账号已保留，可用 sportrun account use 切回）' % new_name)
+    if result.get('device_setup_required'):
+        print('下一步必须完成设备选项解析: sportrun device resolve --account %s' % new_name)
     try:
         print(privacy.clear_clipboard())
     except Exception:
@@ -288,7 +298,12 @@ def main(argv=None):
         print('是否一致: %s' % ('是' if same else '否（执行 sportrun creds 可自动切换并录入）'))
         return 0
     result = sync_credential(dry_run=False, record=not args.no_record, alias=args.name, mask=args.mask)
-    return 0 if result.get('ok') else 1
+    if not result.get('ok'):
+        return 1
+    if result.get('device_setup_required') and sys.stdin.isatty():
+        from . import device_cli
+        return device_cli.main(['resolve', '--account', result.get('new_name') or ''])
+    return 0
 
 
 if __name__ == '__main__':

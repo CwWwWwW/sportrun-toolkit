@@ -7,6 +7,7 @@
   sportrun -help        查看分级命令菜单
 """
 import argparse
+import json
 import os
 import re
 import sys
@@ -37,7 +38,8 @@ MODULES = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verif
            'bootstrap': 'bootstrap', 'keys': 'keys', 'creds': 'credentials',
            'account': 'accounts', 'group': 'groups', 'doctor': 'doctor',
            'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
-           'multi': 'multirun', 'repair': 'repair', 'detect': 'repair', 'net': 'netcheck'}
+           'multi': 'multirun', 'repair': 'repair', 'detect': 'repair', 'net': 'netcheck',
+           'device': 'device_cli'}
 SPECIAL = {'shell', 'flows', 'stages', 'auto', 'init', 'status', 'guide'}
 
 
@@ -275,7 +277,8 @@ def dispatch(argv, startup=True):
         return 2
     read_only_subs = {'db': {'info', 'list', 'show', 'verify', 'query'},
                       'account': {'list', 'show'},
-                      'group': {'list', 'show'}}
+                      'group': {'list', 'show'},
+                      'device': {'list', 'show', 'catalog'}}
     subcmd = rest[0] if rest and not rest[0].startswith('-') else ''
     read_only = cmd.lstrip('-') in ('detect', 'help', 'flows', 'guide', 'version', 'status', 'doctor')
     read_only = read_only or subcmd in read_only_subs.get(cmd, set())
@@ -296,6 +299,34 @@ def dispatch(argv, startup=True):
             sys.modules['sportrun.runner'].reload_config()
         except Exception:
             pass
+    # 新流程：账号经 WMPF 录入但尚未完成设备选项解析时，统一阻止业务命令。
+    business_cmd = 'auto' if cmd.startswith('-') else cmd
+    if business_cmd in ('run', 'morning', 'multi', 'verify', 'api', 'net', 'auto', 'status'):
+        if not (business_cmd == 'api' and '--registry' in rest):
+            from . import config as _cfgmod, db as _dbmod, device as _devmod
+            try:
+                _cfg = _cfgmod.load_strict()
+            except Exception:
+                # 让各命令自己的严格配置错误路径给出完整提示。
+                _cfg = None
+            _openid = str((_cfg or {}).get('openid') or '')
+            if _openid and _dbmod.MASTER_PATH.exists():
+                try:
+                    _row = _dbmod.get_account(_openid)
+                    required = bool(_row and _devmod.is_device_setup_required(_row))
+                except Exception as exc:
+                    print('[device] 无法确认账号设备状态，已拒绝业务命令: %s' % exc, file=sys.stderr)
+                    return 2
+                if required:
+                    alias = _row.get('alias') or _row.get('userid') or _openid[-6:]
+                    if not sys.stdin.isatty():
+                        print(json.dumps({
+                            'status': 'needs_device_resolution',
+                            'next_action': 'sportrun device resolve --account %s' % alias,
+                        }, ensure_ascii=False))
+                    print('[device] 账号尚未完成设备选项解析，已阻止业务命令。', file=sys.stderr)
+                    print('[device] 请先运行: sportrun device resolve --account %s' % alias, file=sys.stderr)
+                    return 2
     if cmd == 'shell':
         from . import shell
         return shell.main(rest, startup=False)

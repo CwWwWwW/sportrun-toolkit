@@ -162,8 +162,15 @@ sportrun multi run --group my-group --yes
 
 ## 设备配置与 000017
 
-- 全局设备默认来自 `config/sportrun.example.json`，真实值在 `config/sportrun.json` 覆盖。
-- 某个账号常用设备不同：`sportrun account set ... --device-profile <预设名>`，或显式提供 `--device-brand/--device-model/--device-ua`；三项必须同时完整。
-- `sportrun repair device` 只做可证明安全的 UA 修复，不会把未知设备自动改成 Xiaomi；无法匹配时只报告问题。
-- `sportrun run check` / `multi` 遇到 `000017` 会明确显示“服务端设备配置/授权被拒”，停止当前操作、记录 server_feedback，且不自动重试/不自动改设备档案。
-- `000017` 不是本地凭据错误，也不是可以靠刷新 UA 必然修复的问题；请核对账号真实绑定的手机设备。服务端内部判定字段未由本仓库确认。
+- 新账号由 WMPF/`creds sync` 或 `account discover` 录入；系统自动写入 `device_setup_required=true`。交互终端固定进入 `sportrun device resolve --account <别名>`，非交互终端只返回下一步提示。
+- 解析只使用版本化目录选项：平台 → 品牌 → 系列 → 营销机型 → 地区/版本 → 精确字段。没有品牌、型号、UA 自由文本，也没有 HAR/API 导入或未知设备恢复分支。
+- iOS：`brand=iPhone`；普通硬件标识从“营销名<硬件标识>”开始，命中微信 28 项 `unknown<硬件标识>` 映射时先验证映射后的营销名，最终最多 4 个候选。iPhone Air (`iPhone18,4`) 的顺序是 `iPhone Air<iPhone18,4>`、`iPhone Air`、`iPhone18,4`、`unknown<iPhone18,4>`。
+- Android：`model` 使用来源中的精确型号代码，营销名不会替代 `Build.MODEL`。MobileModels 的厂商归属和 Google 的零售品牌都不是运行时属性抓包，因此目录保存 1–4 个有证据边界的 `Build.BRAND` 候选，并由只读 `getHome` 确认；超过 4 个或无法形成有限候选时不可选。目录显示来源状态、地区/版本和精确型号，实际候选不超过 4 个时提供按目录顺序自动只读验证。HUAWEI/HONOR 的 Android 行明确标为“仅 Android 兼容路径”，不会冒充已验证的 HarmonyOS 原生 bridge 字段。
+- HarmonyOS：共享 JS 逻辑中的 `HarmonyOS → OpenHarmonyOS` 只用于诊断；发往服务端的只有原生 `brand/model`。没有已验证原生字段的条目只保留在 deferred 数据中，不会出现在选择界面。
+- UA 模板是统一的环境基线（Android 版本、Build ID、浏览器版本由模板生成），不会写入或冒充具体手机的真实 OS 版本；HarmonyOS 的 `OpenHarmonyOS` 改写作为候选诊断字段保存，不进入请求。
+- `sportrun device list/show/use` 管理 canonical 账号 `accounts.extra.device_profiles`；已验证账号档案优先于旧 `accounts.extra.device` 和全局配置。`device use` 只能激活已验证档案。
+- `sportrun device catalog list` 显示目录数量、版本、来源以及“来源候选/品牌候选/地区未知/OS 兼容性未知/deferred”分层；`src/sportrun/device_catalog/catalog_metadata.json` 记录数据源提交/哈希与过滤统计。两份公开快照都不能证明全市场、全地区 SKU 和运行中 OS 版本覆盖，因此来源条目数不等于已验证覆盖率；缺失或证据不足会保持不可选。
+- 平板专营厂商、交互显示、企业话机和机顶盒等仅靠名称正则无法可靠识别的条目，由 `data/device_catalog/form_factor_overrides.json` 的版本化校正表显式移除；其审核日期、SHA-256、按原因删除数量和样本写入元数据，独立审计不会复用生成器的判断函数。
+- `getHome` 是唯一验证请求：按 `userid/openid/brand` 签名后再附加 `model`。`000000` 保存并清除 setup 标志；`000017` 才进入下一候选（最多 4 个，间隔约 1.2 秒）；`000016`、其他业务码、非 JSON、5xx 立即停止；网络错误最多重试一次。
+- 服务端只保留最先确认的设备记录。本地已有两个已验证设备时继续验证会给出第三设备可能失败的警告；本地不删除档案来假设服务端槽位已重置。
+- 新账号解析完成前，`run/morning/multi/verify/api/net/auto/status` 等业务命令统一被阻止。旧账号的 legacy 全局设备字段只作为迁移输入，不能绕过新账号 setup 闸门。

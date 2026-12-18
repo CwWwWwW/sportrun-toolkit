@@ -284,12 +284,31 @@ COMMANDS = [
         'options': [('--mask', 'show/list 打码显示 openid/userid（默认完整）'),
                     ('--group 分组', 'list 时只列指定分组'),
                     ('--saved', 'list 时查看旧 accounts.json 镜像'),
-                    ('--openid OPENID', 'show 时按 canonical openid/别名查询'),
-                    ('--device-profile 预设名', 'account set 时设置账号级设备覆盖（如 xiaomi-m2012k11ac）'),
-                    ('--device-brand/--device-model/--device-ua', 'account set 时显式提供完整账号级设备覆盖')],
+                    ('--openid OPENID', 'show 时按 canonical openid/别名查询')],
         'examples': ['sportrun account show', 'sportrun account list --mask'],
         'compat': [],
         'related': ['db', 'creds'],
+    },
+    {
+        'name': 'device',
+        'group': '数据库与账号',
+        'summary': '有限设备目录选项解析与只读 getHome 验证',
+        'usage': 'sportrun device <resolve|list|show|use|catalog> [选项]',
+        'subs': [
+            ('resolve --account 别名', '进入选项树，逐级选择设备并验证'),
+            ('list --account 别名', '列出账号已验证/已拒绝设备'),
+            ('show --account 别名', '查看账号设备档案详情'),
+            ('use --account 别名 <profile-id>', '切换账号内已验证的激活设备'),
+            ('catalog list', '查看设备目录覆盖与来源'),
+        ],
+        'options': [
+            ('--account 别名', 'resolve/list/show/use 的目标账号'),
+            ('--non-interactive', 'resolve 时只返回下一步提示，不进入选项树'),
+            ('--json', 'resolve 时输出 JSON'),
+        ],
+        'examples': ['sportrun device resolve --account my-acct', 'sportrun device catalog list'],
+        'compat': [],
+        'related': ['account', 'creds', 'api'],
     },
     # ---------------- 诊断与维护 ----------------
     {
@@ -361,13 +380,12 @@ COMMANDS = [
         'name': 'opsec',
         'group': '诊断与维护',
         'summary': '指纹一致性/审计链/痕迹清理',
-        'usage': 'sportrun opsec [check|verify|purge|trace|fix-profile|egress] [选项]',
+        'usage': 'sportrun opsec [check|verify|purge|trace|egress] [选项]',
         'subs': [
             ('check', '配置指纹/审计链检查（默认）'),
             ('verify', '验证审计链（=--audit-verify）'),
             ('purge', '清理本机痕迹（危险，需 --yes 确认）'),
             ('trace', '查看服务端可见请求头'),
-            ('fix-profile <预设名>', '显式切换设备预设（不自动执行；000017 后不要盲目轮换）'),
             ('egress', '出口/代理检查'),
         ],
         'options': [
@@ -455,8 +473,7 @@ SUBCOMMANDS = {
     'verify': {'compare': '--compare', 'baseline': '--baseline'},
     'privacy': {'check': '--check', 'harden': '--harden', 'scrub': '--scrub', 'clipboard': '--clipboard'},
     'opsec': {'check': '--check', 'verify': '--audit-verify', 'audit-verify': '--audit-verify',
-              'purge': '--purge', 'trace': '--trace', 'fix-profile': '--fix-profile',
-              'egress': '--egress'},
+              'purge': '--purge', 'trace': '--trace', 'egress': '--egress'},
     'api': {'smoke': '--smoke', 'registry': '--registry'},
     'bootstrap': {'check': '--check', 'run': None},
     'creds': {'detect': '--detect', 'sync': '--sync'},
@@ -486,7 +503,6 @@ MODE_GROUPS = {
 SUBCOMMAND_VALUES = {
     'api': {'invoke': '--invoke', 'call': '--call'},
     'verify': {'watch': '--watch'},
-    'opsec': {'fix-profile': '--fix-profile'},
 }
 
 

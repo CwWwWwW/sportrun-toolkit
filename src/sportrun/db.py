@@ -568,9 +568,12 @@ def switch_account(account, cfg_path=None, accounts_path=None):
             current_cfg = config_mod.read_json_file(cfg_path)
         else:
             current_cfg = {}
-        # 设备配置校验必须在任何写入之前；非法/缺失设备配置时拒绝切换。
+        # 设备配置校验必须在任何写入之前；新录入但未解析的账号允许先切换，
+        # 由业务命令守卫强制进入 device resolve。
         effective = config_mod.load_strict(cfg_path)
-        device_mod.resolve_profile(effective, row)
+        setup_required = device_mod.is_device_setup_required(row)
+        if not setup_required:
+            device_mod.resolve_profile(effective, row)
         new_cfg = dict(current_cfg)
         new_cfg['openid'] = openid
         new_cfg['userid'] = userid
@@ -609,7 +612,10 @@ def switch_account(account, cfg_path=None, accounts_path=None):
             set_active(openid)
             import sys as _sys
             runner_mod = _sys.modules.get('sportrun.runner')
-            if runner_mod is not None:
+            # For setup_required accounts the next business command must be
+            # blocked before a runtime snapshot exists. The old account's
+            # snapshot must not be published as if it belonged to this one.
+            if runner_mod is not None and not setup_required:
                 runner_mod.reload_config(path=cfg_path, require_identity=False)
         except Exception:
             # 回滚文件与 DB active

@@ -82,7 +82,7 @@ def preflight():
         actions.append(('acl', 'failed: %s' % e))
     issues = opsec.validate_profile(cfg)
     if issues:
-        actions.append(('profile_fix', 'skipped: 不自动修改设备身份；请先 sportrun repair device / opsec --fix-profile <预设名>'))
+        actions.append(('profile_fix', 'skipped: 不自动修改设备身份；新账号请运行 sportrun device resolve'))
     return {'config': cfg, 'privacy_actions': actions, 'profile_issues': issues, 'audit': opsec.verify_audit()}
 
 
@@ -260,7 +260,7 @@ GUIDE = '''==================== SportRun 一键工具使用引导 ==============
 六、隐身 / 安全（默认全开，无需参数）
   - 日志自动脱敏（openid/userid/sign/key 打码）、2MB 轮转、可 privacy --scrub
   - 配置 ACL 仅当前用户可读；privacy --harden
-  - 设备指纹一致性：opsec --check；不自动轮换设备；显式 repair device / opsec --fix-profile <预设名>
+  - 设备指纹一致性：opsec --check；新账号固定运行 device resolve；不自动轮换设备
   - 审计链: opsec --audit-verify（防篡改的测试记录）
   - 清理痕迹/卸载: opsec --purge；scripts/uninstall.ps1
 
@@ -327,7 +327,7 @@ def init_wizard(opts):
     issues = opsec.validate_profile(cfg)
     if issues:
         print('指纹不一致，未自动修改设备身份: %s' % '; '.join(issues))
-        print('请核对账号真实常用设备后运行: sportrun repair device')
+        print('新账号请运行: sportrun device resolve --account <别名>')
     print('审计链:', opsec.verify_audit())
     if opts.install_tasks:
         script = cfgmod.ROOT / 'scripts/install_tasks.ps1'

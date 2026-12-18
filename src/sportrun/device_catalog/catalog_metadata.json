@@ -1,0 +1,810 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-18T17:07:40+00:00",
+  "sources": [
+    {
+      "name": "MobileModels",
+      "url": "https://github.com/KHwang9883/MobileModels",
+      "license": "CC BY-NC-SA 4.0",
+      "commit": "add1d43f23adc6e3e00487725eb2083a63aa0035",
+      "remote": "https://github.com/KHwang9883/MobileModels.git",
+      "commit_time": "2026-12-16T21:03:54+08:00",
+      "files": [
+        {
+          "name": "360shouji.md",
+          "sha256": "c0912e4bac22b476ef3283159e4cb1b2c4b070b543ce2882238b8e7ce70f7e16"
+        },
+        {
+          "name": "apple_all.md",
+          "sha256": "0dc2d7422bf10aaf927d808cea2c7f7ea703478c886a45cffdd474c2d029823e"
+        },
+        {
+          "name": "apple_all_en.md",
+          "sha256": "78194d669ccc2d57e08d6b06c7cbe5ded578b8a8d8d461dba0d091e903655bed"
+        },
+        {
+          "name": "apple_cn.md",
+          "sha256": "74eda81ca6f496a055302a63be06e8f3c2b6e577e5e6b22ca449860f839117ba"
+        },
+        {
+          "name": "asus_cn.md",
+          "sha256": "f5f8cf4a8557cda36b7dab3b83a0e3852a4dfff1203b315715a00f783f4ba8c3"
+        },
+        {
+          "name": "asus_en.md",
+          "sha256": "ce2250f4638a28a6806467eb7dd88a7152c907d2af0dd7a51ad46ba11363de36"
+        },
+        {
+          "name": "blackshark.md",
+          "sha256": "a5c5f286ed3a527524943c7a00acfcdcd46437c433dab53a01573f3de9299284"
+        },
+        {
+          "name": "blackshark_en.md",
+          "sha256": "361c26424c9b594a9886e94e9b3e9cc348f083e24ba62399fbb00b14666fc7d9"
+        },
+        {
+          "name": "coolpad.md",
+          "sha256": "c04d9b5ce55809b5a97b69f6e9bd265cfeb81e9f94ad61756cc23579f0bd8d23"
+        },
+        {
+          "name": "google.md",
+          "sha256": "67b0539bcab28275067de9e9f265c0d98b01f8242d5c4304b582e1aca3feb76a"
+        },
+        {
+          "name": "honor_cn.md",
+          "sha256": "ef63320e8f38adbbfbfd2473df3215399e8a7d929e4d6b87255e6b81336a994c"
+        },
+        {
+          "name": "honor_global_en.md",
+          "sha256": "ed0a42c9bf0b229979e85a3d5aeb639436551c874aae1478148d74203b98f054"
+        },
+        {
+          "name": "huawei_cn.md",
+          "sha256": "8405e46b20bc676b64d0c51136b3735861b8eec98d02611fc7599246bb2dcad5"
+        },
+        {
+          "name": "huawei_global_en.md",
+          "sha256": "3d261cb679d343c98602124ec4ef4b1a8bb8ffbc24ea99e971dc2ffafe0ac583"
+        },
+        {
+          "name": "lenovo_cn.md",
+          "sha256": "4d201a124139bc0c177260f695a33990326fc675566983e5b80d2bd51b14b9ca"
+        },
+        {
+          "name": "letv.md",
+          "sha256": "08198a2c9685d87770a65c8f3633f9cc7ebe5761ad6aeba39864ef6a82729927"
+        },
+        {
+          "name": "meizu.md",
+          "sha256": "c3cb8280db7602893848b7ad715a03abbbe60bd5120244bbba71dda8027ae8c5"
+        },
+        {
+          "name": "meizu_en.md",
+          "sha256": "fc2b06eb17d2ac78e2bef81acbfcdd2c541a08ccb13f35785c42e7a2e019374c"
+        },
+        {
+          "name": "mitv_cn.md",
+          "sha256": "60c2f4f9dbcd20e1da87fa3b71b7fa744b6622658b79cb2941a4504aea49b2da"
+        },
+        {
+          "name": "mitv_global_en.md",
+          "sha256": "7734a556be426bdb8fe05c06d79b8c09fa8f714faeefabdceb2cebb232d978e9"
+        },
+        {
+          "name": "motorola_cn.md",
+          "sha256": "fe8a82b71bb2d3f32e555ef47fd7fa7346bbf7ac0ec53d80e7f6d1d3fe0d78d4"
+        },
+        {
+          "name": "nokia_cn.md",
+          "sha256": "1251139780f2ddd455bedb43de4c985e64e6d07647c72a38261a7997d6c78424"
+        },
+        {
+          "name": "nothing.md",
+          "sha256": "699339344a2bdd5de7d14306088133712e7d59019a15bbf5147f5f9650f89139"
+        },
+        {
+          "name": "nubia_cn.md",
+          "sha256": "29945cc7a5d305767cdd24748faced3a7024e9175226656b4864436f6808640f"
+        },
+        {
+          "name": "nubia_global_en.md",
+          "sha256": "0283f24a82523970e6955e0e57800f2fd3cb85af476f212666ef9da4226d62ed"
+        },
+        {
+          "name": "oneplus.md",
+          "sha256": "1823cfd92a7183e67832ef10cb48c049e3af61f7d6967141b549fd637559ec68"
+        },
+        {
+          "name": "oneplus_en.md",
+          "sha256": "d4c862d0ff05af0de78ae36e756bf296cffb4d4816dd0fcbe382ea85bf91265e"
+        },
+        {
+          "name": "oppo_cn.md",
+          "sha256": "9bcef3e1b20eea535354f8f358b1f4ee648778a7e4185808ed906717da5160de"
+        },
+        {
+          "name": "oppo_global_en.md",
+          "sha256": "f466dfec3382b009eb007c24d886ce00ea3a3c580ca1360c7feaf0e6f9799e55"
+        },
+        {
+          "name": "realme_cn.md",
+          "sha256": "e0abe41511f2239f4c02b01bf6cb2b22cb5e80626bb9713bc68728289baf7028"
+        },
+        {
+          "name": "realme_global_en.md",
+          "sha256": "8bfb643722f2288fa85dae77ff26ed659837f2a65c16ea1f9b10264f31995a25"
+        },
+        {
+          "name": "samsung_cn.md",
+          "sha256": "7a49e24cd0dc2638a5aa18432d9b2cc8e0758f48236ac9e1b96b2c318b29609d"
+        },
+        {
+          "name": "samsung_global_en.md",
+          "sha256": "d8ad41917f81a0702a2eb30194e265edba3e843172ff29d5d09449f522539b23"
+        },
+        {
+          "name": "smartisan.md",
+          "sha256": "57d8390275f4522cb0b55ebb74b248c7d167eddf93fd4a27edccd5552aff8628"
+        },
+        {
+          "name": "sony.md",
+          "sha256": "ce28c29bc7cf8cf847642676ab896c2932edca0b1ca36e0066018dcde6e00247"
+        },
+        {
+          "name": "sony_cn.md",
+          "sha256": "d031ca9fcc05ab3f596588590a7e4ca0581f060b7cb1da2e17885a0c2000cc7f"
+        },
+        {
+          "name": "vivo_cn.md",
+          "sha256": "d9c796693909522b77f30294c1285b67f8016c3949a0042e3330b0de911b00a7"
+        },
+        {
+          "name": "vivo_global_en.md",
+          "sha256": "7db951db408cc95f7c54176a0ed4f6e3c203912b40ebc82aeb71452b52b658e9"
+        },
+        {
+          "name": "xiaomi-wear.md",
+          "sha256": "d546995c49b1d0eb4edfba7fc50802fe98f585c05bbfbcc01a657d0f929c0e5f"
+        },
+        {
+          "name": "xiaomi.md",
+          "sha256": "a8daf67dc4ded87325b69ea073a13f370285b50b9a66563f87fcad4c777449fd"
+        },
+        {
+          "name": "xiaomi_cn.md",
+          "sha256": "6523784a4f7699556065feff209d3a6c67c7df918c17e586de590711efc8e70d"
+        },
+        {
+          "name": "xiaomi_en.md",
+          "sha256": "ab775d0ab9abd902f66c00cf95ce3d9fb8d20d7a0624f7356bd0ac6596070867"
+        },
+        {
+          "name": "zhixuan.md",
+          "sha256": "2b65001c6ca391ee5f5eff2c39cba47b134a6ad60c2af0c28b7afa826eae4d40"
+        },
+        {
+          "name": "zte_cn.md",
+          "sha256": "bc7783c04be01b5a716d88fb0b28cffc96deba735c01bab5dbee3b9547aa3884"
+        }
+      ]
+    },
+    {
+      "name": "Google Play Supported Devices",
+      "url": "https://storage.googleapis.com/play_public/supported_devices.csv",
+      "sha256": "8185277d599339fb57c8a0df6bbaab3f3f3e5886ffd72d1a6df95050aa367fa5",
+      "bytes": 4879542,
+      "license": "Public Google device-support list; no separate SPDX license is stated at the source URL"
+    }
+  ],
+  "ios_unknown_map_count": 28,
+  "ios_unknown_map": {
+    "iPhone14,2": "iPhone 13 Pro",
+    "iPhone14,3": "iPhone 13 Pro Max",
+    "iPhone14,4": "iPhone 13 Mini",
+    "iPhone14,5": "iPhone 13",
+    "iPhone15,4": "iPhone 15",
+    "iPhone15,5": "iPhone 15 Plus",
+    "iPhone16,1": "iPhone 15 Pro",
+    "iPhone16,2": "iPhone 15 Pro Max",
+    "iPhone17,1": "iPhone 16 Pro",
+    "iPhone17,2": "iPhone 16 Pro Max",
+    "iPhone17,3": "iPhone 16",
+    "iPhone17,4": "iPhone 16 Plus",
+    "iPad11,6": "iPad (8th generation) Wi-Fi",
+    "iPad11,7": "iPad (8th generation) Wi-Fi + Cellular",
+    "iPad12,1": "iPad (9th generation) Wi-Fi",
+    "iPad12,2": "iPad (9th generation) Wi-Fi + Cellular",
+    "iPad13,1": "iPad Air (4th generation) Wi-Fi",
+    "iPad13,2": "iPad Air (4th generation) Wi-Fi + Cellular",
+    "iPad13,4": "iPad Pro 11 inch (3rd generation) Wi-Fi",
+    "iPad13,5": "iPad Pro 11 inch (3rd generation) Wi-Fi + Cellular (US)",
+    "iPad13,6": "iPad Pro 11 inch (3rd generation) Wi-Fi + Cellular (Global)",
+    "iPad13,7": "iPad Pro 11 inch (3rd generation) Wi-Fi + Cellular (China)",
+    "iPad13,8": "iPad Pro 12.9 inch (5th generation) Wi-Fi",
+    "iPad13,9": "iPad Pro 12.9 inch (5th generation) Wi-Fi + Cellular (US)",
+    "iPad13,10": "iPad Pro 12.9 inch (5th generation) Wi-Fi + Cellular (Global)",
+    "iPad13,11": "iPad Pro 12.9 inch (5th generation) Wi-Fi + Cellular (China)",
+    "iPad14,1": "iPad mini (6th generation) Wi-Fi",
+    "iPad14,2": "iPad mini (6th generation) Wi-Fi + Cellular"
+  },
+  "google": {
+    "rows": 55148,
+    "unique_brand_model": 41934,
+    "skipped_non_phone": 8085,
+    "skipped_empty": 29,
+    "skipped_non_phone_samples": [
+      {
+        "brand": "1&1",
+        "marketing_name": "1&1 TV BOX",
+        "device": "DIW377-1u1",
+        "model": "DIW377 1u1"
+      },
+      {
+        "brand": "1&1",
+        "marketing_name": "1&1 TV Box",
+        "device": "diw387_1u1",
+        "model": "DIW387 1U1"
+      },
+      {
+        "brand": "2E (ERC)",
+        "marketing_name": "2E 2K Google TV",
+        "device": "capitolhill",
+        "model": "2E 2K Google TV"
+      },
+      {
+        "brand": "2E (ERC)",
+        "marketing_name": "2E 4K Google TV",
+        "device": "keoneae",
+        "model": "2E 4K Google TV"
+      },
+      {
+        "brand": "3Rtablet",
+        "marketing_name": "VT-7A Pro",
+        "device": "VT-7A_Pro",
+        "model": "Rugged Tablet"
+      },
+      {
+        "brand": "3Rtablet",
+        "marketing_name": "VT-7GA",
+        "device": "VT-7GA",
+        "model": "VT-7GA"
+      },
+      {
+        "brand": "3Rtablet",
+        "marketing_name": "VT-7GE",
+        "device": "VT-7GE",
+        "model": "VT-7GE"
+      },
+      {
+        "brand": "4iG TV",
+        "marketing_name": "4iG M391",
+        "device": "m3918_4iG",
+        "model": "4iG M391"
+      },
+      {
+        "brand": "4iG TV",
+        "marketing_name": "Mini Box",
+        "device": "m252_4iG",
+        "model": "4iG DIW252V"
+      },
+      {
+        "brand": "AAAmaze",
+        "marketing_name": "Smart TV",
+        "device": "alimos",
+        "model": "AI PONT"
+      },
+      {
+        "brand": "AAAmaze",
+        "marketing_name": "Smart TV",
+        "device": "osaka",
+        "model": "AI PONT"
+      },
+      {
+        "brand": "ACD Computers",
+        "marketing_name": "ACD-Tab-10S",
+        "device": "ACD-Tab-10S",
+        "model": "ACD-Tab-10S"
+      },
+      {
+        "brand": "ADVAN",
+        "marketing_name": "ADVAN_TAB_A10",
+        "device": "ADVAN_TAB_A10",
+        "model": "1013"
+      },
+      {
+        "brand": "ADVAN",
+        "marketing_name": "ADVAN_TAB_A10",
+        "device": "ADVAN_TAB_A10",
+        "model": "A10"
+      },
+      {
+        "brand": "ADVAN",
+        "marketing_name": "ADVAN_TAB_A10S",
+        "device": "ADVAN_TAB_A10S",
+        "model": "1013"
+      },
+      {
+        "brand": "ADVAN",
+        "marketing_name": "TAB A8",
+        "device": "ADVAN_TAB_A8",
+        "model": "8004"
+      },
+      {
+        "brand": "ADVAN",
+        "marketing_name": "VX_LITE",
+        "device": "ADVAN_TAB_VX_LITE",
+        "model": "1013"
+      },
+      {
+        "brand": "AG Mobile",
+        "marketing_name": "AG Go Tab Access 2",
+        "device": "AG_Go_Tab_Access_2",
+        "model": "AG_Go_Tab_Access_2"
+      },
+      {
+        "brand": "AG Mobile",
+        "marketing_name": "AG_Go-Tab_Access",
+        "device": "md789hwag",
+        "model": "AG Go-Tab Access"
+      },
+      {
+        "brand": "AG Mobile",
+        "marketing_name": "AG_Tab_7_0",
+        "device": "AG_Tab_7_0",
+        "model": "AG_Tab_7_0"
+      },
+      {
+        "brand": "AGE (in)",
+        "marketing_name": "AGE",
+        "device": "elliniko",
+        "model": "4K SMART TV"
+      },
+      {
+        "brand": "AGE (in)",
+        "marketing_name": "India",
+        "device": "tamachi",
+        "model": "AGE FHD Android TV"
+      },
+      {
+        "brand": "AGE (in)",
+        "marketing_name": "India",
+        "device": "yeongdeungpo",
+        "model": "AGE UHD Android TV"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_P1",
+        "device": "AGM_PAD_P1",
+        "model": "AGM_PAD_P1"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_P2",
+        "device": "AGM_PAD_P2",
+        "model": "AGM_PAD_P2"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_P2W_EEA",
+        "device": "AGM_PAD_P2_ACTIVE",
+        "model": "AGM_PAD_P2W"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_T1",
+        "device": "AGM_PAD_T1",
+        "model": "AGM_PAD_T1"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_T1_WIFI",
+        "device": "AGM_PAD_T1_WIFI",
+        "model": "AGM_PAD_T1"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_T2",
+        "device": "AGM_PAD_T2",
+        "model": "AGM_PAD_T2"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_T3",
+        "device": "AGM_PAD_T3",
+        "model": "AGM PAD T3"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "AGM_PAD_mini",
+        "device": "AGM_P3_COMPACT",
+        "model": "AGM_P3_COMPACT"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "Android_Tablet",
+        "device": "Android_Tablet",
+        "model": "Android_Tablet"
+      },
+      {
+        "brand": "AGM Mobile",
+        "marketing_name": "Rugged_Tablet_A",
+        "device": "Android_Tablet",
+        "model": "Android_Tablet"
+      },
+      {
+        "brand": "AIDATA",
+        "marketing_name": "ADT-R10TME",
+        "device": "ADT-R10TME",
+        "model": "ADT-R10TME"
+      },
+      {
+        "brand": "AIDATA",
+        "marketing_name": "ADT1012L",
+        "device": "ADT1012L",
+        "model": "ADT1012L"
+      },
+      {
+        "brand": "AIDATA",
+        "marketing_name": "ADT1061",
+        "device": "ADT1061",
+        "model": "ADT1061"
+      },
+      {
+        "brand": "AIDATA",
+        "marketing_name": "ADT1061_1",
+        "device": "ADT1061_1",
+        "model": "ADT1061_1"
+      },
+      {
+        "brand": "AIDATA",
+        "marketing_name": "ADT_1061",
+        "device": "ADT_1061",
+        "model": "ADT_1061"
+      },
+      {
+        "brand": "AIOAPPInc",
+        "marketing_name": "k22",
+        "device": "Kiosk",
+        "model": "Kiosk"
+      },
+      {
+        "brand": "AIPLUS",
+        "marketing_name": "AIPLUS_PulseTabLite",
+        "device": "AIPLUS_PulseTabLite",
+        "model": "AIXT2604"
+      }
+    ],
+    "classification_rule": "all_source_columns_normalized_then_phone_form_factor_exclusions"
+  },
+  "form_factor_overrides": {
+    "path": "data/device_catalog/form_factor_overrides.json",
+    "sha256": "7a5f1c226e24a0b5ff4fab2ea60da36bb03f32111fe1bd2fb3dfac2bc60e6487",
+    "schema_version": 1,
+    "reviewed_at": "2026-12-19",
+    "removed_count": 353,
+    "removed_by_reason": {
+      "tablet_oem": 299,
+      "set_top_box": 2,
+      "tablet_or_mini_pc_oem": 41,
+      "enterprise_desk_phone_or_collaboration_device": 4,
+      "interactive_display_oem": 7
+    },
+    "removed_samples": [
+      {
+        "option_id": "play.alldocube.54a95d95d3",
+        "brand": "Alldocube",
+        "model": "T818",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.8317b35a0d",
+        "brand": "Alldocube",
+        "model": "U818",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.828d2b4c0f",
+        "brand": "Alldocube",
+        "model": "T803",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.d01e2b0efb",
+        "brand": "Alldocube",
+        "model": "Smile_X",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.d4d799aaef",
+        "brand": "Alldocube",
+        "model": "T1001",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.820d68f2ab",
+        "brand": "Alldocube",
+        "model": "T1021P",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.2ada871a70",
+        "brand": "Alldocube",
+        "model": "T1021T",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.d42aa2337f",
+        "brand": "Alldocube",
+        "model": "T701",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.a3a45174fa",
+        "brand": "Alldocube",
+        "model": "T701_X",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.96f5e16fbf",
+        "brand": "Alldocube",
+        "model": "T806",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.c403b9f74a",
+        "brand": "Alldocube",
+        "model": "T806ME",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.2838e2a1a4",
+        "brand": "Alldocube",
+        "model": "U1005",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.c8031b7f83",
+        "brand": "Alldocube",
+        "model": "U1005E",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.36273361cb",
+        "brand": "Alldocube",
+        "model": "U1006",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.3917859ec6",
+        "brand": "Alldocube",
+        "model": "U1006E",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.3447d9ff86",
+        "brand": "Alldocube",
+        "model": "U1006H",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.d895601ff1",
+        "brand": "Alldocube",
+        "model": "U1006HE",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.f9c3954a17",
+        "brand": "Alldocube",
+        "model": "U63PLUS",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.2babfd3ead",
+        "brand": "Alldocube",
+        "model": "X_Game",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.106bd95324",
+        "brand": "Alldocube",
+        "model": "iPlay_20P",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.6080dc478a",
+        "brand": "Alldocube",
+        "model": "iPlay20S",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.2bfdb20e0e",
+        "brand": "Alldocube",
+        "model": "iPlay_40H",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.8b68ddf93a",
+        "brand": "Alldocube",
+        "model": "iPlay_50",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.345276dee1",
+        "brand": "Alldocube",
+        "model": "iPlay 50 mini",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.e73754c758",
+        "brand": "Alldocube",
+        "model": "iPlay_50S",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.774c21d449",
+        "brand": "Alldocube",
+        "model": "iPlay70MaxPro",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.fffae2fa13",
+        "brand": "Alldocube",
+        "model": "iPlay70MaxPro5G",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.b7abc386b3",
+        "brand": "Alldocube",
+        "model": "iPlay70SE",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.2f4d63d91d",
+        "brand": "Alldocube",
+        "model": "T1160",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.12612e8d78",
+        "brand": "Alldocube",
+        "model": "T1161",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.7f30aa4758",
+        "brand": "Alldocube",
+        "model": "T806MH",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.8994b09589",
+        "brand": "Alldocube",
+        "model": "T806MHE",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.568ae18188",
+        "brand": "Alldocube",
+        "model": "iPlay80SE",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.a63fe0234b",
+        "brand": "Alldocube",
+        "model": "iPlay80miniPro",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.7445eee472",
+        "brand": "Alldocube",
+        "model": "iPlay80miniUltra",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.df58eb0b7f",
+        "brand": "Alldocube",
+        "model": "iPlay80E",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.579f7791ee",
+        "brand": "Alldocube",
+        "model": "iPlay_8T",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.6c0420265f",
+        "brand": "Alldocube",
+        "model": "iPlay50",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.7040a8f617",
+        "brand": "Alldocube",
+        "model": "iPlay50 Pro",
+        "reason": "tablet_oem"
+      },
+      {
+        "option_id": "play.alldocube.cebeee1cf6",
+        "brand": "Alldocube",
+        "model": "iPlay50_Pro",
+        "reason": "tablet_oem"
+      }
+    ]
+  },
+  "coverage_policy": {
+    "mobilemodels_phone_files": [
+      "360shouji.md",
+      "asus_cn.md",
+      "asus_en.md",
+      "blackshark.md",
+      "blackshark_en.md",
+      "coolpad.md",
+      "google.md",
+      "honor_cn.md",
+      "honor_global_en.md",
+      "huawei_cn.md",
+      "huawei_global_en.md",
+      "lenovo_cn.md",
+      "letv.md",
+      "meizu.md",
+      "meizu_en.md",
+      "motorola_cn.md",
+      "nokia_cn.md",
+      "nothing.md",
+      "nubia_cn.md",
+      "nubia_global_en.md",
+      "oneplus.md",
+      "oneplus_en.md",
+      "oppo_cn.md",
+      "oppo_global_en.md",
+      "realme_cn.md",
+      "realme_global_en.md",
+      "samsung_cn.md",
+      "samsung_global_en.md",
+      "smartisan.md",
+      "sony.md",
+      "sony_cn.md",
+      "vivo_cn.md",
+      "vivo_global_en.md",
+      "xiaomi.md",
+      "zte_cn.md"
+    ],
+    "mobilemodels_ios_files": [
+      "apple_cn.md",
+      "apple_all_en.md"
+    ],
+    "mobilemodels_deferred_unverified_brand_files": [
+      "zhixuan.md"
+    ],
+    "mobilemodels_excluded_non_phone_files": [
+      "mitv_cn.md",
+      "mitv_global_en.md",
+      "xiaomi-wear.md"
+    ],
+    "mobilemodels_duplicate_subset_or_language_files": [
+      "xiaomi_cn.md",
+      "xiaomi_en.md",
+      "apple_all.md"
+    ],
+    "policy": "Use the complete multilingual/full-region files; exclude wearable/TV-only files; merge exact native model codes with Google Play; defer rows whose exact Build.BRAND cannot be established; filter all Google source columns for recognized non-phone form factors."
+  },
+  "counts": {
+    "ios": 174,
+    "android": 44473,
+    "android_or_ohos": 1362,
+    "android_total": 44473,
+    "android_deferred_unverified_brand": 46,
+    "android_deferred_brand_candidates_exceed_4": 2,
+    "ohos_deferred": 1362,
+    "ohos_eligible": 0,
+    "diagnostic": 2,
+    "total_catalog": 46059,
+    "resolution_eligible": 44649,
+    "os_counts": {
+      "ios": 174,
+      "android": 43111,
+      "android_or_ohos": 1362
+    }
+  }
+}

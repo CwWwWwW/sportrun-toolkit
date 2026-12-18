@@ -22,3 +22,11 @@ SOFTWARE.
 
 NOTE: This repository does not include decompiled WeChat mini-program code or
 third-party binaries; only our own test tooling and analysis output.
+
+DATA LICENSE SCOPE: the MIT license above applies to this project's source
+code. Generated files under src/sportrun/device_catalog/ that are derived from
+MobileModels are separately subject to CC BY-NC-SA 4.0. See
+THIRD_PARTY_NOTICES.md, src/sportrun/device_catalog/SOURCES.md, and
+src/sportrun/device_catalog/MOBILEMODELS-LICENSE.txt. Data originating from the
+Google Play Supported Devices list retains its own source terms; no extra
+license is asserted over that upstream data.

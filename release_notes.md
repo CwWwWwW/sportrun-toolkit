@@ -13,18 +13,25 @@
 - 旧 bundle 导入只取 master canonical 部分并 warning；拒绝未来 schema；server_feedback 与本地历史分离。
 
 ### 设备配置 / 000017
-- 新增 device.py：全局配置（example 默认 + 真实 config 覆盖）与可选账号级 accounts.extra.device 覆盖统一解析、校验；不完整/非法设备配置显式失败。
-- runner 不再写死 Xiaomi/M2012K11AC，getHome/startRun/stopRun 与 API 使用同一运行时设备快照；reload 失败保留旧快照，不发布半更新状态。
-- 账号切换严格读取配置、替换 openid/userid/schoolId 并保留全局设备配置；失败回滚 config/mirror/DB active；切换后刷新已导入 runner。
-- server_errors 统一分类：000017 为 device_binding_rejected，保留原始 retcode/retmsg/raw；getHome 000017 提前中止，不进入 getRunLine/startRun，不自动重试或轮换设备。
-- server_feedback 只记录真实 business code；transport/local/异常不伪造服务端反馈。
-- repair 不再自动套用 Xiaomi：repair device 只做可证明安全的 UA 修复或明确报告；repair config / autoflow 不再静默写设备档案。
+- WMPF/`creds sync`、`account discover` 和 `account set/import` 的新账号统一写入 `device_setup_required=true`；交互终端固定进入 `device resolve`，非交互终端返回下一步提示，解析前业务命令被阻止。
+- 新增版本化 `device_catalog/` 与 `device` 命令：平台 → 品牌 → 系列 → 营销机型 → 地区/版本 → 精确字段的有限选项树，不接收自由品牌/型号/UA、HAR/API 导入或未知设备恢复。
+- 同一父节点下多个编号/地区版本必须在标签中显示精确 `MODEL=` 与 `BRAND候选`；审计穷举全部叶节点标签并验证唯一，修复 Galaxy S4/S5、Alcatel 3L、Micromax Bolt 等无法区分的问题。
+- iOS 按 28 项逆向 `unknown<硬件标识>` 映射生成最多 4 个有序候选；Android 保留来源精确 `Build.MODEL`，零售品牌/厂商归属只生成 1–4 个有界 `Build.BRAND` 验证候选，由 `getHome` 确认；HarmonyOS 共享 JS 改写只作诊断，未验证原生 bridge 字段只进入不可选 deferred 列表。
+- `getHome` 状态机：000000 保存 canonical 账号档案；000017 才继续下一候选；000016/其他业务码/非 JSON/5xx 立即停止；网络异常最多重试一次。只读验证不调用写接口，并限制最多 4 个候选、间隔约 1.2 秒。
+- canonical `accounts.extra.device_profiles` 保存 verified/rejected、激活档案、选项路径和验证时间；已验证账号档案优先于 legacy 覆盖与全局配置。状态损坏或 DB 读取失败时 fail closed。
+- 已有档案时交互终端可选择复用或只读验证另一设备；本地已有两个不同档案时在首个请求前警告，成功、拒绝、业务错误和传输错误都会保留槽位可能已满的提示。
+- 目录同时收录 MobileModels 与 Google Play Supported Devices 的版本化快照；用生成器规则和独立审计 golden 规则过滤已识别的平板、电视、手表、音频、车载、相机、POS 等非手机行，Google-only 行不虚构销售地区。目录按来源候选、品牌候选、地区未知、OS 兼容性未知和 deferred 分层，不把快照数宣称为市场全量或运行时已验证覆盖；没有精确原生 Build.BRAND 的华为智选型号只保留 deferred。
+- 移除 `account set --device-*`、`opsec --fix-profile`、发布包 HAR 设备提取工具；旧 `repair device` 仅允许对已存在且匹配的 brand/model 修复本地 UA 一致性，不能选择或猜测设备。
+- 独立审查新增 golden 审计：生成规则与审计规则分离，覆盖 MiTV/ACTAB/KidsTab/NovaTab/Clempad/POS 等非手机样本、已知手机防误删样本、全部叶选项标签唯一性、品牌候选 1–4、运行时品牌未过度声明、来源文件全分类和哈希复现。
+- 新增版本化 `data/device_catalog/form_factor_overrides.json`，显式排除名称规则难识别的平板专营厂商、交互白板、企业话机和机顶盒共 353 条，并随发布包提供；超过 4 个品牌候选的条目会完整进入 deferred，禁止静默截断。
+- MobileModels 数据归属和 CC BY-NC-SA 4.0 条款见 `DEVICE_CATALOG_SOURCES.md` 与随包许可证；来源提交、哈希、过滤统计和覆盖率写入 `catalog_metadata.json`。
 
 ### 验证
-- pytest 219 passed；ruff 全绿；全部测试文件独立进程隔离通过；CLI 单库/枚举/分组/migration/设备配置 smoke。
+- pytest 256 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置 smoke。
 
 ### 构建
 - 版本：v0.6.0；
+- 发布实测：`sportrun-win-x64-v0.6.0.zip`，SHA256 `835493f553549e856cd0422740fc5a39ad9200b3b184d45f4e05fb8d099c58c5`；解包 exe 执行 `device catalog list --platform android` 与 `help device` 成功（Android=44,473），并确认来源说明、完整 CC 许可证和形态校正表随包存在。
 ## SportRun Toolkit v0.5.0
 
 ### 账号存储 / 分组架构（schema v2）

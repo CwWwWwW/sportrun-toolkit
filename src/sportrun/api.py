@@ -73,12 +73,9 @@ class SportRunAPI:
         openid = str(self.cfg.get('openid') or '')
         account = None
         if openid:
-            try:
-                from . import db
-                if db.MASTER_PATH.exists():
-                    account = db.get_account(openid)
-            except Exception:
-                account = None
+            from . import db
+            if db.MASTER_PATH.exists():
+                account = db.get_account(openid)
         profile = device_mod.resolve_profile(self.cfg, account)
         self.device_profile = profile
         self.cfg['brand'] = profile.brand

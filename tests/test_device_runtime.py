@@ -185,18 +185,15 @@ def test_switch_empty_school_does_not_keep_previous(env):
     assert data['brand'] == 'HUAWEI'
 
 
-def test_account_set_device_profile_is_used_by_runner(env, monkeypatch):
+def test_verified_catalog_profile_is_used_by_runner(env, monkeypatch):
     tmp, cfg, openid = env
-    import argparse
-    from sportrun import accounts
-    monkeypatch.setattr(accounts, 'CONFIG', tmp / 'config/sportrun.json')
-    monkeypatch.setattr(accounts, 'ACCOUNTS', tmp / 'config/accounts.json')
-    rc = accounts.cmd_set(argparse.Namespace(
-        openid=openid, userid='U1', name='dev', school='SH001005', note='',
-        device_profile='xiaomi-m2012k11ac', device_brand='', device_model='', device_ua=''))
-    assert rc == 0
+    from sportrun import device_catalog, device_profiles
+    catalog = device_catalog.load_catalog()
+    entry = next(e for e in catalog.entries if e.native_model == '25113PN0EC')
+    candidate = catalog.candidates_for_entry(entry, 'android')[0]
+    device_profiles.save_verified_profile(openid, candidate)
     runner.reload_config(path=tmp / 'config/sportrun.json', require_identity=True)
-    assert (runner.BRAND, runner.MODEL) == ('Xiaomi', 'M2012K11AC')
+    assert (runner.BRAND, runner.MODEL) == ('Xiaomi', '25113PN0EC')
 
 
 def test_feedback_raw_preserves_classification(env, monkeypatch):

@@ -152,7 +152,7 @@ def check_config():
                 'hint': 'sportrun bootstrap / keys / creds'}
     if issues:
         return {'name': 'config', 'status': 'warn', 'detail': '指纹问题: %s' % issues,
-                'hint': 'sportrun opsec --fix-profile'}
+                'hint': 'sportrun device resolve --account <别名>'}
     return {'name': 'config', 'status': 'ok', 'detail': '凭据/签名 key 齐全，设备指纹一致', 'hint': ''}
 
 

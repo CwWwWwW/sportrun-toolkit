@@ -140,6 +140,16 @@ def main(argv=None, startup=True):
                 print('[db] 启动检查警告: %s' % warning, file=sys.stderr)
         except Exception as e:
             print('[db] 启动检查失败（不影响命令）: %s' % e, file=sys.stderr)
+        try:
+            from . import db, device
+            active = next((r for r in db.list_accounts('master') if r.get('active')), None)
+            if active and device.is_device_setup_required(active) and sys.stdin.isatty():
+                alias = active.get('alias') or active.get('openid')
+                print('[device] 当前账号尚未完成设备选项解析，固定进入解析流程。')
+                from . import device_cli
+                device_cli.main(['resolve', '--account', alias])
+        except Exception as e:
+            print('[device] 设备解析入口失败: %s' % e, file=sys.stderr)
     _banner()
     while True:
         try:

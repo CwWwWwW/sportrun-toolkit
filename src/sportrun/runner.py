@@ -125,12 +125,9 @@ def reload_config(path=None, require_identity=False):
     account = None
     openid = str(cfg.get('openid') or '')
     if openid:
-        try:
-            from . import db
-            if db.MASTER_PATH.exists():
-                account = db.get_account(openid)
-        except Exception:
-            account = None
+        from . import db
+        if db.MASTER_PATH.exists():
+            account = db.get_account(openid)
     if require_identity and account is not None and str(account.get('status') or 'active') != 'active':
         raise RuntimeContextError('当前账号已归档/删除，不能执行: %s' % openid)
     profile = device_mod.resolve_profile(cfg, account)

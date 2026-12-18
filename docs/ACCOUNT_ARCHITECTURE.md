@@ -65,8 +65,10 @@ db info/list/show/verify/query、group list/show、account list/show、multi pla
 
 ## 10. 设备配置与账号隔离
 
-- 设备字段（brand/model/UA）只有一个默认来源：`config/sportrun.example.json` 提供文档默认值，`config/sportrun.json` 覆盖；运行时统一由 `device.resolve_profile()` 解析，API 与 runner 不再各自写死。
-- 账号级设备覆盖存放在 canonical DB 的 `accounts.extra.device`：字段必须同时完整（brand/model/ua）并通过校验；不完整时显式报错，不会与全局值静默拼接。
-- 切换账号只替换账号身份投影（openid/userid/schoolId），不修改全局设备配置；`db.switch_account` 在写入前验证有效设备配置，并刷新已导入的 runner 快照。
-- 在合并 example 文档默认值之后，设备配置仍非法/缺失时，runner 在发起任何网络请求前失败（`config_invalid`），不会使用旧账号或旧设备快照；若 example 也被移除，缺失即显式失败。
-- 服务端 `000017` 只作为真实业务反馈记录和展示；不自动重试、不自动轮换设备档案、不把账号永久排除出枚举。服务端内部设备校验规则不由本仓库臆测。
+- canonical 账号设备档案存于 `accounts.extra.device_profiles`，每项记录 profile-id、精确 brand/model、UA、平台分类、目录条目、选项路径、硬件标识/地区、来源和验证时间；`active_device_profile_id` 指向当前条目。
+- `accounts.extra.device` 仅保留为活动档案投影和旧账号迁移输入。运行时优先级为已验证活动档案 → legacy 覆盖 → 全局配置；新账号有 `device_setup_required=true` 时，`device.resolve_profile()` 在优先级之前直接阻止。
+- WMPF/`creds sync`、`account discover`、`account set/import` 的新入库路径都标记固定解析；切换账号允许先切换，但业务命令守卫在解析前失败关闭。账户 extra 非法 JSON 不会被当成“未设置”，也不会回退到全局设备。
+- `device resolve` 只接受目录选项树并调用只读 `getHome`。`000000` 保存并清除 setup 标志；`000017` 才继续下一候选，最多 4 个；`000016`/其他业务码/非 JSON/5xx 立即停止，网络异常最多重试一次。
+- `device use` 只能激活已存在的 verified 档案，不能手工创建或编辑字段。两个已验证设备后仍可只读验证，但结果会提示第三设备可能被服务端拒绝；删除本地条目不代表服务端槽位已重置。
+- API 与 runner 都在网络请求前解析同一账号有效档案。账号或 DB 设备状态损坏时失败关闭，不能静默退回旧账号或全局设备快照。
+- 旧 `repair device` 只允许对已有 brand/model 匹配的内部 UA 预设做本地一致性修复，不提供品牌/型号选择；对外设备入口统一是 `sportrun device`。

@@ -26,7 +26,7 @@ def _valid_identity(openid, userid):
         return bool(openid and userid) and '*' not in text and '...' not in text
 
 
-def _db_account(openid, userid='', school='', alias='', note='', active=None, device=None):
+def _db_account(openid, userid='', school='', alias='', note='', active=None):
     try:
         from . import db
         info = db.register_account({'openid': openid, 'userid': userid, 'schoolId': school or '',
@@ -38,16 +38,11 @@ def _db_account(openid, userid='', school='', alias='', note='', active=None, de
             return None
         if active:
             db.set_active(openid)
-        if device:
-            current = db.get_account(openid) or {}
-            try:
-                extra = json.loads(current.get('extra') or '{}')
-            except Exception:
-                extra = {}
-            if not isinstance(extra, dict):
-                extra = {}
-            extra['device'] = dict(device)
-            db.set_account(openid, {'extra': extra})
+        if info.get('created'):
+            from . import device_profiles
+            info['device_setup_required'] = device_profiles.ensure_setup_required(
+                openid, 'account-cli-ingest'
+            )
         return info
     except Exception as e:
         print('[account] 数据库注册异常: %s' % e, file=sys.stderr)
@@ -123,36 +118,6 @@ def activate(name):
     return 0
 
 
-def _resolve_device_args(args):
-    """解析 account set 的账号级设备覆盖；部分字段/非法组合显式失败。"""
-    from . import device, opsec
-    profile_name = getattr(args, 'device_profile', '') or ''
-    brand = getattr(args, 'device_brand', '') or ''
-    model = getattr(args, 'device_model', '') or ''
-    ua = getattr(args, 'device_ua', '') or ''
-    if profile_name:
-        if brand or model or ua:
-            print('--device-profile 不能与 --device-brand/model/ua 同时使用', file=sys.stderr)
-            return None
-        preset = next((p for p in opsec.PROFILE_PRESETS if p['name'] == profile_name), None)
-        if not preset:
-            print('未知设备预设: %s' % profile_name, file=sys.stderr)
-            return None
-        brand, model, ua = preset['brand'], preset['model'], preset['ua']
-    elif brand or model or ua:
-        if not (brand and model and ua):
-            print('账号设备覆盖必须同时提供 brand/model/ua（或使用 --device-profile）', file=sys.stderr)
-            return None
-    else:
-        return None
-    try:
-        p = device.build_profile(brand, model, ua)
-    except Exception as e:
-        print('设备配置无效: %s' % e, file=sys.stderr)
-        return None
-    return p.as_dict()
-
-
 def cmd_set(args):
     if not args.openid or not args.userid:
         print('用法: sportrun account set --openid <OPENID> --userid <USERID> [--name 别名] [--school SH001005]')
@@ -162,12 +127,8 @@ def cmd_set(args):
         return 2
     name = args.name or ('acct-%s' % args.userid[-4:] if args.userid else 'default')
     school = args.school or ''
-    device = _resolve_device_args(args)
-    if device is None and any(getattr(args, k, None) for k in
-                             ('device_profile', 'device_brand', 'device_model', 'device_ua')):
-        return 2
-    if not _db_account(args.openid, args.userid, school, name, args.note or '', active=False,
-                       device=device):
+    account_info = _db_account(args.openid, args.userid, school, name, args.note or '', active=False)
+    if not account_info:
         print('数据库注册失败，未写入 config/accounts.json', file=sys.stderr)
         return 1
     data = load_accounts()
@@ -186,6 +147,8 @@ def cmd_set(args):
     except Exception:
         pass
     print('已保存并切换账号: %s (%s / %s)' % (name, args.openid, args.userid))
+    if account_info.get('device_setup_required'):
+        print('下一步必须完成设备选项解析: sportrun device resolve --account %s' % args.openid)
     return 0
 
 
@@ -353,13 +316,22 @@ def cmd_discover(args):
                                      create_group_if_missing=bool(args.create_group))
         if args.activate and result.get('ok'):
             db.switch_account(det['openid'])
+        if result.get('ok') and result.get('created'):
+            from . import device_profiles
+            result['device_setup_required'] = device_profiles.ensure_setup_required(
+                det['openid'], 'wmpf-account-ingest')
         if args.mask:
             result['openid'] = privacy.mask_text(result.get('openid', ''))
             result['userid'] = privacy.mask_text(det.get('userid', ''))
         else:
             result['userid'] = det.get('userid', '')
         print(json.dumps(result, ensure_ascii=False, indent=1))
-        return 0 if result.get('ok') else 1
+        if not result.get('ok'):
+            return 1
+        if args.activate and result.get('device_setup_required') and sys.stdin.isatty():
+            from . import device_cli
+            return device_cli.main(['resolve', '--account', det['openid']])
+        return 0
     except ValueError as e:
         print(json.dumps({'ok': False, 'error': str(e)}, ensure_ascii=False, indent=1), file=sys.stderr)
         return 2
@@ -398,10 +370,6 @@ def main(argv=None):
     sp.add_argument('--name', default='')
     sp.add_argument('--school', default='')
     sp.add_argument('--note', default='')
-    sp.add_argument('--device-profile', default='', help='账号级设备预设（如 xiaomi-m2012k11ac）')
-    sp.add_argument('--device-brand', default='')
-    sp.add_argument('--device-model', default='')
-    sp.add_argument('--device-ua', default='')
     p_list = sub.add_parser('list', help='列出 canonical active 账号')
     p_list.add_argument('--group', default='', help='只列指定逻辑分组的账号')
     p_list.add_argument('--canonical', action='store_true', help='兼容旧参数（单库下即默认行为）')

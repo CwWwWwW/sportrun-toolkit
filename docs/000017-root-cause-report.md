@@ -3,6 +3,8 @@
 > 调查日期：2026-12-12。范围：当前工作树（master + 未提交改动）。只读调查；未调用 startRun/stopRun 或任何变更接口。
 >
 > **2026-12-15 重大修订**：已取得同账号官方抓包，证明 `model` 来自 `wx.getSystemInfoSync()`，iOS 精确值为 `iPhone Air<iPhone18,4>`（brand=`iPhone`）；使用精确值 `getHome` 返回 000000。本文中“账号绑定 Xiaomi”“iPhone 未适配”等旧推断已被修订，最新分析见 `docs/HAR_2026-12-15_分析.md` 和本文第 10 节。
+>
+> **当前产品入口说明**：本文保留为逆向证据历史。v0.6.0 起，新账号不再导入 HAR/API 字段，也不提供自由 brand/model/UA 或未知设备恢复；固定使用 `sportrun device resolve --account <别名>` 的版本化有限目录与只读 `getHome` 验证，见 `docs/CLI.md`、`docs/USAGE.md` 和设备目录 `SOURCES.md`。
 
 ## 1. 执行结论
 

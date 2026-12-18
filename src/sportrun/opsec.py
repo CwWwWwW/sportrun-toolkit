@@ -4,8 +4,6 @@
 import hashlib, hmac, json, secrets, shutil, subprocess, sys, threading, time
 from datetime import datetime
 
-from pathlib import Path
-
 from .paths import ROOT
 WORK = ROOT / 'work'
 CONFIG = ROOT / 'config/sportrun.json'
@@ -54,35 +52,6 @@ def find_profile(brand, model):
         if preset['brand'].lower() == brand and preset['model'] == model:
             return preset
     return None
-
-
-def apply_profile(name=None, config_path=None, dry_run=False):
-    """显式用户操作：套用预设。返回 previous/changed/backup；不自动被 repair 调用。"""
-    preset = None
-    for p in PROFILE_PRESETS:
-        if name is None or p['name'] == name:
-            preset = p
-            break
-    if preset is None:
-        return {'ok': False, 'error': 'unknown profile: %s' % name}
-    from . import config
-    path = Path(config_path) if config_path else CONFIG
-    previous = config.read_json_file(path) if path.exists() else {}
-    changed = {k: previous.get(k) for k in ('brand', 'model', 'ua')
-               if previous.get(k) != (preset['brand'] if k == 'brand' else preset['model'] if k == 'model' else preset['ua'])}
-    if dry_run:
-        return {'ok': True, 'dry_run': True, 'profile': preset['name'],
-                'previous': {k: previous.get(k) for k in ('brand', 'model', 'ua')},
-                'target': {'brand': preset['brand'], 'model': preset['model'], 'ua': preset['ua']},
-                'changed': changed}
-    updated = dict(previous)
-    updated['brand'] = preset['brand']
-    updated['model'] = preset['model']
-    updated['ua'] = preset['ua']
-    config.save_atomic(updated, path)
-    return {'ok': True, 'profile': preset['name'], 'brand': preset['brand'],
-            'model': preset['model'], 'previous': {k: previous.get(k) for k in ('brand', 'model', 'ua')},
-            'changed': changed}
 
 
 def _sha256(text):
@@ -275,7 +244,6 @@ def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(prog='sportrun opsec', description='OPSEC：指纹一致性/审计链/痕迹清理/指纹报告')
     ap.add_argument('--check', action='store_true')
-    ap.add_argument('--fix-profile', nargs='?', const='xiaomi-m2012k11ac')
     ap.add_argument('--audit-verify', action='store_true')
     ap.add_argument('--purge', action='store_true')
     ap.add_argument('--yes', action='store_true', help='purge 时跳过确认')
@@ -286,8 +254,6 @@ def main(argv=None):
     ap.add_argument('--json', action='store_true', help='JSON 输出（兼容）')
     ap.add_argument('--egress', action='store_true')
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
-    if args.fix_profile:
-        print(json.dumps(apply_profile(args.fix_profile), ensure_ascii=False))
     if args.audit_verify:
         print(json.dumps(verify_audit(), ensure_ascii=False))
     if args.purge:
@@ -312,7 +278,7 @@ def main(argv=None):
     if args.trace:
         from .api import SportRunAPI
         print(json.dumps(trace_report(SportRunAPI(), args.egress), ensure_ascii=False, indent=1))
-    if args.check or not (args.fix_profile or args.audit_verify or args.purge or args.trace):
+    if args.check or not (args.audit_verify or args.purge or args.trace):
         cfg = {}
         try:
             path = CONFIG
@@ -321,8 +287,7 @@ def main(argv=None):
             pass
         out = {'profile': {'brand': cfg.get('brand'), 'model': cfg.get('model')},
                'profile_issues': validate_profile(cfg),
-               'audit': verify_audit(),
-               'profiles_available': [p['name'] for p in PROFILE_PRESETS]}
+               'audit': verify_audit()}
         print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 
