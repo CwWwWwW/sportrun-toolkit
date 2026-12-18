@@ -26,12 +26,19 @@
 - 新增版本化 `data/device_catalog/form_factor_overrides.json`，显式排除名称规则难识别的平板专营厂商、交互白板、企业话机和机顶盒共 353 条，并随发布包提供；超过 4 个品牌候选的条目会完整进入 deferred，禁止静默截断。
 - MobileModels 数据归属和 CC BY-NC-SA 4.0 条款见 `DEVICE_CATALOG_SOURCES.md` 与随包许可证；来源提交、哈希、过滤统计和覆盖率写入 `catalog_metadata.json`。
 
+### 项目自有 Tor 严格转发
+- 新增 `tor_bridge.py` / `tor_cli.py` 与 `sportrun tor provision|start|stop|verify|status|test`，完全移除 Clash/7897 项目集成。
+- 固定 Tor Expert Bundle 15.0.26（SHA-256 `c1988c701de2f24f7d098d1d6d7f507b58f27740d097f29c246e0524d639b252`）；只安全解包 `tor/`、`data/`、`docs/` 到 gitignored `work/tor`，迁移时保留该目录并运行 `tor start`。
+- 项目 SOCKS5 固定 `127.0.0.1:19050`，Control 固定 `127.0.0.1:19051` 且仅使用本地 cookie；torrc 固定 `ExcludeExitNodes {cn},{hk},{mo},{tw}`，GeoIP 验证 30 分钟过期。
+- API、runner、设备解析、bootstrap、netcheck、OPSEC 统一走 `tor_bridge`；`require_tor=true` 时 Tor 停止、bootstrap/circuit 未就绪、哈希变化、验证过期或出口无法确认均 fail closed，不回退旧代理或直连。
+- transport 按 direct → WebTunnel → Snowflake → obfs4 尝试。本机实测 WebTunnel 完成 bootstrap 100% 并验证到非禁行国家；公网 HTTPS 正常，但 `go.sportoa.com:443` 从测试的 Tor exit 持续连接超时，服务端可能拒绝 Tor 出口；严格模式如实阻断，不绕过。
+
 ### 验证
-- pytest 256 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置 smoke。
+- pytest 262 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置/Tor 严格转发 smoke。
 
 ### 构建
 - 版本：v0.6.0；
-- 发布实测：`sportrun-win-x64-v0.6.0.zip`，SHA256 `835493f553549e856cd0422740fc5a39ad9200b3b184d45f4e05fb8d099c58c5`；解包 exe 执行 `device catalog list --platform android` 与 `help device` 成功（Android=44,473），并确认来源说明、完整 CC 许可证和形态校正表随包存在。
+- 发布实测：`sportrun-win-x64-v0.6.0.zip`，SHA256 `2ca59b7b12c36bfece546a0f436f0f0387c2281787836b054b7d64e502451815`；解包 exe 包含 `tor` 严格转发命令与文档，此前 device catalog/许可证/形态校正表校验继续通过。
 ## SportRun Toolkit v0.5.0
 
 ### 账号存储 / 分组架构（schema v2）

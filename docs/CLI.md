@@ -35,6 +35,7 @@ sportrun --version              查看版本
 | 数据库与账号 | `group` | `sportrun group list/show/create/delete/add/remove/move/import` | — |
 | 数据库与账号 | `device` | `sportrun device resolve\|list\|show\|use` / `device catalog list` | — |
 | 诊断与维护 | `status` / `doctor` | `sportrun status` / `sportrun doctor` | — |
+| 诊断与维护 | `tor` | `sportrun tor provision\|start\|stop\|verify\|status\|test` | — |
 | 诊断与维护 | `api` | `sportrun api smoke\|registry\|invoke\|call` | `api --smoke` / `--registry` |
 | 诊断与维护 | `privacy` | `sportrun privacy check\|harden\|scrub\|clipboard` | `privacy --check` / `--harden` / `--scrub` |
 | 诊断与维护 | `opsec` | `sportrun opsec check\|verify\|purge\|trace\|egress` | `opsec --check` / `--audit-verify` / `--purge` |
@@ -56,6 +57,19 @@ sportrun device catalog list [--platform android|ios|ohos|diagnostic]
 WMPF/`creds sync`、`account discover` 和其他新入库账号路径会设置 `device_setup_required=true`。交互终端进入固定选项树；非交互终端返回 `needs_device_resolution` 和下一步命令。解析完成前，业务命令被阻止。`account set` 不再接受 `--device-profile/--device-brand/--device-model/--device-ua`，也不存在自由品牌、型号、UA、HAR 导入或未知设备恢复入口。
 
 选项树每一步只接受目录编号、分页、返回或退出。Android 在同一营销机型下显示地区/版本、精确 `Build.MODEL`、有界的 `BRAND候选` 和来源状态，实际候选不超过 4 个时额外提供“按目录顺序只读验证”；来源品牌只是验证假设，`000000` 才证明该原生组合有效。iOS 由硬件标识自动生成最多 4 个有序候选；HarmonyOS 只显示已验证原生字段，当前未验证数据不可选。已有档案时交互终端提供“复用现有档案”或“只读验证另一设备”；已有两个不同档案时在请求前警告，三类结果都保留该槽位警告。验证只调用 `getHome`：`000000` 保存并激活档案，`000017` 继续下一候选，`000016`、其他业务码、非 JSON、5xx 立即停止，网络异常最多重试一次。
+
+项目自有 Tor 严格接口：
+
+```text
+sportrun tor provision [--bundle 文件] [--transport auto|direct|obfs4|webtunnel|snowflake] [--json]
+sportrun tor start [--json]
+sportrun tor verify [--json]
+sportrun tor stop [--json]
+sportrun tor status [--json]
+sportrun tor test [--json]
+```
+
+`provision` 校验 Tor Expert Bundle SHA-256 `c1988c701de2f24f7d098d1d6d7f507b58f27740d097f29c246e0524d639b252`，安装到 gitignored `work/tor`，启动项目 SOCKS5 `127.0.0.1:19050` 与 Control `127.0.0.1:19051`。配置固定 `ExcludeExitNodes {cn},{hk},{mo},{tw}`；`verify` 经 SOCKS 实际读取出口国家，只接受非禁行地区，结果 30 分钟过期。配置哈希变化、bootstrap 未完成、control/circuit 不可用、端口停止或验证过期时，SportRun 请求直接阻断，不回退旧代理或直连。
 
 ## 3. 通用选项
 

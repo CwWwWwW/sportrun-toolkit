@@ -160,6 +160,25 @@ sportrun multi run --group my-group --yes
 - 读命令（db list/show/info/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开旧 schema 会执行一次性 v3 迁移（迁移前备份）。
 -
 
+## 项目自有 Tor 严格转发
+
+```text
+sportrun tor provision --json
+sportrun tor start --json
+sportrun tor verify --json
+sportrun tor status --json
+sportrun tor test --json
+```
+
+- `config/sportrun.example.json` 默认 `require_tor=true`，当前运行配置也为 true。API、runner、设备解析、netcheck 和 OPSEC 显式使用严格 Tor；历史 `proxies` 即使非空也不会被严格业务请求采用。
+- `tor provision` 从本地 bundle 或固定镜像下载 Tor Expert Bundle 15.0.26，并强制校验 SHA-256。只解包 `tor/` 与 `data/` 到 `work/tor`，不会把二进制或节点数据提交到仓库。
+- 项目 SOCKS5 为 `127.0.0.1:19050`，control 为 `127.0.0.1:19051`；control 使用本地 32 字节 cookie，不开放远程 controller。
+- `transport=auto` 依次尝试 direct、WebTunnel、Snowflake、obfs4；当前网络直连和 obfs4 被阻断，WebTunnel 可完成 bootstrap。项目仍以实际 `GETINFO status/bootstrap-phase=100` 和 circuit-established 为准。
+- torrc 固定 `ExcludeExitNodes {cn},{hk},{mo},{tw}`。`tor verify` 再经 SOCKS 实际查询 GeoIP，结果保存 30 分钟；无法确认国家也按失败处理。
+- API/runner 每次请求前校验 Tor 可执行文件与 torrc 哈希、bootstrap、circuit、端口和验证 TTL。任一失败直接抛出 `TorBridgeError`，不自动回退直连或任何旧代理。
+- `work/tor` 是项目内的可迁移运行包；复制到新环境后运行 `tor start`。其中含本地 Tor 状态/cookie，必须保持 gitignore 与文件 ACL。
+- `tor status` 只显示 transport、bootstrap、出口国家、验证时间和 bundle 哈希；`tor test` 只显示国家码、出口哈希和 HTTP 状态。
+
 ## 设备配置与 000017
 
 - 新账号由 WMPF/`creds sync` 或 `account discover` 录入；系统自动写入 `device_setup_required=true`。交互终端固定进入 `sportrun device resolve --account <别名>`，非交互终端只返回下一步提示。

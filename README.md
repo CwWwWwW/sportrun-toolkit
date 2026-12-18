@@ -22,6 +22,7 @@
 - **有限设备目录解析**：WMPF 录入的新账号必须先通过选项树选择平台、品牌、系列、机型和地区/版本，只用只读 `getHome` 验证；返回 `000000` 后保存账号设备档案。
 - **多账号执行**：自动检测或指定账号，逐账号执行；程序会校验当前 PC 微信身份，拒绝跨账号错配。
 - **环境自检/重建**：`detect` / `repair` 统一检测与修复，`bootstrap` 补齐运行环境。
+- **项目自有 Tor 严格转发**：Expert Bundle、SOCKS/Control 端口、数据和配置都放在 `work/tor`；SportRun 请求只走经过 GeoIP 验证的 Tor 出口，不可用时 fail closed。
 - **隐私与安全**：配置权限收紧、日志脱敏、设备指纹一致性、审计链校验。
 
 ## 命令行结构
@@ -69,6 +70,9 @@ auto                   按当前时间自动选择晨跑/健康跑/等待窗口
 repair --yes           修复可自动处理的问题
 db init                首次创建账号主库并迁移旧数据
 creds sync             检测当前微信并录入/切换账号
+tor provision          安装并校验 Tor Expert Bundle，创建项目自有 SOCKS/Control 接口
+tor verify             验证 Tor 出口国家与出口哈希
+tor status             查看 bootstrap、出口国家和验证期限
 device resolve --account 新账号别名   完成固定设备选项解析
 run check              检查跑步时间窗
 run start              立即执行健康跑
@@ -89,6 +93,8 @@ exit                   退出
 
 `getHome` 返回 `000000` 才保存档案；`000017` 才继续下一候选，最多 4 个且间隔约 1.2 秒；`000016`、其他业务码、5xx 或非 JSON 响应立即停止。网络异常最多重试一次。该流程不调用写接口，也不根据删除本地档案推测服务端槽位已重置。
 
+网络层默认 `require_tor=true`。API、runner、设备解析、bootstrap、netcheck 与 OPSEC 通过 `tor_bridge` 统一转发：SportRun 业务请求只接受 `socks5h://127.0.0.1:19050` 的项目 Tor 接口，Tor 未 bootstrap、验证过期、文件哈希变化或出口属于 `CN/HK/MO/TW` 时直接阻断，不会回退历史代理或直连。首次运行 `sportrun tor provision`；直连 Tor 被阻断时自动尝试 WebTunnel/Snowflake/obfs4，本机当前使用 WebTunnel。迁移时保留项目 `work/tor/`，新机器执行 `sportrun tor start`。
+
 ## 常用命令
 
 | 场景 | 命令（交互界面内） |
@@ -96,6 +102,7 @@ exit                   退出
 | 环境诊断 / 修复 | `detect` / `repair --yes` |
 | 账号数据库 | `db info` / `db list` / `db show --account 别名`（默认完整，加 `--mask` 打码） |
 | 分组与迁移 | `group list/create/add/move` / `db backup` / `db export` / `db import-json` |
+| Tor 严格转发 | `tor provision` / `tor start` / `tor verify` / `tor status` / `tor test` |
 | 多账号跑步 | `multi plan --accounts all` / `multi run --accounts all --yes` |
 | 全自动 / 状态 | `auto` / `status` / `verify compare` |
 

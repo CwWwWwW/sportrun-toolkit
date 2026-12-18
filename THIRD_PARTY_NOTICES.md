@@ -30,3 +30,12 @@
 - Node.js (MIT) - https://nodejs.org/
 - Frida (wxWindows Library Licence) - https://frida.re/
 - pefile (MIT) / capstone (BSD-3-Clause) - 仅源码版重建偏移时使用
+
+Tor 转发会在用户首次执行 `tor provision` 时安装到 gitignored `work/tor/`，不随本仓库或发布包分发：
+
+- **Tor Expert Bundle 15.0.26** — The Tor Project — https://www.torproject.org/ 。
+  Tor daemon 使用 Tor License（BSD-3-Clause 风格）；bundle 同时包含 OpenSSL、libevent、zlib、
+  Lyrebird/pluggable transports 等第三方组件。其完整许可文本位于 bundle 的 `docs/` 目录。
+- 二进制下载镜像为 https://github.com/nefarius/TorSharp.Mirror ，上游仍为
+  https://dist.torproject.org/torbrowser/15.0.26/tor-expert-bundle-windows-x86_64-15.0.26.tar.gz 。
+  本项目固定并重新校验 SHA-256 `c1988c701de2f24f7d098d1d6d7f507b58f27740d097f29c246e0524d639b252`。

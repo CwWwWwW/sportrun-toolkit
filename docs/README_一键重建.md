@@ -35,7 +35,7 @@
 ## 前提条件
 
 - Windows x64、Windows 版微信 4.x（本项目实测 4.2.0.13 / WMPF 26073）；
-- 能访问 GitHub（下载 WMPFDebugger）与 nodejs.org（下载 Node）；若走不通可设置代理，脚本默认会尝试本机 Clash `127.0.0.1:7897`；
+- 能访问 GitHub（下载 WMPFDebugger）与 nodejs.org（下载 Node）；网络受限时先运行 `sportrun tor provision`，后续安装流量可使用已验证 Tor SOCKS5；
 - 杀毒软件可能拦截 Frida 注入，需自行放行；
 - 只在本人账号/自有环境使用。
 

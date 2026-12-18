@@ -310,6 +310,29 @@ COMMANDS = [
         'compat': [],
         'related': ['account', 'creds', 'api'],
     },
+    {
+        'name': 'tor',
+        'group': '诊断与维护',
+        'summary': '项目自有 Tor 严格转发、出口验证与生命周期',
+        'usage': 'sportrun tor <provision|start|stop|verify|status|test> [--json]',
+        'subs': [
+            ('provision', '安装并校验 Tor Expert Bundle，创建 work/tor 配置并启动'),
+            ('start', '启动项目 Tor，恢复并验证 SOCKS/Control 状态'),
+            ('stop', '只停止项目 work/tor 下的 tor.exe'),
+            ('verify', '建立新 circuit 并验证出口国家与出口哈希'),
+            ('status', '查看 bootstrap、出口国家、验证期限和严格模式状态'),
+            ('test', '经项目 Tor 做一次出口国家与 HTTP 连通性测试'),
+        ],
+        'options': [
+            ('--bundle 文件', 'provision 时指定已核验 Expert Bundle'),
+            ('--transport auto|direct|obfs4|webtunnel|snowflake', 'Tor 连接方式（默认 auto）'),
+            ('--socks-port 端口', '项目 Tor SOCKS5 端口（默认 19050）'),
+            ('--json', 'JSON 输出'),
+        ],
+        'examples': ['sportrun tor provision', 'sportrun tor verify', 'sportrun tor test --json'],
+        'compat': [],
+        'related': ['net', 'bootstrap', 'api'],
+    },
     # ---------------- 诊断与维护 ----------------
     {
         'name': 'status',

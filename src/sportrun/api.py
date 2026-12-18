@@ -16,6 +16,7 @@ from . import privacy
 from . import config as config_mod
 from . import device as device_mod
 from . import server_errors
+from . import tor_bridge
 
 from .paths import ROOT as BASE_DIR
 CONFIG_PATH = BASE_DIR / 'config/sportrun.json'
@@ -29,13 +30,12 @@ DEFAULTS = {
     'userid': '',
     'schoolId': 'SH001005',
     'proxies': None,
+    'require_tor': True,
     'campus': {
         'wenxiang': {'areaNo': 'SH00100501', 'latitude': '31.048057', 'longitude': '121.196976'},
         'shangchuan': {'areaNo': 'SH00100502', 'latitude': '31.280848', 'longitude': '121.656922'},
     },
 }
-LOCAL_PROXY = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
-
 try:
     REGISTRY = {e['path']: e for e in json.loads(REGISTRY_PATH.read_text(encoding='utf-8'))}
 except Exception:
@@ -115,19 +115,12 @@ class SportRunAPI:
                 kwargs['data'] = data or {}
             else:
                 kwargs['data'] = data or {}
-        cfg_proxies = self.cfg.get('proxies')
-        if isinstance(cfg_proxies, str) and cfg_proxies.strip():
-            try:
-                cfg_proxies = json.loads(cfg_proxies)
-            except Exception:
-                cfg_proxies = None
-        proxies_list = [cfg_proxies] if cfg_proxies else [None, LOCAL_PROXY]
+        proxies_list = tor_bridge.request_proxy_candidates(self.cfg, strict_tor=True)
         last = None
         for proxies in proxies_list:
             try:
                 pk = dict(kwargs)
-                if proxies:
-                    pk['proxies'] = proxies
+                pk['proxies'] = proxies
                 r = requests.request(method.upper(), url, **pk)
                 try:
                     body = r.json()

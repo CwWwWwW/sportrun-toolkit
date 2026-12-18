@@ -23,6 +23,7 @@ from . import privacy
 from . import opsec
 from . import nodeutil
 from . import server_errors
+from . import tor_bridge
 
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
 from .paths import ROOT
@@ -52,7 +53,6 @@ UA = ''
 BRAND = ''
 MODEL = ''
 DEVICE_PROFILE = None
-PROXIES = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
 HEADERS = {'Content-Type': 'application/x-www-form-urlencoded'}
 
 
@@ -61,20 +61,16 @@ class RuntimeContextError(ValueError):
 
 
 def _request(method, url, **kw):
-    """代理策略：配置了 proxies 就只走它（保证出口 IP 固定）；否则直连优先、失败再用本机 Clash。"""
+    """严格请求只走已验证的项目 Tor；不自动回落直连或外部代理。"""
     last = None
-    cfg_proxies = _CFG.get('proxies')
-    if isinstance(cfg_proxies, str):
-        try:
-            cfg_proxies = json.loads(cfg_proxies)
-        except Exception:
-            cfg_proxies = None
-    candidates = [cfg_proxies] if cfg_proxies else [None, PROXIES]
+    timeout = kw.pop('timeout', 30)
+    candidates = tor_bridge.request_proxy_candidates(_CFG, strict_tor=True)
     for proxies in candidates:
         try:
-            if proxies:
-                kw['proxies'] = proxies
-            return requests.request(method, url, timeout=kw.pop('timeout', 30), **kw)
+            request_kw = dict(kw)
+            request_kw['proxies'] = proxies
+            request_kw['timeout'] = timeout
+            return requests.request(method, url, **request_kw)
         except Exception as e:
             last = e
     raise last
