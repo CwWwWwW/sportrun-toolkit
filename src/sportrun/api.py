@@ -13,7 +13,6 @@ from pathlib import Path
 import requests
 
 from . import privacy
-from . import proxy_bridge
 from . import config as config_mod
 from . import device as device_mod
 from . import server_errors
@@ -35,6 +34,8 @@ DEFAULTS = {
         'shangchuan': {'areaNo': 'SH00100502', 'latitude': '31.280848', 'longitude': '121.656922'},
     },
 }
+LOCAL_PROXY = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
+
 try:
     REGISTRY = {e['path']: e for e in json.loads(REGISTRY_PATH.read_text(encoding='utf-8'))}
 except Exception:
@@ -114,12 +115,19 @@ class SportRunAPI:
                 kwargs['data'] = data or {}
             else:
                 kwargs['data'] = data or {}
-        proxies_list = proxy_bridge.request_proxy_candidates(self.cfg)
+        cfg_proxies = self.cfg.get('proxies')
+        if isinstance(cfg_proxies, str) and cfg_proxies.strip():
+            try:
+                cfg_proxies = json.loads(cfg_proxies)
+            except Exception:
+                cfg_proxies = None
+        proxies_list = [cfg_proxies] if cfg_proxies else [None, LOCAL_PROXY]
         last = None
         for proxies in proxies_list:
             try:
                 pk = dict(kwargs)
-                pk['proxies'] = proxies
+                if proxies:
+                    pk['proxies'] = proxies
                 r = requests.request(method.upper(), url, **pk)
                 try:
                     body = r.json()

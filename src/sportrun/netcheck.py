@@ -24,7 +24,6 @@ import requests
 from . import api as api_mod
 from . import config as config_mod
 from . import device as device_mod
-from . import proxy_bridge
 from . import server_errors
 
 IP_URLS = (
@@ -35,7 +34,15 @@ IP_URLS = (
 
 
 def _proxy_dict(cfg):
-    return proxy_bridge.normalize_proxy_mapping((cfg or {}).get('proxies'))
+    raw = cfg.get('proxies')
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except Exception:
+            return None
+    if not isinstance(raw, dict):
+        return None
+    return {str(k): str(v) for k, v in raw.items() if v}
 
 
 def _port_open(host, port):
@@ -49,7 +56,7 @@ def _port_open(host, port):
 def _proxy_port(proxies):
     if not proxies:
         return None, None
-    url = proxies.get('https') or proxies.get('http') or proxies.get('all') or ''
+    url = proxies.get('https') or proxies.get('http') or ''
     try:
         body = url.split('://', 1)[1]
         hostport = body.split('@')[-1].split('/')[0]
@@ -61,10 +68,9 @@ def _proxy_port(proxies):
 
 def _ip_hash(proxies=None):
     errors = []
-    effective_proxies = proxies if proxies is not None else proxy_bridge.DIRECT_PROXY
     for url, kind in IP_URLS:
         try:
-            r = requests.get(url, proxies=effective_proxies, timeout=15)
+            r = requests.get(url, proxies=proxies, timeout=15)
             r.raise_for_status()
             if kind == 'json':
                 ip = str(r.json().get('ip') or '').strip()
@@ -96,15 +102,8 @@ def run_test(offline=False, no_baseline=False):
     _add(results, 'device', not issues, '设备档案校验通过' if not issues else '; '.join(issues),
          brand=profile.brand, model=profile.model)
     proxies = _proxy_dict(cfg)
-    proxy_source = 'project-config' if proxies else ''
-    if not proxies:
-        endpoint = proxy_bridge.discover_clash_verge()
-        if endpoint:
-            proxies = endpoint.requests_mapping
-            proxy_source = endpoint.source
     _add(results, 'proxy_config', bool(proxies),
-         ('已启用代理（%s）' % proxy_source) if proxies else '未配置代理，也未发现 Clash Verge',
-         proxies=sorted((proxies or {}).keys()), source=proxy_source or 'direct')
+         '已配置代理' if proxies else 'proxies 未配置/为空', proxies=sorted((proxies or {}).keys()))
     if not proxies:
         return results, False
     host, port = _proxy_port(proxies)

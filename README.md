@@ -22,7 +22,6 @@
 - **有限设备目录解析**：WMPF 录入的新账号必须先通过选项树选择平台、品牌、系列、机型和地区/版本，只用只读 `getHome` 验证；返回 `000000` 后保存账号设备档案。
 - **多账号执行**：自动检测或指定账号，逐账号执行；程序会校验当前 PC 微信身份，拒绝跨账号错配。
 - **环境自检/重建**：`detect` / `repair` 统一检测与修复，`bootstrap` 补齐运行环境。
-- **Clash Verge 转发接口**：只读 Clash Verge/Mihomo 命名管道发现当前 mixed-port；项目请求统一经该接口转发，不需要再启动额外监听端口。
 - **隐私与安全**：配置权限收紧、日志脱敏、设备指纹一致性、审计链校验。
 
 ## 命令行结构
@@ -70,8 +69,6 @@ auto                   按当前时间自动选择晨跑/健康跑/等待窗口
 repair --yes           修复可自动处理的问题
 db init                首次创建账号主库并迁移旧数据
 creds sync             检测当前微信并录入/切换账号
-proxy status           查看 Clash Verge 自动发现与项目生效代理
-proxy test             经当前转发接口做一次出口测试
 device resolve --account 新账号别名   完成固定设备选项解析
 run check              检查跑步时间窗
 run start              立即执行健康跑
@@ -92,8 +89,6 @@ exit                   退出
 
 `getHome` 返回 `000000` 才保存档案；`000017` 才继续下一候选，最多 4 个且间隔约 1.2 秒；`000016`、其他业务码、5xx 或非 JSON 响应立即停止。网络异常最多重试一次。该流程不调用写接口，也不根据删除本地档案推测服务端槽位已重置。
 
-网络层通过统一的 `sportrun.proxy_bridge` 路由：`config/sportrun.json` 的显式 `proxies` 优先并保持固定出口；为空时自动读取 Clash Verge 命名管道 `\\.\pipe\verge-mihomo` 的 `mixed-port`，失败时才尝试常见本机端口与确定性直连。可用 `sportrun proxy status` 和 `sportrun proxy test` 验证。逆向证据与安全边界见 [Clash Verge 转发设计](docs/CLASH_VERGE_PROXY.md)。
-
 ## 常用命令
 
 | 场景 | 命令（交互界面内） |
@@ -101,7 +96,6 @@ exit                   退出
 | 环境诊断 / 修复 | `detect` / `repair --yes` |
 | 账号数据库 | `db info` / `db list` / `db show --account 别名`（默认完整，加 `--mask` 打码） |
 | 分组与迁移 | `group list/create/add/move` / `db backup` / `db export` / `db import-json` |
-| 代理转发 | `proxy status` / `proxy test` / `net test --offline` |
 | 多账号跑步 | `multi plan --accounts all` / `multi run --accounts all --yes` |
 | 全自动 / 状态 | `auto` / `status` / `verify compare` |
 

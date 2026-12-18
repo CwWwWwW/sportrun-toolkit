@@ -18,7 +18,6 @@ SportRun 工具链一键重建（bootstrap）
 import argparse, hashlib, json, os, re, shutil, socket, subprocess, sys, time, urllib.request, zipfile
 from pathlib import Path
 
-from . import proxy_bridge
 from .paths import ROOT as BASE
 TOOLS = BASE / 'tools'
 WORK = BASE / 'work'
@@ -29,6 +28,7 @@ ENV = dict(os.environ, PYTHONPATH=str(SRC) + os.pathsep + os.environ.get('PYTHON
            NPM_CONFIG_UPDATE_NOTIFIER='false', NPM_CONFIG_FUND='false', NPM_CONFIG_AUDIT='false')
 APPID = 'wx38e861eeabefe867'
 PY = sys.executable or 'python'
+LOCAL_PROXY = 'http://127.0.0.1:7897'
 GH_DEPS = ['pycryptodome', 'requests', 'pefile', 'capstone']
 def log(msg):
     print('[bootstrap] %s' % msg, flush=True)
@@ -181,51 +181,24 @@ def find_node():
     return None
 
 
-def _project_proxy_candidates():
-    try:
-        from . import config as config_mod
-        cfg = config_mod.load_strict()
-    except Exception:
-        cfg = {}
-    return proxy_bridge.request_proxy_candidates(cfg)
-
-
-def _urllib_opener(proxies):
-    proxy_url = next((v for v in (proxies or {}).values() if v), '')
-    return urllib.request.build_opener(
-        urllib.request.ProxyHandler(proxies if proxy_url else {})
-    ), proxy_url
-
-
-def _read_url(url, timeout=60):
-    last = None
-    for proxies in _project_proxy_candidates():
-        try:
-            opener, _proxy_url = _urllib_opener(proxies)
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-            with opener.open(req, timeout=timeout) as response:
-                return response.read()
-        except Exception as exc:
-            last = exc
-    raise last
-
-
 def download(url, out, timeout=600):
-    """通过统一转发接口下载；显式配置固定出口，自动模式优先 Clash。"""
+    """直连优先，失败自动走本机 Clash 代理。"""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    for proxies in _project_proxy_candidates():
-        proxy_url = next((v for v in (proxies or {}).values() if v), '')
-        label = proxy_bridge.redact_proxy_url(proxy_url) if proxy_url else 'direct'
+    for proxy in (None, LOCAL_PROXY):
         try:
-            opener, _proxy_url = _urllib_opener(proxies)
+            if proxy:
+                opener = urllib.request.build_opener(
+                    urllib.request.ProxyHandler({'http': proxy, 'https': proxy}))
+            else:
+                opener = urllib.request.build_opener()
             req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
             with opener.open(req, timeout=timeout) as r, open(out, 'wb') as f:
                 shutil.copyfileobj(r, f)
             log('下载成功: %s (%d bytes)' % (url, out.stat().st_size))
             return True
         except Exception as e:
-            log('下载失败(%s): %s' % (label, e))
+            log('下载失败(%s): %s' % (proxy or 'direct', e))
     return False
 
 
@@ -251,7 +224,8 @@ def _verify_node_checksum(version, name, zip_path):
     """用官方 SHASUMS256.txt 校验 Node 安装包；校验失败返回 False。"""
     url = 'https://nodejs.org/dist/%s/SHASUMS256.txt' % version
     try:
-        text = _read_url(url, timeout=60).decode('utf-8', 'replace')
+        with urllib.request.urlopen(url, timeout=60) as r:
+            text = r.read().decode('utf-8', 'replace')
         expected = None
         for line in text.splitlines():
             parts = line.split()
@@ -277,7 +251,8 @@ def ensure_node(do):
     log('尝试下载 Node.js 便携版...')
     version = None
     try:
-        idx = json.loads(_read_url('https://nodejs.org/dist/index.json', timeout=60).decode())
+        with urllib.request.urlopen('https://nodejs.org/dist/index.json', timeout=60) as r:
+            idx = json.loads(r.read().decode())
         for item in idx:
             if item.get('lts'):
                 version = item['version']
