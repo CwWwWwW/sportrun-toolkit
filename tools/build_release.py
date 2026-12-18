@@ -88,7 +88,7 @@ def assemble(version):
     if install_tasks.exists():
         shutil.copy2(install_tasks, rel / 'scripts' / 'install_tasks.ps1')
     package_docs = ('README.md', 'USAGE.md', 'CLI.md', '部署指南.md', '数据库.md', 'ACCOUNT_ARCHITECTURE.md',
-                    'ARCHITECTURE.md',
+                    'ARCHITECTURE.md', 'CLASH_VERGE_PROXY.md',
                     '接口清单.md', 'SERVER_VISIBLE.md', 'PRIVACY_AND_TRACES.md',
                     'OPSEC_MATRIX.md', '安全测试报告.md', '已知剩余风险与待办.md',
                     '程序依赖与已知问题清单.md')
@@ -139,6 +139,7 @@ def verify(rel, zpath):
                 'scripts/run_health.cmd', 'scripts/run_morning.cmd', 'scripts/install_tasks.ps1',
                 'docs/README.md', 'docs/CLI.md', 'docs/部署指南.md', 'docs/USAGE.md', 'docs/数据库.md',
                 'docs/ACCOUNT_ARCHITECTURE.md',
+                'docs/CLASH_VERGE_PROXY.md',
                 'README.txt', 'SHA256SUMS.txt', 'LICENSE',
                 'THIRD_PARTY_NOTICES.md', 'DEVICE_CATALOG_SOURCES.md']
     required.append('LICENSES/MobileModels-CC-BY-NC-SA-4.0.txt')

@@ -20,6 +20,7 @@ from datetime import datetime, date, timedelta
 import requests
 
 from . import privacy
+from . import proxy_bridge
 from . import opsec
 from . import nodeutil
 from . import server_errors
@@ -52,7 +53,6 @@ UA = ''
 BRAND = ''
 MODEL = ''
 DEVICE_PROFILE = None
-PROXIES = {'http': 'http://127.0.0.1:7897', 'https': 'http://127.0.0.1:7897'}
 HEADERS = {'Content-Type': 'application/x-www-form-urlencoded'}
 
 
@@ -61,20 +61,16 @@ class RuntimeContextError(ValueError):
 
 
 def _request(method, url, **kw):
-    """代理策略：配置了 proxies 就只走它（保证出口 IP 固定）；否则直连优先、失败再用本机 Clash。"""
+    """通过统一转发接口发送请求；显式配置固定出口，自动模式优先 Clash。"""
     last = None
-    cfg_proxies = _CFG.get('proxies')
-    if isinstance(cfg_proxies, str):
-        try:
-            cfg_proxies = json.loads(cfg_proxies)
-        except Exception:
-            cfg_proxies = None
-    candidates = [cfg_proxies] if cfg_proxies else [None, PROXIES]
+    timeout = kw.pop('timeout', 30)
+    candidates = proxy_bridge.request_proxy_candidates(_CFG)
     for proxies in candidates:
         try:
-            if proxies:
-                kw['proxies'] = proxies
-            return requests.request(method, url, timeout=kw.pop('timeout', 30), **kw)
+            request_kw = dict(kw)
+            request_kw['proxies'] = proxies
+            request_kw['timeout'] = timeout
+            return requests.request(method, url, **request_kw)
         except Exception as e:
             last = e
     raise last

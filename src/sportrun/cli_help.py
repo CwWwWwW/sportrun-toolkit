@@ -310,6 +310,20 @@ COMMANDS = [
         'compat': [],
         'related': ['account', 'creds', 'api'],
     },
+    {
+        'name': 'proxy',
+        'group': '诊断与维护',
+        'summary': 'Clash Verge 本地转发接口检测与出口测试',
+        'usage': 'sportrun proxy <status|test> [--json]',
+        'subs': [
+            ('status', '查看项目显式配置、Clash Verge 命名管道发现结果和生效代理'),
+            ('test', '经当前转发接口访问无内容 IP 测试页，只输出出口哈希'),
+        ],
+        'options': [('--json', 'JSON 输出')],
+        'examples': ['sportrun proxy status', 'sportrun proxy test --json'],
+        'compat': [],
+        'related': ['net', 'doctor', 'bootstrap'],
+    },
     # ---------------- 诊断与维护 ----------------
     {
         'name': 'status',

@@ -35,6 +35,8 @@
     │   ├── device_profiles.py       # 账号级 verified/rejected 档案持久化
     │   ├── device_resolver.py       # 只读 getHome 状态机
     │   ├── device_cli.py            # device resolve/list/show/use/catalog
+    │   ├── proxy_bridge.py          # Clash Verge 命名管道发现与统一转发适配
+    │   ├── proxy_cli.py             # proxy status/test
     │   ├── device_catalog/          # 版本化 iOS/Android/OHOS/诊断目录与来源元数据
     │   ├── wxapkg.py                # V1MMWX 解密 / 解包 / 重打包工具
     │   └── srlib.py                 # wxapkg 解析/构建库
@@ -84,7 +86,7 @@
                                                                                          │
                                                                       只读 getHome 000000 ──► verified profile
                                                         │
-    api.py  ◄── config + registry ── 签名请求 ──► go.sportoa.com /f/api/*
+    api.py  ◄── config + registry ── proxy_bridge ──► Clash mixed-port ──► go.sportoa.com /f/api/*
         ├─ runner.py：getRunLine → startRun → runPunchCard×N → stopRun（1.5km 健康跑）
         ├─ morning.py：07:00 起尝试 startRun，检测刷卡放行后完成晨跑
         └─ verify.py：getHome/getPersonaldata 核对有效次数变化
@@ -108,6 +110,7 @@
 | device_catalog.py / device_cli.py | 版本化有限目录、选项树、候选生成与账号档案命令 | 标准库 |
 | device_resolver.py | 只读 getHome 顺序验证与 000000/000017/000016 状态机 | requests |
 | device_profiles.py | 账号 extra 中 verified/rejected 档案、激活与 setup 状态 | db.py |
+| proxy_bridge.py / proxy_cli.py | 只读 Verge 命名管道发现 mixed-port，统一 requests/urllib 转发与状态测试 | 标准库 + requests |
 | wxapkg.py / srlib.py | V1MMWX 解密/打包 | pycryptodome |
 
 ## 约定
@@ -117,6 +120,7 @@
 - 小程序版本变化后按 README 的「一键重建」章节重新生成，不需要改代码。
 - 测试离线运行（CI 不触网、不访问 SportRun 服务）。
 - 新账号设备字段只来自版本化目录选项；请求前必须通过账号 setup 闸门，验证只允许只读 `getHome`，不调用写接口。
+- 所有出站 HTTP 都经过 `proxy_bridge`；显式 `proxies` 保持固定出口，自动模式读取 Clash Verge 当前 mixed-port，不开放新的监听端口。
 ## 分层与外部借鉴
 
 | 层 | 模块 | 规则 | 借鉴 |

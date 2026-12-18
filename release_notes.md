@@ -27,7 +27,13 @@
 - MobileModels 数据归属和 CC BY-NC-SA 4.0 条款见 `DEVICE_CATALOG_SOURCES.md` 与随包许可证；来源提交、哈希、过滤统计和覆盖率写入 `catalog_metadata.json`。
 
 ### 验证
-- pytest 256 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置 smoke。
+- pytest 265 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置/Clash 转发 smoke。
+
+### Clash Verge 转发接口
+- 新增 `proxy_bridge.py`：只读 `\\.\pipe\verge-mihomo` 的 `/configs` 与 `/version`，取得当前 `mixed-port`、mode、核心版本和安全端口；不读取/输出订阅、节点、controller secret。
+- 路由优先级：显式项目 `proxies`（固定出口且不静默切换）→ `SPORTRUN_PROXY_URL` → Clash Verge 命名管道自动发现 → 常见回环端口 → 确定性直连。
+- API、runner、bootstrap、设备字段解析、netcheck 与 OPSEC egress 统一使用该转发接口；`redir-port` 不会被误作 HTTP 代理，新增 `sportrun proxy status|test [--json]`。
+- 添加可注入命名管道/端口探测的离线单测；本机实测 `proxy status` 发现 Clash 2.4.2 / Mihomo v1.19.13 / `127.0.0.1:7897`，`proxy test` 经当前接口返回 HTTP 200。
 
 ### 构建
 - 版本：v0.6.0；

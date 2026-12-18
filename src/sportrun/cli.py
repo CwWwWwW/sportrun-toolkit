@@ -39,7 +39,7 @@ MODULES = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verif
            'account': 'accounts', 'group': 'groups', 'doctor': 'doctor',
            'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
            'multi': 'multirun', 'repair': 'repair', 'detect': 'repair', 'net': 'netcheck',
-           'device': 'device_cli'}
+           'device': 'device_cli', 'proxy': 'proxy_cli'}
 SPECIAL = {'shell', 'flows', 'stages', 'auto', 'init', 'status', 'guide'}
 
 
@@ -278,7 +278,8 @@ def dispatch(argv, startup=True):
     read_only_subs = {'db': {'info', 'list', 'show', 'verify', 'query'},
                       'account': {'list', 'show'},
                       'group': {'list', 'show'},
-                      'device': {'list', 'show', 'catalog'}}
+                      'device': {'list', 'show', 'catalog'},
+                      'proxy': {'status'}}
     subcmd = rest[0] if rest and not rest[0].startswith('-') else ''
     read_only = cmd.lstrip('-') in ('detect', 'help', 'flows', 'guide', 'version', 'status', 'doctor')
     read_only = read_only or subcmd in read_only_subs.get(cmd, set())

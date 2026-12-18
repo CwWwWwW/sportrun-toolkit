@@ -160,6 +160,20 @@ sportrun multi run --group my-group --yes
 - 读命令（db list/show/info/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开旧 schema 会执行一次性 v3 迁移（迁移前备份）。
 -
 
+## Clash Verge 本地转发
+
+```text
+sportrun proxy status --json
+sportrun proxy test --json
+```
+
+- `config/sportrun.json` 的 `proxies` 非空时优先且独占使用，以保持固定出口 IP；格式仍是 `requests` 兼容的 `http/https` 映射。
+- `proxies` 为空或字符串 `null` 时，先看 `SPORTRUN_PROXY_URL`；否则通过 `\\.\pipe\verge-mihomo` 只读 `GET /configs`，优先使用 `mixed-port`，其次 HTTP port 或 SOCKS port。
+- `SPORTRUN_CLASH_PIPE` 可覆盖管道名；`SPORTRUN_PROXY_AUTO=0` 可关闭 Clash 自动发现。
+- `redir-port` 是透明重定向端口，不会被当作 HTTP 代理。Clash 的 `mode=rule` 和节点选择由用户现有 Clash 配置决定，项目不改写。
+- API、runner、bootstrap、设备字段验证、netcheck 和 OPSEC egress 已统一使用这个接口。自动模式优先 Clash，必要时使用空字符串代理映射执行确定性直连，避免系统代理造成意外路由。
+- `proxy status` 不输出订阅 URL、controller secret、节点或代理凭据；`proxy test` 只报告出口 IP 哈希。
+
 ## 设备配置与 000017
 
 - 新账号由 WMPF/`creds sync` 或 `account discover` 录入；系统自动写入 `device_setup_required=true`。交互终端固定进入 `sportrun device resolve --account <别名>`，非交互终端只返回下一步提示。

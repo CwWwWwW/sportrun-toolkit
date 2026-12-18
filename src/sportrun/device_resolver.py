@@ -3,11 +3,11 @@
 """Read-only getHome verification for catalog-derived device candidates."""
 from __future__ import annotations
 
-import json
 import time
 
 from . import api as api_mod
 from . import device_profiles
+from . import proxy_bridge
 
 
 MAX_CANDIDATES = 4
@@ -30,19 +30,6 @@ def build_get_home_payload(cfg: dict, account: dict, candidate) -> dict:
     return data
 
 
-def _proxy_dict(cfg: dict):
-    raw = cfg.get('proxies')
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except Exception:
-            return None
-    if not isinstance(raw, dict):
-        return None
-    values = {str(k): str(v) for k, v in raw.items() if v}
-    return values or None
-
-
 def default_transport(cfg: dict, data: dict, candidate, timeout: int = 30) -> dict:
     """Perform one read-only HTTP POST. No bearer token or credential is logged."""
     import requests
@@ -55,10 +42,8 @@ def default_transport(cfg: dict, data: dict, candidate, timeout: int = 30) -> di
         },
         'data': data,
         'timeout': timeout,
+        'proxies': proxy_bridge.primary_request_proxies(cfg),
     }
-    proxies = _proxy_dict(cfg)
-    if proxies:
-        kwargs['proxies'] = proxies
     try:
         response = requests.request('POST', base + '/f/api/getHome', **kwargs)
     except Exception as exc:
