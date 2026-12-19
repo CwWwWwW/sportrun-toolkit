@@ -25,6 +25,8 @@ def test_cli_morning_help_returns_fast(monkeypatch, capsys):
 
 
 def test_cli_morning_unknown_arg(monkeypatch, capsys):
+    from sportrun import proxy_bridge
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     monkeypatch.setattr(sys, 'argv', ['sportrun'])
     code = cli.main(['morning', '--bogus'])
     err = capsys.readouterr().err
@@ -34,12 +36,14 @@ def test_cli_morning_unknown_arg(monkeypatch, capsys):
 
 def test_cli_trace_maps_to_opsec_trace(monkeypatch):
     captured = {}
+    from sportrun import proxy_bridge
 
     def fake_main(argv=None):
         captured['argv'] = list(sys.argv)
         return 0
 
     monkeypatch.setattr(opsec, 'main', fake_main)
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     code = cli.main(['trace'])
     assert code == 0
     assert '--trace' in captured['argv']
@@ -87,14 +91,18 @@ def test_cli_argparse_missing_arg_is_friendly(capsys):
     assert 'help db' in err
 
 
-def test_cli_argparse_invalid_choice_is_friendly(capsys):
+def test_cli_argparse_invalid_choice_is_friendly(monkeypatch, capsys):
+    from sportrun import proxy_bridge
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     assert cli.main(['multi', '--task', 'bogus']) == 2
     err = capsys.readouterr().err
     assert '参数 --task 取值无效' in err and '可选' in err
     assert 'python.exe' not in err and 'usage:' not in err
 
 
-def test_cli_argparse_unknown_flag_is_friendly(capsys):
+def test_cli_argparse_unknown_flag_is_friendly(monkeypatch, capsys):
+    from sportrun import proxy_bridge
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     assert cli.main(['status', '--bogus']) == 2
     err = capsys.readouterr().err
     assert '未知参数: --bogus' in err
@@ -112,6 +120,7 @@ def test_keys_help_and_unknown_arg(capsys):
 
 def test_cli_canonical_subcommands_map_to_flags(monkeypatch):
     from sportrun import runner
+    from sportrun import proxy_bridge
     captured = {}
 
     def fake_main(argv=None):
@@ -119,6 +128,7 @@ def test_cli_canonical_subcommands_map_to_flags(monkeypatch):
         return 0
 
     monkeypatch.setattr(runner, 'main', fake_main)
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     monkeypatch.setattr('sportrun.db.startup_check', lambda apply=True: {'warnings': []})
     cases = {
         ('run', 'check'): ['run', '--check'],
@@ -203,6 +213,8 @@ def test_cli_two_level_help(capsys):
 
 def test_interactive_argparse_errors_are_friendly(monkeypatch, capsys):
     from sportrun import shell
+    from sportrun import proxy_bridge
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     it = iter(['db delete', 'multi --task bogus', 'exit'])
 
     def fake_input(prompt=''):

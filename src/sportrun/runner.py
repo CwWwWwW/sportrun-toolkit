@@ -17,13 +17,11 @@ import argparse, atexit, hashlib, json, math, os, random, socket, subprocess, sy
 from pathlib import Path
 from datetime import datetime, date, timedelta
 
-import requests
-
 from . import privacy
 from . import opsec
 from . import nodeutil
+from . import proxy_bridge
 from . import server_errors
-from . import tor_bridge
 
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
 from .paths import ROOT
@@ -61,19 +59,9 @@ class RuntimeContextError(ValueError):
 
 
 def _request(method, url, **kw):
-    """严格请求只走已验证的项目 Tor；不自动回落直连或外部代理。"""
-    last = None
+    """Strict business request through the verified loopback binding only."""
     timeout = kw.pop('timeout', 30)
-    candidates = tor_bridge.request_proxy_candidates(_CFG, strict_tor=True)
-    for proxies in candidates:
-        try:
-            request_kw = dict(kw)
-            request_kw['proxies'] = proxies
-            request_kw['timeout'] = timeout
-            return requests.request(method, url, **request_kw)
-        except Exception as e:
-            last = e
-    raise last
+    return proxy_bridge.request(method, url, scope='business', timeout=timeout, **kw)
 
 
 def _build_campus(cfg):

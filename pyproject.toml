@@ -13,7 +13,6 @@ authors = [{ name = "sportrun-toolkit contributors" }]
 dependencies = [
   "requests>=2.31",
   "pycryptodome>=3.20",
-  "PySocks>=1.7.1",
 ]
 
 [project.optional-dependencies]

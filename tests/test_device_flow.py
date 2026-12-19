@@ -1,8 +1,9 @@
 import json
+import time
 
 import pytest
 
-from sportrun import accounts, cli, config, credentials, db, device, device_catalog, device_cli, device_profiles
+from sportrun import accounts, cli, config, credentials, db, device, device_catalog, device_cli, device_profiles, proxy_bridge
 
 
 def _setup_account(tmp_path, monkeypatch):
@@ -91,7 +92,8 @@ def test_android_small_variant_set_offers_ordered_catalog_verification():
     assert {'25113PN0EC', '25113PN0EG', '25113PN0EI'} <= models
 
 
-def test_device_cli_has_no_manual_brand_model_arguments(capsys):
+def test_device_cli_has_no_manual_brand_model_arguments(monkeypatch, capsys):
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'provisional'})
     code = cli.main(['device', 'resolve', '--account', 'acct', '--brand', 'Xiaomi'])
     err = capsys.readouterr().err
     assert code == 2
@@ -108,6 +110,7 @@ def test_noninteractive_resolve_returns_next_action(tmp_path, monkeypatch):
 
 
 def test_noninteractive_resolve_cli_emits_json(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'provisional'})
     openid, _cfg_path, _cfg = _setup_account(tmp_path, monkeypatch)
     device_profiles.mark_setup_required(openid, True, 'wmpf-account-ingest')
     assert device_cli.main(['resolve', '--account', 'acct', '--non-interactive']) == 2
@@ -183,6 +186,31 @@ def test_existing_profile_can_be_reused_or_grant_readonly_verification_of_anothe
     assert device_profiles.count_verified(openid) == 2
 
 
+def test_reusing_existing_profile_does_not_promote_unverified_network_binding(tmp_path, monkeypatch):
+    openid, _cfg_path, _cfg = _setup_account(tmp_path, monkeypatch)
+    catalog = device_catalog.load_catalog()
+    entry = next(e for e in catalog.entries if e.native_model == '25113PN0EC')
+    device_profiles.save_verified_profile(openid, _catalog_candidate(entry, 'android'))
+    now = time.time()
+    monkeypatch.setattr(proxy_bridge, 'BINDING_PATH', tmp_path / 'proxy_binding.json')
+    monkeypatch.setattr(proxy_bridge, '_now', lambda: now)
+    proxy_bridge._write_record({
+        'version': 1, 'state': 'provisional', 'port': 7897,
+        'verified_at': now, 'expires_at': now + proxy_bridge.LEASE_SECONDS,
+        'direct_egress_hash': 'aaaaaaaaaaaaaaaa',
+        'proxy_egress_hash': 'bbbbbbbbbbbbbbbb',
+        'service_retcode': '000017',
+    })
+
+    result, code = device_cli.resolve_account_device(
+        'acct', interactive=True, is_tty=True,
+        input_fn=lambda _prompt: '1', output_fn=lambda _text: None,
+    )
+
+    assert code == 0 and result['tested_candidates'] == []
+    assert proxy_bridge.summary()['status'] == 'provisional'
+
+
 def test_wmpf_sync_marks_only_new_account_setup_required(tmp_path, monkeypatch):
     openid, cfg_path, _cfg = _setup_account(tmp_path, monkeypatch)
     accounts_path = tmp_path / 'config' / 'accounts.json'
@@ -219,6 +247,7 @@ def test_other_new_account_registration_paths_enter_the_same_setup_gate(tmp_path
 
 
 def test_business_command_guard_blocks_until_device_resolved(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     openid, cfg_path, cfg = _setup_account(tmp_path, monkeypatch)
     device_profiles.mark_setup_required(openid, True, 'wmpf-account-ingest')
     monkeypatch.setattr(config, 'CONFIG_PATH', cfg_path)
@@ -230,6 +259,7 @@ def test_business_command_guard_blocks_until_device_resolved(tmp_path, monkeypat
 
 
 def test_business_guard_fails_closed_when_account_device_state_is_corrupt(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(proxy_bridge, 'require_scope', lambda *_a, **_kw: {'state': 'active'})
     openid, cfg_path, _cfg = _setup_account(tmp_path, monkeypatch)
     db.set_account(openid, {'extra': '{not-json'})
     monkeypatch.setattr(config, 'CONFIG_PATH', cfg_path)

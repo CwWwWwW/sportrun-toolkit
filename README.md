@@ -22,7 +22,7 @@
 - **有限设备目录解析**：WMPF 录入的新账号必须先通过选项树选择平台、品牌、系列、机型和地区/版本，只用只读 `getHome` 验证；返回 `000000` 后保存账号设备档案。
 - **多账号执行**：自动检测或指定账号，逐账号执行；程序会校验当前 PC 微信身份，拒绝跨账号错配。
 - **环境自检/重建**：`detect` / `repair` 统一检测与修复，`bootstrap` 补齐运行环境。
-- **项目自有 Tor 严格转发**：Expert Bundle、SOCKS/Control 端口、数据和配置都放在 `work/tor`；SportRun 请求只走经过 GeoIP 验证的 Tor 出口，不可用时 fail closed。
+- **本机端口网络门禁**：用户只输入 `127.0.0.1:<端口>`，项目固定经该 HTTP/mixed 代理发送请求；出口或服务验证失败、端口停止、租约过期时 fail closed。
 - **隐私与安全**：配置权限收紧、日志脱敏、设备指纹一致性、审计链校验。
 
 ## 命令行结构
@@ -65,17 +65,16 @@ sportrun
 进入交互界面后，直接输入命令（**不需要再写 sportrun**）：
 
 ```text
-detect                 检测环境；有失败项运行 repair
-auto                   按当前时间自动选择晨跑/健康跑/等待窗口
-repair --yes           修复可自动处理的问题
+proxy setup            输入本机代理端口并进入固定验证流程
+proxy status           查看 30 分钟验证租约和可用范围
 db init                首次创建账号主库并迁移旧数据
 creds sync             检测当前微信并录入/切换账号
-tor provision          安装并校验 Tor Expert Bundle，创建项目自有 SOCKS/Control 接口
-tor verify             验证 Tor 出口国家与出口哈希
-tor status             查看 bootstrap、出口国家和验证期限
 device resolve --account 新账号别名   完成固定设备选项解析
+detect                 检测环境；有失败项运行 repair
 run check              检查跑步时间窗
 run start              立即执行健康跑
+auto                   按当前时间自动选择晨跑/健康跑/等待窗口
+repair --yes           修复可自动处理的问题
 help                   查看命令列表（help <命令> 看详情）
 flows                  查看首次使用/重建/换号/多账号/迁移流程
 exit                   退出
@@ -93,7 +92,9 @@ exit                   退出
 
 `getHome` 返回 `000000` 才保存档案；`000017` 才继续下一候选，最多 4 个且间隔约 1.2 秒；`000016`、其他业务码、5xx 或非 JSON 响应立即停止。网络异常最多重试一次。该流程不调用写接口，也不根据删除本地档案推测服务端槽位已重置。
 
-网络层默认 `require_tor=true`。API、runner、设备解析、bootstrap、netcheck 与 OPSEC 通过 `tor_bridge` 统一转发：SportRun 业务请求只接受 `socks5h://127.0.0.1:19050` 的项目 Tor 接口，Tor 未 bootstrap、验证过期、文件哈希变化或出口属于 `CN/HK/MO/TW` 时直接阻断，不会回退历史代理或直连。首次运行 `sportrun tor provision`；直连 Tor 被阻断时自动尝试 WebTunnel/Snowflake/obfs4，本机当前使用 WebTunnel。迁移时保留项目 `work/tor/`，新机器执行 `sportrun tor start`。
+固定流程为 `sportrun proxy setup` → WMPF/`creds sync` → `sportrun device resolve` → 正常业务。端口检查只接受 `127.0.0.1` 上的 1–65535 数字端口，必须提供 HTTP 与 HTTPS `CONNECT`；项目不扫描端口、不操作 Clash、不切代理组，也不读取配置或环境变量中的代理。已有设备档案时，端口检查会经该会话调用只读 `getHome`；新账号通过端口检查后只获得设备候选的只读 `getHome` 权限，设备验证返回 `000000` 后才升级为正常业务权限。30 分钟租约过期、端口停止、出口变化或状态损坏都会阻断，要求重新运行 `sportrun proxy setup` 或 `sportrun proxy test`。
+
+项目只能保证请求固定交给本机回环端口，并要求该端口能通过出口检查并访问 `getHome`；上游代理软件内部的节点规则、域名分流和节点选择仍由用户配置决定。项目不会读取或修改代理软件的规则与代理组。
 
 ## 常用命令
 
@@ -102,7 +103,7 @@ exit                   退出
 | 环境诊断 / 修复 | `detect` / `repair --yes` |
 | 账号数据库 | `db info` / `db list` / `db show --account 别名`（默认完整，加 `--mask` 打码） |
 | 分组与迁移 | `group list/create/add/move` / `db backup` / `db export` / `db import-json` |
-| Tor 严格转发 | `tor provision` / `tor start` / `tor verify` / `tor status` / `tor test` |
+| 本机代理门禁 | `proxy setup` / `proxy test` / `proxy status` |
 | 多账号跑步 | `multi plan --accounts all` / `multi run --accounts all --yes` |
 | 全自动 / 状态 | `auto` / `status` / `verify compare` |
 

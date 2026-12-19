@@ -10,13 +10,11 @@ SportRun API 工具包（安全测试用）
 import argparse, copy, hashlib, json, sys, time
 from pathlib import Path
 
-import requests
-
 from . import privacy
 from . import config as config_mod
 from . import device as device_mod
+from . import proxy_bridge
 from . import server_errors
-from . import tor_bridge
 
 from .paths import ROOT as BASE_DIR
 CONFIG_PATH = BASE_DIR / 'config/sportrun.json'
@@ -29,8 +27,6 @@ DEFAULTS = {
     'openid': '',
     'userid': '',
     'schoolId': 'SH001005',
-    'proxies': None,
-    'require_tor': True,
     'campus': {
         'wenxiang': {'areaNo': 'SH00100501', 'latitude': '31.048057', 'longitude': '121.196976'},
         'shangchuan': {'areaNo': 'SH00100502', 'latitude': '31.280848', 'longitude': '121.656922'},
@@ -115,22 +111,21 @@ class SportRunAPI:
                 kwargs['data'] = data or {}
             else:
                 kwargs['data'] = data or {}
-        proxies_list = tor_bridge.request_proxy_candidates(self.cfg, strict_tor=True)
-        last = None
-        for proxies in proxies_list:
-            try:
-                pk = dict(kwargs)
-                pk['proxies'] = proxies
-                r = requests.request(method.upper(), url, **pk)
-                try:
-                    body = r.json()
-                except Exception:
-                    body = {'raw': r.text[:500], 'http': r.status_code}
-                self.log.append({'path': path, 'http': r.status_code, 'request': data or query, 'response': body})
-                return body
-            except Exception as e:
-                last = e
-        return {'error': str(last)}
+        try:
+            response = proxy_bridge.request(
+                method.upper(), url, scope='business', **kwargs
+            )
+        except proxy_bridge.ProxyGateError:
+            raise
+        except Exception as exc:
+            return {'error': str(exc)}
+        try:
+            body = response.json()
+        except Exception:
+            body = {'raw': response.text[:500], 'http': response.status_code}
+        self.log.append({'path': path, 'http': response.status_code,
+                         'request': data or query, 'response': body})
+        return body
 
     # ---------------- 注册表驱动 ----------------
     def find(self, name):

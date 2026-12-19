@@ -39,7 +39,7 @@ MODULES = {'api': 'api', 'run': 'runner', 'morning': 'morning', 'verify': 'verif
            'account': 'accounts', 'group': 'groups', 'doctor': 'doctor',
            'privacy': 'privacy', 'opsec': 'opsec', 'trace': 'opsec', 'db': 'db',
            'multi': 'multirun', 'repair': 'repair', 'detect': 'repair', 'net': 'netcheck',
-           'device': 'device_cli', 'tor': 'tor_cli'}
+           'device': 'device_cli', 'proxy': 'proxy_cli'}
 SPECIAL = {'shell', 'flows', 'stages', 'auto', 'init', 'status', 'guide'}
 
 
@@ -205,6 +205,66 @@ def _usage_error(command, message):
     return 2
 
 
+def _requires_business_gate(cmd: str, rest: list[str]) -> bool:
+    """Return True for commands that may perform normal project networking."""
+    if cmd.startswith('-'):
+        return True
+    if cmd in ('run', 'morning', 'verify', 'auto', 'status'):
+        return not (cmd == 'status' and '--offline' in rest)
+    if cmd == 'api':
+        return '--registry' not in rest
+    if cmd == 'net':
+        return '--offline' not in rest
+    if cmd == 'multi':
+        # normalize_argv turns the canonical `multi plan` into --dry-run. A
+        # value such as `--accounts plan` must never look like the subcommand.
+        return '--dry-run' not in rest
+    if cmd == 'trace':
+        return True
+    if cmd == 'opsec':
+        return '--trace' in rest or '--egress' in rest
+    return False
+
+
+def _emit_gate_failure(exc, rest: list[str]) -> int:
+    result = {'status': exc.status, 'reason': exc.reason, 'next_action': exc.next_action}
+    if not sys.stdin.isatty() or '--json' in rest:
+        print(json.dumps(result, ensure_ascii=False))
+    print('[proxy] %s' % exc, file=sys.stderr)
+    print('[proxy] 下一步: %s' % exc.next_action, file=sys.stderr)
+    return 2
+
+
+def _check_device_gate() -> int | None:
+    """Keep the existing fixed device-resolution gate fail closed."""
+    from . import config as _cfgmod, db as _dbmod, device as _devmod
+    try:
+        cfg = _cfgmod.load_strict()
+    except Exception:
+        # Let the command itself report a malformed configuration.
+        return None
+    openid = str((cfg or {}).get('openid') or '')
+    if not openid or not _dbmod.MASTER_PATH.exists():
+        return None
+    try:
+        row = _dbmod.get_account(openid)
+        required = bool(row and _devmod.is_device_setup_required(row))
+    except Exception as exc:
+        print('[device] 无法确认账号设备状态，已拒绝业务命令: %s' % exc, file=sys.stderr)
+        return 2
+    if not required:
+        return None
+    alias = row.get('alias') or row.get('userid') or openid[-6:]
+    if not sys.stdin.isatty():
+        print(json.dumps({
+            'status': 'needs_device_resolution',
+            'next_action': 'sportrun device resolve --account %s' % alias,
+        }, ensure_ascii=False))
+    print('[device] 账号尚未完成设备选项解析，已阻止业务命令。', file=sys.stderr)
+    print('[device] 请先运行: sportrun device resolve --account %s' % alias, file=sys.stderr)
+    return 2
+
+
 def dispatch(argv, startup=True):
     """执行一条命令；交互界面和外部一次性调用共用。
 
@@ -279,7 +339,7 @@ def dispatch(argv, startup=True):
                       'account': {'list', 'show'},
                       'group': {'list', 'show'},
                       'device': {'list', 'show', 'catalog'},
-                      'tor': {'status'}}
+                      'proxy': {'setup', 'test', 'status'}}
     subcmd = rest[0] if rest and not rest[0].startswith('-') else ''
     read_only = cmd.lstrip('-') in ('detect', 'help', 'flows', 'guide', 'version', 'status', 'doctor')
     read_only = read_only or subcmd in read_only_subs.get(cmd, set())
@@ -300,34 +360,20 @@ def dispatch(argv, startup=True):
             sys.modules['sportrun.runner'].reload_config()
         except Exception:
             pass
-    # 新流程：账号经 WMPF 录入但尚未完成设备选项解析时，统一阻止业务命令。
-    business_cmd = 'auto' if cmd.startswith('-') else cmd
-    if business_cmd in ('run', 'morning', 'multi', 'verify', 'api', 'net', 'auto', 'status'):
-        if not (business_cmd == 'api' and '--registry' in rest):
-            from . import config as _cfgmod, db as _dbmod, device as _devmod
-            try:
-                _cfg = _cfgmod.load_strict()
-            except Exception:
-                # 让各命令自己的严格配置错误路径给出完整提示。
-                _cfg = None
-            _openid = str((_cfg or {}).get('openid') or '')
-            if _openid and _dbmod.MASTER_PATH.exists():
-                try:
-                    _row = _dbmod.get_account(_openid)
-                    required = bool(_row and _devmod.is_device_setup_required(_row))
-                except Exception as exc:
-                    print('[device] 无法确认账号设备状态，已拒绝业务命令: %s' % exc, file=sys.stderr)
-                    return 2
-                if required:
-                    alias = _row.get('alias') or _row.get('userid') or _openid[-6:]
-                    if not sys.stdin.isatty():
-                        print(json.dumps({
-                            'status': 'needs_device_resolution',
-                            'next_action': 'sportrun device resolve --account %s' % alias,
-                        }, ensure_ascii=False))
-                    print('[device] 账号尚未完成设备选项解析，已阻止业务命令。', file=sys.stderr)
-                    print('[device] 请先运行: sportrun device resolve --account %s' % alias, file=sys.stderr)
-                    return 2
+    # Fixed order: proxy port lease first, then device identity/profile.
+    from . import proxy_bridge
+    proxy_bridge.begin_command()
+    business_gate = _requires_business_gate(cmd, rest)
+    device_probe = cmd == 'device' and bool(rest) and rest[0] == 'resolve'
+    if business_gate or device_probe:
+        try:
+            proxy_bridge.require_scope('business' if business_gate else 'device')
+        except proxy_bridge.ProxyGateError as exc:
+            return _emit_gate_failure(exc, rest)
+    if business_gate:
+        denied = _check_device_gate()
+        if denied is not None:
+            return denied
     if cmd == 'shell':
         from . import shell
         return shell.main(rest, startup=False)

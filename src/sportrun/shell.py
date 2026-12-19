@@ -145,9 +145,17 @@ def main(argv=None, startup=True):
             active = next((r for r in db.list_accounts('master') if r.get('active')), None)
             if active and device.is_device_setup_required(active) and sys.stdin.isatty():
                 alias = active.get('alias') or active.get('openid')
-                print('[device] 当前账号尚未完成设备选项解析，固定进入解析流程。')
-                from . import device_cli
-                device_cli.main(['resolve', '--account', alias])
+                try:
+                    from . import proxy_bridge
+                    proxy_bridge.begin_command()
+                    proxy_bridge.require_scope('device')
+                except Exception as exc:
+                    print('[proxy] 当前账号要先通过本机端口门禁: %s' % exc)
+                    print('[proxy] 请运行: sportrun proxy setup')
+                else:
+                    print('[device] 当前账号尚未完成设备选项解析，固定进入解析流程。')
+                    from . import device_cli
+                    device_cli.main(['resolve', '--account', alias])
         except Exception as e:
             print('[device] 设备解析入口失败: %s' % e, file=sys.stderr)
     _banner()

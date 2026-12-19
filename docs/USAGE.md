@@ -160,24 +160,20 @@ sportrun multi run --group my-group --yes
 - 读命令（db list/show/info/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开旧 schema 会执行一次性 v3 迁移（迁移前备份）。
 -
 
-## 项目自有 Tor 严格转发
+## 本机代理端口门禁
 
 ```text
-sportrun tor provision --json
-sportrun tor start --json
-sportrun tor verify --json
-sportrun tor status --json
-sportrun tor test --json
+sportrun proxy setup --json
+sportrun proxy test --json
+sportrun proxy status --json
 ```
 
-- `config/sportrun.example.json` 默认 `require_tor=true`，当前运行配置也为 true。API、runner、设备解析、netcheck 和 OPSEC 显式使用严格 Tor；历史 `proxies` 即使非空也不会被严格业务请求采用。
-- `tor provision` 从本地 bundle 或固定镜像下载 Tor Expert Bundle 15.0.26，并强制校验 SHA-256。只解包 `tor/` 与 `data/` 到 `work/tor`，不会把二进制或节点数据提交到仓库。
-- 项目 SOCKS5 为 `127.0.0.1:19050`，control 为 `127.0.0.1:19051`；control 使用本地 32 字节 cookie，不开放远程 controller。
-- `transport=auto` 依次尝试 direct、WebTunnel、Snowflake、obfs4；当前网络直连和 obfs4 被阻断，WebTunnel 可完成 bootstrap。项目仍以实际 `GETINFO status/bootstrap-phase=100` 和 circuit-established 为准。
-- torrc 固定 `ExcludeExitNodes {cn},{hk},{mo},{tw}`。`tor verify` 再经 SOCKS 实际查询 GeoIP，结果保存 30 分钟；无法确认国家也按失败处理。
-- API/runner 每次请求前校验 Tor 可执行文件与 torrc 哈希、bootstrap、circuit、端口和验证 TTL。任一失败直接抛出 `TorBridgeError`，不自动回退直连或任何旧代理。
-- `work/tor` 是项目内的可迁移运行包；复制到新环境后运行 `tor start`。其中含本地 Tor 状态/cookie，必须保持 gitignore 与文件 ACL。
-- `tor status` 只显示 transport、bootstrap、出口国家、验证时间和 bundle 哈希；`tor test` 只显示国家码、出口哈希和 HTTP 状态。
+- `proxy setup` 只接收 `127.0.0.1` 上的数字端口，可交互输入，也可显式传入 `--port`。它不扫描端口、不读取旧配置、不切换代理组，也不接收 URL 或凭据。
+- 项目使用固定 HTTP/HTTPS 代理路径并关闭环境代理影响；必须分别经端口和普通路径访问同一出口服务，两个指纹不同才通过。已有已验证设备时再经该会话调用只读 `getHome`；`000000` 才能升级为正常业务绑定。
+- 新账号没有已验证设备时，端口检查只产生临时设备权限；原 `device resolve` 目录候选返回 `000000` 后，才同时完成设备解析和业务网络验证。临时权限不能运行跑步、上传或其他业务命令。
+- 验证状态在 gitignored `work/proxy_binding.json`，保存端口、时间、出口指纹和服务结果，不保存原始 IP、openid/userid 或签名。租约 30 分钟，不自动续期；每次命令前复核，端口停止、出口变化或状态损坏均阻断。
+- 失败时不提供直连、配置代理或环境代理回退。重新启动、过期或失败后运行 `sportrun proxy test`；更换端口运行 `sportrun proxy setup --port 新端口`。
+- 项目证明请求进入指定回环端口且该链路可访问出口检查与 `getHome`；上游代理软件的节点、域名规则和代理组由用户自行保证，项目不读取或修改这些配置。
 
 ## 设备配置与 000017
 

@@ -17,8 +17,8 @@ SportRun 工具链一键重建（bootstrap）
 """
 import argparse, hashlib, json, os, re, shutil, socket, subprocess, sys, time, urllib.request, zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from . import tor_bridge
 from .paths import ROOT as BASE
 TOOLS = BASE / 'tools'
 WORK = BASE / 'work'
@@ -181,52 +181,47 @@ def find_node():
     return None
 
 
-def _project_proxy_candidates():
-    try:
-        from . import config as config_mod
-        cfg = config_mod.load_strict()
-    except Exception:
-        cfg = {}
-    return tor_bridge.request_proxy_candidates(cfg, strict_tor=False)
+_RESOURCE_HOSTS = {'nodejs.org', 'codeload.github.com', 'github.com'}
 
 
-def _urllib_opener(proxies):
-    proxy_url = next((v for v in (proxies or {}).values() if v), '')
+def _require_resource_url(url):
+    parts = urlsplit(str(url or ''))
+    if parts.scheme != 'https' or (parts.hostname or '').lower() not in _RESOURCE_HOSTS:
+        raise ValueError('资源下载器只允许固定的 HTTPS 安装来源')
+    return str(url)
+
+
+class _ResourceRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return super().redirect_request(req, fp, code, msg, headers, _require_resource_url(newurl))
+
+
+def _resource_opener():
+    """Isolated asset downloader; business proxy binding never reads from it."""
     return urllib.request.build_opener(
-        urllib.request.ProxyHandler(proxies if proxy_url else {})
-    ), proxy_url
+        urllib.request.ProxyHandler({}), _ResourceRedirectHandler()
+    )
 
 
 def _read_url(url, timeout=60):
-    last = None
-    for proxies in _project_proxy_candidates():
-        try:
-            opener, _proxy_url = _urllib_opener(proxies)
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-            with opener.open(req, timeout=timeout) as response:
-                return response.read()
-        except Exception as exc:
-            last = exc
-    raise last
+    req = urllib.request.Request(_require_resource_url(url), headers={'User-Agent': 'Mozilla/5.0'})
+    with _resource_opener().open(req, timeout=timeout) as response:
+        return response.read()
 
 
 def download(url, out, timeout=600):
-    """非严格安装下载：显式兼容代理或已运行 Tor；否则确定性直连。"""
+    """Download a pinned installation asset outside the business gate."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    for proxies in _project_proxy_candidates():
-        proxy_url = next((v for v in (proxies or {}).values() if v), '')
-        label = 'tor/proxy' if proxy_url else 'direct'
-        try:
-            opener, _proxy_url = _urllib_opener(proxies)
-            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-            with opener.open(req, timeout=timeout) as r, open(out, 'wb') as f:
-                shutil.copyfileobj(r, f)
-            log('下载成功: %s (%d bytes)' % (url, out.stat().st_size))
-            return True
-        except Exception as e:
-            log('下载失败(%s): %s' % (label, e))
-    return False
+    try:
+        req = urllib.request.Request(_require_resource_url(url), headers={'User-Agent': 'Mozilla/5.0'})
+        with _resource_opener().open(req, timeout=timeout) as response, open(out, 'wb') as stream:
+            shutil.copyfileobj(response, stream)
+        log('下载成功: %s (%d bytes)' % (url, out.stat().st_size))
+        return True
+    except Exception as exc:
+        log('下载失败: %s' % exc)
+        return False
 
 
 

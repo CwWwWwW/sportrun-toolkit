@@ -96,12 +96,11 @@ COMMANDS = [
     {
         'name': 'net',
         'group': '诊断与维护',
-        'summary': '代理/网络自动测试（只读 getHome）',
-        'usage': 'sportrun net test [--offline] [--no-baseline] [--json]',
+        'summary': '复核本机端口门禁（只读 getHome）',
+        'usage': 'sportrun net test [--offline] [--json]',
         'subs': [('test', '执行自动测试')],
         'options': [
-            ('--offline', '只检查配置和本地代理端口，不联网'),
-            ('--no-baseline', '不查询直连出口，只检查代理出口'),
+            ('--offline', '只查看本地绑定状态，不联网'),
             ('--json', 'JSON 输出'),
         ],
         'examples': ['sportrun net test', 'sportrun net test --offline'],
@@ -311,27 +310,22 @@ COMMANDS = [
         'related': ['account', 'creds', 'api'],
     },
     {
-        'name': 'tor',
+        'name': 'proxy',
         'group': '诊断与维护',
-        'summary': '项目自有 Tor 严格转发、出口验证与生命周期',
-        'usage': 'sportrun tor <provision|start|stop|verify|status|test> [--json]',
+        'summary': '固定用户提供的 127.0.0.1 HTTP/mixed 代理端口',
+        'usage': 'sportrun proxy <setup|test|status> [--port 1-65535] [--json]',
         'subs': [
-            ('provision', '安装并校验 Tor Expert Bundle，创建 work/tor 配置并启动'),
-            ('start', '启动项目 Tor，恢复并验证 SOCKS/Control 状态'),
-            ('stop', '只停止项目 work/tor 下的 tor.exe'),
-            ('verify', '建立新 circuit 并验证出口国家与出口哈希'),
-            ('status', '查看 bootstrap、出口国家、验证期限和严格模式状态'),
-            ('test', '经项目 Tor 做一次出口国家与 HTTP 连通性测试'),
+            ('setup', '交互输入或通过 --port 指定端口并验证'),
+            ('test', '重新验证当前保存的端口'),
+            ('status', '离线查看 30 分钟验证租约'),
         ],
         'options': [
-            ('--bundle 文件', 'provision 时指定已核验 Expert Bundle'),
-            ('--transport auto|direct|obfs4|webtunnel|snowflake', 'Tor 连接方式（默认 auto）'),
-            ('--socks-port 端口', '项目 Tor SOCKS5 端口（默认 19050）'),
+            ('--port 1-65535', 'setup 的本机回环端口；不接受 URL、主机或凭据'),
             ('--json', 'JSON 输出'),
         ],
-        'examples': ['sportrun tor provision', 'sportrun tor verify', 'sportrun tor test --json'],
+        'examples': ['sportrun proxy setup', 'sportrun proxy test --json', 'sportrun proxy status'],
         'compat': [],
-        'related': ['net', 'bootstrap', 'api'],
+        'related': ['device', 'net', 'api'],
     },
     # ---------------- 诊断与维护 ----------------
     {
@@ -712,7 +706,7 @@ def print_command_help(name, stream=None):
 
 
 FLOWS = [
-    ('首次使用', ['init', 'detect', 'repair --yes', 'db init', 'creds sync', 'run check', 'run start']),
+    ('首次使用', ['init', 'proxy setup', 'detect', 'creds sync', 'device resolve', 'run check', 'run start']),
     ('环境重建', ['bootstrap check', 'bootstrap run', 'detect', 'repair --yes', 'detect']),
     ('日常全自动', ['auto']),
     ('日常健康跑', ['run check', 'run start', 'verify compare']),

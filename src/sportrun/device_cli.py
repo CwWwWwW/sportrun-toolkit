@@ -17,6 +17,7 @@ from . import device
 from . import device_catalog
 from . import device_profiles
 from . import device_resolver
+from . import proxy_bridge
 
 
 PAGE_SIZE = 20
@@ -247,10 +248,25 @@ def resolve_account_device(account_ref: str, *, interactive: bool = True,
         result = device_resolver.verify_candidates(
             cfg, probe_account, candidates, transport=transport, persist=True,
             warning_fn=output_fn)
+    tested = result.get('tested_candidates') or []
+    got_service_000000 = any(
+        isinstance(item, dict) and str(item.get('retcode') or '') == '000000'
+        for item in tested
+    )
+    if result.get('status') == 'verified' and got_service_000000:
+        snapshot = proxy_bridge.summary()
+        if snapshot.get('status') == 'provisional':
+            proxy_bridge.activate_after_device()
     return result, (0 if result.get('status') == 'verified' else 1)
 
 
 def cmd_resolve(args) -> int:
+    try:
+        proxy_bridge.require_scope('device')
+    except proxy_bridge.ProxyGateError as exc:
+        result = {'status': exc.status, 'reason': exc.reason, 'next_action': exc.next_action}
+        _json_out(result) if args.json else print('[失败] %s；下一步: %s' % (exc, exc.next_action), file=sys.stderr)
+        return 2
     try:
         result, code = resolve_account_device(
             args.account,
@@ -259,6 +275,10 @@ def cmd_resolve(args) -> int:
         )
     except device.DeviceConfigError as exc:
         _json_out({'status': 'error', 'error': str(exc)}) if args.json else print('[失败] %s' % exc, file=sys.stderr)
+        return 2
+    except proxy_bridge.ProxyGateError as exc:
+        result = {'status': exc.status, 'reason': exc.reason, 'next_action': exc.next_action}
+        _json_out(result) if args.json else print('[失败] %s' % exc, file=sys.stderr)
         return 2
     except Exception as exc:
         _json_out({'status': 'error', 'error': str(exc)}) if args.json else print('[失败] %s' % exc, file=sys.stderr)

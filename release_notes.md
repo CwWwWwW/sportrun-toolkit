@@ -26,19 +26,17 @@
 - 新增版本化 `data/device_catalog/form_factor_overrides.json`，显式排除名称规则难识别的平板专营厂商、交互白板、企业话机和机顶盒共 353 条，并随发布包提供；超过 4 个品牌候选的条目会完整进入 deferred，禁止静默截断。
 - MobileModels 数据归属和 CC BY-NC-SA 4.0 条款见 `DEVICE_CATALOG_SOURCES.md` 与随包许可证；来源提交、哈希、过滤统计和覆盖率写入 `catalog_metadata.json`。
 
-### 项目自有 Tor 严格转发
-- 新增 `tor_bridge.py` / `tor_cli.py` 与 `sportrun tor provision|start|stop|verify|status|test`，完全移除 Clash/7897 项目集成。
-- 固定 Tor Expert Bundle 15.0.26（SHA-256 `c1988c701de2f24f7d098d1d6d7f507b58f27740d097f29c246e0524d639b252`）；只安全解包 `tor/`、`data/`、`docs/` 到 gitignored `work/tor`，迁移时保留该目录并运行 `tor start`。
-- 项目 SOCKS5 固定 `127.0.0.1:19050`，Control 固定 `127.0.0.1:19051` 且仅使用本地 cookie；torrc 固定 `ExcludeExitNodes {cn},{hk},{mo},{tw}`，GeoIP 验证 30 分钟过期。
-- API、runner、设备解析、bootstrap、netcheck、OPSEC 统一走 `tor_bridge`；`require_tor=true` 时 Tor 停止、bootstrap/circuit 未就绪、哈希变化、验证过期或出口无法确认均 fail closed，不回退旧代理或直连。
-- transport 按 direct → WebTunnel → Snowflake → obfs4 尝试。本机实测 WebTunnel 完成 bootstrap 100% 并验证到非禁行国家；公网 HTTPS 正常。10 个有效 Tor exit 国家（US/DE/NL/FR/SG/JP/KR/AU/CH/SE）访问 `go.sportoa.com` 目标 IP 均超时；同一 circuit 能访问 Cloudflare/Microsoft/Example，却无法访问百度/QQ/阿里云/SportRun，而普通海外代理可访问 SportRun。根因是中国大陆入口侧对 Tor exit 连接的整体丢弃，不是 SportRun 应用层单站拒绝或本地 DNS；客户端无法再区分 GFW、ISP 与云入口。
+### 本机代理端口门禁
+- 移除 Tor 运行层与 Clash 自动控制，新增 `proxy_bridge.py` / `proxy_cli.py` 与 `sportrun proxy setup|test|status`。
+- 只接收 `127.0.0.1` 上的 1–65535 数字端口，固定 HTTP/HTTPS `CONNECT`；关闭环境代理和自动重定向，经同一出口服务证明代理出口与普通路径不同。
+- 端口验证先建立 30 分钟设备探测租约；固定设备解析的只读 `getHome` 返回 `000000` 后才升级为正常业务权限。`000016`、403/429、非 JSON、TLS/超时、出口变化、端口停止和状态损坏均 fail closed。
+- API、runner、设备解析、netcheck、OPSEC 统一使用受控请求入口；旧配置 `proxies`、环境代理或调用方自传代理不能改变实际路径。资源下载器隔离，只负责固定安装资源。
 
 ### 验证
-- pytest 263 passed；ruff 全绿；设备目录 45 项独立审计通过（entries=44,649，Android=44,473，iOS=174，OHOS 可选=0，deferred=1,362，缺少原生品牌 deferred=46，品牌候选超过 4 而 deferred=2）；CLI 单库/枚举/分组/migration/设备配置/Tor 严格转发 smoke。
+- 自动化覆盖无绑定阻断、端口/出口/服务失败、30 分钟租约、失败替换保留旧绑定、设备解析升级、配置代理旁路和命令门禁顺序；设备目录独立审计继续保留。
 
 ### 构建
-- 版本：v0.6.0；
-- 发布实测：`sportrun-win-x64-v0.6.0.zip`，SHA256 `2dfc9f12a8efbc608c033fa3053307a0714a2009988c43294492497d22687000`；解包 exe 包含 `tor` 严格转发命令与文档，此前 device catalog/许可证/形态校正表校验继续通过。
+- 版本：v0.6.0；发布包在本机端口门禁和独立审查通过后重新构建。
 ## SportRun Toolkit v0.5.0
 
 ### 账号存储 / 分组架构（schema v2）

@@ -7,7 +7,7 @@ import time
 
 from . import api as api_mod
 from . import device_profiles
-from . import tor_bridge
+from . import proxy_bridge
 
 
 MAX_CANDIDATES = 4
@@ -32,8 +32,6 @@ def build_get_home_payload(cfg: dict, account: dict, candidate) -> dict:
 
 def default_transport(cfg: dict, data: dict, candidate, timeout: int = 30) -> dict:
     """Perform one read-only HTTP POST. No bearer token or credential is logged."""
-    import requests
-
     base = str(cfg.get('api') or 'https://go.sportoa.com').rstrip('/')
     kwargs = {
         'headers': {
@@ -42,10 +40,12 @@ def default_transport(cfg: dict, data: dict, candidate, timeout: int = 30) -> di
         },
         'data': data,
         'timeout': timeout,
-        'proxies': tor_bridge.primary_request_proxies(cfg, strict_tor=True),
+        'allow_redirects': False,
     }
     try:
-        response = requests.request('POST', base + '/f/api/getHome', **kwargs)
+        response = proxy_bridge.request('POST', base + '/f/api/getHome', scope='device', **kwargs)
+    except proxy_bridge.ProxyGateError:
+        raise
     except Exception as exc:
         return {'ok': False, 'network_error': type(exc).__name__ + ': ' + str(exc)[:200]}
     try:

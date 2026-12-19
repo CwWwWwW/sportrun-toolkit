@@ -9,7 +9,6 @@
   "model": "iPhone Air<iPhone18,4>",
   "schoolId": "SH001005",
   "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.81(0x1800512c) NetType/4G Language/zh_CN",
-  "proxies": null,
   "campus": {
     "wenxiang": {
       "areaNo": "SH00100501",
@@ -25,6 +24,5 @@
   "campus_default": "shangchuan",
   "pace": "6:00",
   "km": 1.52,
-  "stealth": true,
-  "require_tor": true
+  "stealth": true
 }

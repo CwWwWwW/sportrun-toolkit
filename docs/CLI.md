@@ -35,7 +35,7 @@ sportrun --version              查看版本
 | 数据库与账号 | `group` | `sportrun group list/show/create/delete/add/remove/move/import` | — |
 | 数据库与账号 | `device` | `sportrun device resolve\|list\|show\|use` / `device catalog list` | — |
 | 诊断与维护 | `status` / `doctor` | `sportrun status` / `sportrun doctor` | — |
-| 诊断与维护 | `tor` | `sportrun tor provision\|start\|stop\|verify\|status\|test` | — |
+| 诊断与维护 | `proxy` | `sportrun proxy setup\|test\|status` | — |
 | 诊断与维护 | `api` | `sportrun api smoke\|registry\|invoke\|call` | `api --smoke` / `--registry` |
 | 诊断与维护 | `privacy` | `sportrun privacy check\|harden\|scrub\|clipboard` | `privacy --check` / `--harden` / `--scrub` |
 | 诊断与维护 | `opsec` | `sportrun opsec check\|verify\|purge\|trace\|egress` | `opsec --check` / `--audit-verify` / `--purge` |
@@ -58,18 +58,15 @@ WMPF/`creds sync`、`account discover` 和其他新入库账号路径会设置 `
 
 选项树每一步只接受目录编号、分页、返回或退出。Android 在同一营销机型下显示地区/版本、精确 `Build.MODEL`、有界的 `BRAND候选` 和来源状态，实际候选不超过 4 个时额外提供“按目录顺序只读验证”；来源品牌只是验证假设，`000000` 才证明该原生组合有效。iOS 由硬件标识自动生成最多 4 个有序候选；HarmonyOS 只显示已验证原生字段，当前未验证数据不可选。已有档案时交互终端提供“复用现有档案”或“只读验证另一设备”；已有两个不同档案时在请求前警告，三类结果都保留该槽位警告。验证只调用 `getHome`：`000000` 保存并激活档案，`000017` 继续下一候选，`000016`、其他业务码、非 JSON、5xx 立即停止，网络异常最多重试一次。
 
-项目自有 Tor 严格接口：
+本机代理端口门禁：
 
 ```text
-sportrun tor provision [--bundle 文件] [--transport auto|direct|obfs4|webtunnel|snowflake] [--json]
-sportrun tor start [--json]
-sportrun tor verify [--json]
-sportrun tor stop [--json]
-sportrun tor status [--json]
-sportrun tor test [--json]
+sportrun proxy setup [--port 1-65535] [--json]
+sportrun proxy test [--json]
+sportrun proxy status [--json]
 ```
 
-`provision` 校验 Tor Expert Bundle SHA-256 `c1988c701de2f24f7d098d1d6d7f507b58f27740d097f29c246e0524d639b252`，安装到 gitignored `work/tor`，启动项目 SOCKS5 `127.0.0.1:19050` 与 Control `127.0.0.1:19051`。配置固定 `ExcludeExitNodes {cn},{hk},{mo},{tw}`；`verify` 经 SOCKS 实际读取出口国家，只接受非禁行地区，结果 30 分钟过期。配置哈希变化、bootstrap 未完成、control/circuit 不可用、端口停止或验证过期时，SportRun 请求直接阻断，不回退旧代理或直连。
+`setup` 可交互输入或通过 `--port` 传入端口；主机固定为 `127.0.0.1`，端口只接受十进制 1–65535。项目关闭环境代理和自动重定向，分别经该端口与普通路径查询同一出口服务，要求指纹不同。已有已验证设备时，它还经该会话调用只读 `getHome`；新账号没有设备档案时只获得设备探测权限，由固定设备解析中的 `getHome` 返回 `000000` 后保存设备档案并升级为正常业务绑定。验证租约为 30 分钟，不自动续期。端口停止、代理协议错误、出口变化、403/429、`000016`、非 JSON、TLS 失败或超时都保持 fail closed。
 
 ## 3. 通用选项
 

@@ -35,8 +35,8 @@
     │   ├── device_profiles.py       # 账号级 verified/rejected 档案持久化
     │   ├── device_resolver.py       # 只读 getHome 状态机
     │   ├── device_cli.py            # device resolve/list/show/use/catalog
-    │   ├── tor_bridge.py            # 项目自有 Tor bundle、SOCKS/Control、bootstrap 与出口验证
-    │   ├── tor_cli.py               # tor provision/start/stop/verify/status/test
+    │   ├── proxy_bridge.py          # 回环端口验证、出口指纹、租约和请求权限
+    │   ├── proxy_cli.py             # proxy setup/test/status
     │   ├── device_catalog/          # 版本化 iOS/Android/OHOS/诊断目录与来源元数据
     │   ├── wxapkg.py                # V1MMWX 解密 / 解包 / 重打包工具
     │   └── srlib.py                 # wxapkg 解析/构建库
@@ -86,7 +86,7 @@
                                                                                          │
                                                                       只读 getHome 000000 ──► verified profile
                                                         │
-    api.py  ◄── config + registry ── 签名请求 ──► tor_bridge/SOCKS5 ──► Tor circuit ──► go.sportoa.com
+    api.py  ◄── config + registry ── 签名请求 ──► proxy_bridge/127.0.0.1 ──► 用户代理 ──► go.sportoa.com
         ├─ runner.py：getRunLine → startRun → runPunchCard×N → stopRun（1.5km 健康跑）
         ├─ morning.py：07:00 起尝试 startRun，检测刷卡放行后完成晨跑
         └─ verify.py：getHome/getPersonaldata 核对有效次数变化
@@ -110,7 +110,7 @@
 | device_catalog.py / device_cli.py | 版本化有限目录、选项树、候选生成与账号档案命令 | 标准库 |
 | device_resolver.py | 只读 getHome 顺序验证与 000000/000017/000016 状态机 | requests |
 | device_profiles.py | 账号 extra 中 verified/rejected 档案、激活与 setup 状态 | db.py |
-| tor_bridge.py / tor_cli.py | 管理 work/tor Expert Bundle，校验 bootstrap/circuit/GeoIP，严格转发 requests/urllib 请求 | Tor + requests |
+| proxy_bridge.py / proxy_cli.py | 固定回环端口，复核出口与 30 分钟租约，区分设备探测和业务权限 | requests |
 | wxapkg.py / srlib.py | V1MMWX 解密/打包 | pycryptodome |
 
 ## 约定
@@ -120,7 +120,7 @@
 - 小程序版本变化后按 README 的「一键重建」章节重新生成，不需要改代码。
 - 测试离线运行（CI 不触网、不访问 SportRun 服务）。
 - 新账号设备字段只来自版本化目录选项；请求前必须通过账号 setup 闸门，验证只允许只读 `getHome`，不调用写接口。
-- SportRun 请求默认严格走项目 Tor SOCKS5；Tor 未 bootstrap、验证过期、配置哈希变化或出口为 CN/HK/MO/TW 时 fail closed。
+- SportRun 请求只走用户指定的 `127.0.0.1:<端口>`；端口停止、出口变化、租约过期或服务验证失败时 fail closed。
 ## 分层与外部借鉴
 
 | 层 | 模块 | 规则 | 借鉴 |

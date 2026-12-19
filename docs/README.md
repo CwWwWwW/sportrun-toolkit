@@ -7,7 +7,6 @@
 - [使用手册](USAGE.md)：交互式 CLI、完整命令、日常流程、排障
 - [CLI 参考](CLI.md)：命令模板、子命令/旧写法对照、退出码、版本对齐与参考来源
 - [部署指南](部署指南.md)：环境要求、绿色版/源码安装、首次使用
-- [Tor 严格转发](TOR_INTEGRATION.md)：项目自有 Expert Bundle、WebTunnel/Snowflake/obfs4、Control 协议与 fail-closed 校验
 - [数据库](数据库.md)：canonical 单库、账号/分组、导入导出、迁移
 - [设备目录来源](../src/sportrun/device_catalog/SOURCES.md)：有限设备目录、数据归属、哈希、覆盖与不可选边界
 

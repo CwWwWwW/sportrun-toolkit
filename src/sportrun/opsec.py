@@ -230,16 +230,14 @@ def trace_report(api=None, egress=False):
         report['notes'].append('服务端可记录：来源 IP、时间、UA、openid/userid、参数、签名、返回码；这些不由客户端控制。')
     if egress:
         try:
-            from . import tor_bridge
-            cfg = api.cfg if api is not None else {}
-            response = tor_bridge.request(
-                'GET', 'https://api.ipify.org?format=json', cfg=cfg, timeout=15,
-                strict_tor=True,
+            from . import proxy_bridge
+            response = proxy_bridge.request(
+                'GET', 'https://api.ipify.org?format=json', scope='business', timeout=15,
             )
             response.raise_for_status()
             ip = response.json().get('ip')
             report['egress_ip'] = ip
-            report['notes'].append('egress_ip 通过项目 Tor 查询第三方服务，会产生额外外部请求；仅在需要时使用。')
+            report['notes'].append('egress_ip 通过当前已授权的本机端口查询第三方服务，会产生额外外部请求；仅在需要时使用。')
         except Exception as e:
             report['egress_ip'] = 'query failed: %s' % e
     return report
