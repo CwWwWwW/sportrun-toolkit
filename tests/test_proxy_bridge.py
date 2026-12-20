@@ -264,7 +264,11 @@ def test_https_request_uses_connect_on_the_selected_loopback_port():
     finally:
         thread.join(timeout=5)
         listener.close()
-    assert received == [b'CONNECT api.ipify.org:443 HTTP/1.1']
+    # CPython before 3.12 uses HTTP/1.0 for CONNECT.
+    assert received in (
+        [b'CONNECT api.ipify.org:443 HTTP/1.0'],
+        [b'CONNECT api.ipify.org:443 HTTP/1.1'],
+    )
 
 
 
@@ -353,7 +357,7 @@ def test_cli_blocks_business_and_device_resolve_before_proxy_then_device_gate(mo
     ('status', [], True),
     ('trace', ['--egress'], True),
     ('trace', [], True),
-    ('multi', ['--dry-run'], False),
+    ('multi', ['--dry-run'], True),
     ('api', ['--registry'], False),
     ('net', ['test', '--offline'], False),
     ('status', ['--offline'], False),
@@ -374,10 +378,10 @@ def test_multi_values_named_plan_remain_business_commands_after_normalization(ra
     assert cli._requires_business_gate(normalized[0], normalized[1:]) is True
 
 
-def test_canonical_multi_plan_is_read_only_after_normalization():
+def test_canonical_multi_plan_requires_business_gate_after_normalization():
     from sportrun import cli_help
     normalized = cli_help.normalize_argv(['multi', 'plan'])
-    assert cli._requires_business_gate(normalized[0], normalized[1:]) is False
+    assert cli._requires_business_gate(normalized[0], normalized[1:]) is True
 
 
 def test_device_get_home_never_follows_redirect_to_a_000000_page(monkeypatch):

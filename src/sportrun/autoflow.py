@@ -20,11 +20,12 @@
     sportrun guide    完整使用引导
 """
 import argparse, json, sys, time
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from . import runner as R
 from . import privacy, opsec
 from . import config as cfgmod
+from .application import planning as _planning
 
 MORNING_WINDOW = ((7, 0), (8, 0))
 HEALTH_WINDOW = ((8, 30), (21, 0))
@@ -40,28 +41,7 @@ def _at(day, hm):
 
 def window_state(dt=None):
     """返回 (kind, start_dt)。kind: morning_now / health_now / wait_morning / wait_health。"""
-    dt = dt or datetime.now()
-    wd = dt.weekday()
-    if 1 <= wd <= 4 and MORNING_WINDOW[0] <= _hm(dt) < MORNING_WINDOW[1]:
-        return 'morning_now', dt
-    if wd <= 4 and HEALTH_WINDOW[0] <= _hm(dt) < HEALTH_WINDOW[1]:
-        return 'health_now', dt
-    cands = []
-    for i in range(0, 9):
-        day = (dt + timedelta(days=i)).date()
-        wd2 = day.weekday()
-        if 1 <= wd2 <= 4:
-            s = _at(day, MORNING_WINDOW[0])
-            if s > dt:
-                cands.append(('wait_morning', s))
-        if wd2 <= 4:
-            s = _at(day, HEALTH_WINDOW[0])
-            if s > dt:
-                cands.append(('wait_health', s))
-    if not cands:
-        return 'wait_health', dt + timedelta(days=1)
-    cands.sort(key=lambda x: x[1])
-    return cands[0]
+    return _planning.window_state(dt)
 
 
 def parse_pace(text):

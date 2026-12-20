@@ -1,5 +1,7 @@
 # 架构说明（ARCHITECTURE）
 
+当前重构范围、接口和验收依据见 [模块设计与验收矩阵](REFACTOR_DESIGN.md)、[接口清单](INTERFACE_INVENTORY.md) 和 [源码依赖清单](DEPENDENCY_INVENTORY.md)。重构新增的通用模块包括 `cli_parser`、`cli_runtime`、`shell_ui`、`shell_context`、`redaction`、`storage/`、`application/`；下文目录树保留原项目概览，具体变更状态以重构审查记录与当前源码为准。
+
 ## 目标
 
 以「成熟项目」的方式组织 SportRun 安全测试/自动化工具链：可安装、可测试、可重建、可交接。
@@ -12,7 +14,7 @@
     ├── requirements.txt
     ├── Makefile                     # setup / check / api / run / morning / verify / bootstrap / test / lint
     ├── LICENSE  SECURITY.md
-    ├── .github/workflows/ci.yml     # CI：ruff + pytest（离线，不触网）
+    ├── .github/workflows/ci.yml     # CI：ruff + pytest（依赖安装联网，非发布门禁）
     ├── .editorconfig  .gitignore
     ├── src/sportrun/                # 核心包（pip 安装 / python -m sportrun.cli）
     │   ├── cli.py                   # 统一入口：交互式 shell + 一次性命令分发（argparse 中文错误/prog 规范化）
@@ -79,7 +81,7 @@
     PC 微信下载小程序包 (V1MMWX)
         └─ wxapkg.py 解密/解包 ──► app_src_*（本地）
               ├─ keys.py            ──► datakey/linekey/schoolkey ──► config/sportrun.json
-              ├─ dump/extract/build ──► data/data/sportrun_endpoints.json（83 接口注册表）
+              ├─ dump/extract/build ──► data/sportrun_endpoints.json（83 接口注册表）
               └─ WMPFDebugger + CDP ──► credentials.py ──► openid/userid ──► config/sportrun.json
                                                         │
                                                         └─ 新账号 setup_required ──► device resolve 选项树
@@ -115,10 +117,10 @@
 
 ## 约定
 
-- 所有运行时产物写到 work/；data/、config/、docs/ 进仓库。
-- 接口注册表是唯一事实来源：运行时只读 data/data/sportrun_endpoints.json。
+- 运行产物分布在 work/、data/db、data/db-backups 与 config/（如 accounts.json）；data/、config/ 的示例/注册表按仓库规则提交，真实凭据/运行数据以私密仓库与 .gitignore/审查记录为准。
+- 接口注册表是唯一事实来源：运行时只读 data/sportrun_endpoints.json。
 - 小程序版本变化后按 README 的「一键重建」章节重新生成，不需要改代码。
-- 测试离线运行（CI 不触网、不访问 SportRun 服务）。
+- 测试设计为离线，但 CI 的依赖安装会联网，测试也无全局 socket/子进程阻断，不能宣称完全离线 CI；测试 job 不是发布门禁。
 - 新账号设备字段只来自版本化目录选项；请求前必须通过账号 setup 闸门，验证只允许只读 `getHome`，不调用写接口。
 - SportRun 请求只走用户指定的 `127.0.0.1:<端口>`；端口停止、出口变化、租约过期或服务验证失败时 fail closed。
 ## 分层与外部借鉴
@@ -129,14 +131,14 @@
 | 命令元数据 | `cli_help.py` | 帮助/子命令/文档由同一注册表渲染；注册表与模块映射做一致性测试 | ruff/uv 的 `help <command>` / `uv help [COMMAND]` |
 | 任务内核 | `runner.py` / `morning.py` | 只负责一次跑步/晨跑执行；多账号不复制内核 | playwright/gh 的单命令职责 |
 | 多账号循环 | `multirun.py` | 选账号 → 等待人工切微信 → 校验身份 → 调内核；不本地判重复 | `gh auth switch`、ansible serial/手动步骤 |
-| 数据层 | `db.py` | 单个 canonical SQLite、逻辑分组、JSON 备份、PRAGMA integrity_check、显式 schema 迁移 | SQLite backup/VACUUM INTO 与成熟工具的数据迁移方式 |
+| 数据层 | `db.py` | 单个 canonical SQLite、逻辑分组、`backup_database` 的原子 JSON 导出、迁移/删除前的显式 SQLite 快照、显式 schema 迁移 | SQLite backup/VACUUM INTO 与成熟工具的数据迁移方式 |
 | 错误/编码 | `errors.py` / `cli._prepare_io` | 0/1/2/3/4/130；Windows 按父控制台代码页选择输出编码 | PEP 528/540、argparse/clap 的用法错误约定 |
 | 运维安全 | `privacy.py` / `opsec.py` | 日志/审计脱敏；配置 ACL；清理需确认 | 隐私最小化与审计链的常见做法 |
 
 设计约束：
 
 - `multirun` 是循环编排，不是第二套运行内核；账号重复只由服务端 `000005` 等失败反馈判断；
-- 删除整个数据库前自动 JSON 备份，删除失败/文件占用必须报错而不是静默成功；
+- 删除整个数据库前先生成经校验的 SQLite 快照，并把主库文件整体移到回收目录；移动失败回退，文件占用必须报错而不能静默成功；
 - 帮助/版本/`flows` 不建库、不联网、不 import 业务模块；
 - 程序只读写自身目录和用户显式指定的路径，不依赖任何外部代理/工作区的路径或权限。
 

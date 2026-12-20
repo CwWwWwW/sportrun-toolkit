@@ -22,6 +22,7 @@ from . import opsec
 from . import nodeutil
 from . import proxy_bridge
 from . import server_errors
+from .application import planning as _planning
 
 # ---------------- 基础配置（凭据放在 gitignore 的 sportrun_config.json） ----------------
 from .paths import ROOT
@@ -374,28 +375,10 @@ def get_wxlogin_code(timeout=60):
 
 
 def plan_duration(pace_s_per_km, target_km, min_time, max_time, mileage_target=None):
-    """计算服务端允许的跑步时长（秒）。minTime/maxTime 单位固定为分钟。"""
-    def minutes_to_sec(v):
-        try:
-            v = float(v)
-        except (TypeError, ValueError):
-            return None
-        return v * 60.0 if v > 0 else None
-
-    lo = minutes_to_sec(min_time)
-    hi = minutes_to_sec(max_time)
-    if lo is not None and hi is not None and lo > hi:
-        raise ValueError('服务端 minTime > maxTime: %s > %s' % (min_time, max_time))
-    pace_lo = float(target_km) * 180.0
-    pace_hi = float(target_km) * 480.0
-    lower = max([x for x in (lo, pace_lo) if x is not None] or [60.0])
-    upper = min([x for x in (hi, pace_hi) if x is not None] or [10 ** 6])
-    duration = float(pace_s_per_km) * float(target_km)
-    duration = max(duration, lower + 5)
-    duration = min(duration, upper - 5)
-    if duration < lower:
-        duration = (lower + upper) / 2.0
-    return max(60.0, duration)
+    """兼容包装：纯计算已移入 application.planning。"""
+    return _planning.plan_duration(
+        pace_s_per_km, target_km, min_time, max_time, mileage_target,
+    )
 
 
 def clear_unfinished_run(detail_id, code=None):
@@ -573,7 +556,6 @@ def _abort_active_run():
 atexit.register(_abort_active_run)
 
 
-
 # ---------------- 模拟数据 ----------------
 def build_meters_array(duration_s, total_m, t0=None):
     """按 App 端逻辑生成每 30 秒一条的 metersArray。"""
@@ -605,13 +587,11 @@ def build_meters_array(duration_s, total_m, t0=None):
 
 
 def in_health_window(ts=None):
-    ts = ts or time.time()
-    dt = datetime.fromtimestamp(ts)
-    return dt.weekday() <= 4 and (dt.hour * 60 + dt.minute) >= 8 * 60 + 30 and (dt.hour * 60 + dt.minute) < 21 * 60
+    return _planning.in_health_window(ts or None)
 
 
 def fmt_windows(ts):
-    return '健康跑 周一至周五 08:30-21:00；晨跑 周二至周五 07:00-08:00（需现场刷卡，无法模拟）'
+    return _planning.fmt_windows(ts)
 
 
 def _haversine(lng1, lat1, lng2, lat2):

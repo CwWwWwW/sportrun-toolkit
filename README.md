@@ -107,7 +107,7 @@ exit                   退出
 | 多账号跑步 | `multi plan --accounts all` / `multi run --accounts all --yes` |
 | 全自动 / 状态 | `auto` / `status` / `verify compare` |
 
-账号信息默认完整显示（openid/userid）；`db list` / `db show` / `account list/show` / `creds` / `status` / `run check` 可加 `--mask` 打码（`--show-secret` 仅兼容旧用法）。日志与审计仍自动脱敏。完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)，命令模板与旧写法对照见 [CLI 参考](docs/CLI.md)。
+账号信息默认完整显示（openid/userid）；`db list` / `db show` / `account list/show` / `creds` / `status` / `run check` 可加 `--mask` 打码。当前版本没有 `--show-secret` 参数。日志与审计仍自动脱敏。完整命令、数据库字段、排障与接口说明见 [文档索引](docs/README.md)，命令模板与旧写法对照见 [CLI 参考](docs/CLI.md)。
 
 ## 使用前提与限制
 

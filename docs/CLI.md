@@ -29,9 +29,9 @@ sportrun --version              查看版本
 | 跑步 | `auto` | `sportrun auto` | — |
 | 跑步 | `morning` | `sportrun morning watch\|test\|now` | `morning --watch` / `--test` / `--now` |
 | 跑步 | `multi` | `sportrun multi plan\|run` | `multi --dry-run` / `--yes` |
-| 跑步 | `verify` | `sportrun verify compare\|baseline\|watch 秒数` | `verify --compare` / `--baseline` / `--watch` |
+| 跑步 | `verify` | `sportrun verify compare\|baseline\|watch 秒数`（`compare` 必须显式指定） | `verify --compare` / `--baseline` / `--watch` |
 | 数据库与账号 | `db` | `sportrun db init/info/check/verify/reconcile/backup/list/show/set/delete/export/import-json/query/active` | — |
-| 数据库与账号 | `account` | `sportrun account show/list/discover/set/use/archive/delete`（`list --group`、`show --openid`） | — |
+| 数据库与账号 | `account` | `sportrun account show/list/discover/set/use/archive/import/delete`（`list --group`、`show --openid`） | — |
 | 数据库与账号 | `group` | `sportrun group list/show/create/delete/add/remove/move/import` | — |
 | 数据库与账号 | `device` | `sportrun device resolve\|list\|show\|use` / `device catalog list` | — |
 | 诊断与维护 | `status` / `doctor` | `sportrun status` / `sportrun doctor` | — |
@@ -42,7 +42,7 @@ sportrun --version              查看版本
 | 诊断与维护 | `keys` | `sportrun keys extract` | `keys` |
 | 帮助 | `help` / `flows` / `version` | `sportrun help [命令]` / `flows` / `version` | `-help` / `-h` / `stages` / `-V` |
 
-`db list/show`、`account list/show`、`creds`、`status`、`auto`、`run check` 支持 `--mask` 打码（默认完整显示；日志/审计仍脱敏）。
+`db list/show`、`account list/show`、`creds`、`status`、`auto`、`run check` 支持 `--mask` 打码（默认完整显示；日志/审计仍脱敏）。当前版本不提供 `--show-secret` 参数；它不在任何解析器的已接受参数中，相关历史帮助已移除。
 
 设备字段只通过有限目录解析：
 
@@ -79,7 +79,7 @@ sportrun proxy status [--json]
 | `--mask` | 打码显示账号 openid/userid（部分命令；默认完整） |
 | `--` | 终止选项解析，之后按位置参数处理（argparse 标准行为） |
 
-约定：完整长选项 + 少量短选项；命令小写、flag kebab-case；错误写 stderr、结果/JSON 写 stdout；有副作用/联网命令建议显式模式或 `--dry-run`，脚本用 `--yes` 明确确认。短选项只保留 `-h/--help`、`-V/--version`、`-y/--yes`、`-q/--quiet`；`--dry-run` 不设短选项（uv/ripgrep/pipx 的 `-n` 语义各不相同，避免冲突）。`db query` / `api call` 的值以 `-` 开头时用 `--` 终止选项解析。
+约定：完整长选项 + 少量短选项；命令小写、flag kebab-case；错误写 stderr、结果/JSON 写 stdout；有副作用/联网命令建议显式模式，脚本用 `--yes` 明确确认；`--dry-run` 不等于只读或无副作用，是否只读以各命令帮助与审查记录为准。短选项只保留 `-h/--help`、`-V/--version`、`-y/--yes`、`-q/--quiet`；`--dry-run` 不设短选项（uv/ripgrep/pipx 的 `-n` 语义各不相同，避免冲突）。`db query` / `api call` 的值以 `-` 开头时用 `--` 终止选项解析。
 
 ## 4. 退出码
 

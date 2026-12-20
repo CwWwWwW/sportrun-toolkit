@@ -11,7 +11,7 @@
 | 2. 调试器注入 | Frida helper 进程/模块、9421/62000 监听、WeChat 模块加载记录、EDR 告警 | 仅绑定 127.0.0.1，测试后关闭进程；不在仓库保存调试日志；work/ 可整体 purge | WeChat 侧模块加载痕迹、杀软/EDR 日志、Windows 事件日志 |
 | 3. 小程序包获取 | 微信下载缓存、`applet/packages/...` 文件、磁盘写入 | 只读缓存、不修改原始包、不提交到仓库（gitignore） | 微信 CDN/账号下载记录 |
 | 4. wx.login / 换 openid | 微信侧登录 code 记录、服务端 authLogin 请求日志 | code 只用一次；换完清空剪贴板；日志脱敏 | 微信登录审计、服务端 authLogin 日志（openid/IP/时间） |
-| 5. 接口调用（跑步） | 服务端：IP、时间、UA、openid/userid、参数、签名、返回码；跑步记录、判定结果 | 固定一套真实机型档案（brand/model/UA 一致）、只在时间窗内操作、每次跑步只发 App 正常请求序列、默认脱敏输出 | 服务端访问日志、跑步记录、风控判定结果 |
+| 5. 接口调用（跑步） | 服务端：IP、时间、UA、openid/userid、参数、签名、返回码；跑步记录、判定结果 | 固定一套真实机型档案（brand/model/UA 一致）、只在时间窗内操作、每次跑步只发 App 正常请求序列；身份输出默认完整显示（部分命令可加 `--mask` 打码），日志自动脱敏 | 服务端访问日志、跑步记录、风控判定结果 |
 | 6. 本机数据 | config 凭据/key、work 日志、状态文件、审计文件 | config ACL 收紧（仅当前用户 F）、日志实时脱敏、2MB 轮转、`privacy --scrub` 清理、`opsec --purge` 清 work | 磁盘取证/备份/云同步可能留有历史副本（需自行关闭同步盘） |
 | 7. 计划任务 | Windows TaskScheduler 任务条目、Operational 日志、cmd 进程命令行 | 仅两个本地任务，不含明文凭据；`scripts/uninstall.ps1` 一键移除 | Windows 事件日志（TaskScheduler/安全日志） |
 | 8. 证据/报告 | 报告文件、截图、`work/audit.jsonl` | 报告脱敏；审计链 hash 校验（`opsec --audit-verify`）保证测试记录可验证、未被篡改 | 报告外发渠道（邮件/IM）的副本 |

@@ -7,22 +7,14 @@
 - 不伪造/删除服务端审计记录（请求日志、跑步记录、刷卡记录由服务端/学校持有，
   客户端无法也不应该去"混淆"或"擦除"）；本模块只处理本机数据面。
 """
-import json, os, re, subprocess, sys, time
+import json, os, subprocess, sys, time
 from datetime import datetime
 from pathlib import Path
 
+from . import redaction as _redaction
 from .paths import ROOT
 WORK = ROOT / 'work'
 CONFIG = ROOT / 'config/sportrun.json'
-
-SENSITIVE_KEYS = {
-    'openid', 'userid', 'sign', 'datakey', 'linekey', 'schoolkey', 'deviceid',
-    'token', 'code', 'mobileno', 'idcard', 'realname', 'studentno', 'sessionkey',
-}
-OPENID_RE = re.compile(r'\bori[A-Za-z0-9_\-]{15,}\b')
-HEX32_RE = re.compile(r'\b[0-9a-fA-F]{32}\b')
-USERID_RE = re.compile(r'\b\d{16,24}\b')
-SIGN_RE = re.compile(r'(sign["\s:=]+)[0-9a-fA-F]{32}')
 
 
 def decode_bytes(data):
@@ -48,39 +40,46 @@ def run_text(cmd, timeout=30, cwd=None):
         return 'ERROR: %s' % e
 
 
+SENSITIVE_KEYS = _redaction.SENSITIVE_KEYS
+SENSITIVE_SUFFIXES = _redaction.SENSITIVE_SUFFIXES
+SENSITIVE_KEY_TOKENS = _redaction.SENSITIVE_KEY_TOKENS
+BENIGN_KEY_SUFFIX_TOKENS = _redaction.BENIGN_KEY_SUFFIX_TOKENS
+OPENID_RE = _redaction.OPENID_RE
+HEX32_RE = _redaction.HEX32_RE
+USERID_RE = _redaction.USERID_RE
+SIGN_RE = _redaction.SIGN_RE
+JWT_RE = _redaction.JWT_RE
+AUTH_HEADER_RE = _redaction.AUTH_HEADER_RE
+BEARER_RE = _redaction.BEARER_RE
+USERINFO_RE = _redaction.USERINFO_RE
+PERCENT_KV_RE = _redaction.PERCENT_KV_RE
+KV_RE = _redaction.KV_RE
+_mask_text = _redaction._mask_text
+_is_sensitive_key = _redaction._is_sensitive_key
+_redact_obj = _redaction._redact_obj
+
+
 def mask_text(s):
+    """Compatibility wrapper over the pure redaction module."""
     if not isinstance(s, str):
         return s
-    s = OPENID_RE.sub(lambda m: m.group(0)[:4] + '****', s)
-    s = HEX32_RE.sub(lambda m: m.group(0)[:6] + '****' + m.group(0)[-4:], s)
-    s = USERID_RE.sub(lambda m: m.group(0)[:4] + '****' + m.group(0)[-2:], s)
-    s = SIGN_RE.sub(lambda m: m.group(1) + '****', s)
-    return s
+    return _mask_text(s, 0)
 
 
 def redact_obj(obj, depth=0):
-    if depth > 8:
-        return '...'
-    if isinstance(obj, dict):
-        out = {}
-        for k, v in obj.items():
-            if str(k).lower() in SENSITIVE_KEYS:
-                out[k] = '****'
-            else:
-                out[k] = redact_obj(v, depth + 1)
-        return out
-    if isinstance(obj, list):
-        return [redact_obj(v, depth + 1) for v in obj]
-    if isinstance(obj, str):
-        return mask_text(obj)
-    return obj
+    """Compatibility wrapper; see :func:`sportrun.redaction.redact_obj`."""
+    try:
+        return _redact_obj(obj, depth, set(), [2000], mask_fn=mask_text)
+    except Exception:
+        return '****'
 
 
 def redact_json(data):
+    """Compatibility wrapper; keeps the ``privacy.redact_obj`` patch seam."""
     try:
-        return json.dumps(redact_obj(data), ensure_ascii=False)
+        return json.dumps(redact_obj(data), ensure_ascii=False, allow_nan=False)
     except Exception:
-        return str(data)
+        return '"****"'
 
 
 def rotate_log(path, max_bytes=2_000_000, keep=1):

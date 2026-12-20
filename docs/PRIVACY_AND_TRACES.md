@@ -6,7 +6,7 @@
 
 | 痕迹 | 位置 | 处置 |
 |---|---|---|
-| 账号 openid/userid、签名 key | config/sportrun.json | 仅存于私密仓库；`sportrun privacy --harden` 收紧 ACL；输出默认脱敏 |
+| 账号 openid/userid、签名 key | config/sportrun.json | 仅存于私密仓库；`sportrun privacy --harden` 收紧 ACL；身份输出默认完整显示（部分命令可加 `--mask` 打码），日志自动脱敏 |
 | 运行日志（含接口返回） | work/*.log | 自动脱敏（openid/userid/sign/32 位 key 打码）；超 2MB 自动轮转；`sportrun privacy --scrub --days 14` 清理 |
 | 跑前/跑后快照 | work/verify_result.json | 只含次数/里程，无身份字段；随 work/ 一起 gitignore |
 | 计划任务 | Windows 任务计划 | 两个任务仅调用本地脚本，不含凭据；不需要可 `schtasks /Delete` |
@@ -21,7 +21,7 @@
 - **请求节奏贴近真实 App**：一次健康跑 = getRunLine → startRun → 4 次 runPunchCard（间隔数分钟）→ stopRun；不要连续调 startRun、不要批量枚举接口。
 - **时间窗内操作**：健康跑 08:30-21:00，晨跑 07:00-08:00；非窗口调用只会留下无意义的失败请求记录。
 - **每账号每天一次有效健康跑**；重复调用不会增加有效次数，只会让服务端日志里出现异常频率。
-- 本机代理端口：项目只连接用户指定的 `127.0.0.1:<端口>`；上游代理节点可见目标域名和流量元数据，但 HTTPS 请求体仍由 TLS 保护。端口、租约或出口验证失败时业务请求阻断，不自动直连。
+- 本机代理端口：业务请求只经用户指定的 `127.0.0.1:<端口>`，端口、租约或出口验证失败时阻断且不回退业务直连；代理 `setup`/`test` 的出口探测本身仍包含普通路径直连第三方 IP 回显。上游代理节点可见目标域名和流量元数据，但 HTTPS 请求体仍由 TLS 保护。
 
 ## 三、无法消除的服务端痕迹（如实说明）
 

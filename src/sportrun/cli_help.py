@@ -139,7 +139,7 @@ COMMANDS = [
             ('--campus 校区', '校区（wenxiang / shangchuan）'),
             ('--pace MM:SS', '配速，如 6:00'),
             ('--km 公里', '目标里程'),
-            ('--dry-run', '只打印计划，不执行'),
+            ('--dry-run', '仅打印计划（旧实现仍可能联网读取；待边界模块修复，不保证只读）'),
             ('--mask', '打码显示账号 openid/userid'),
         ],
         'examples': ['sportrun run check', 'sportrun run start', 'sportrun run auto --dry-run'],
@@ -153,7 +153,7 @@ COMMANDS = [
         'usage': 'sportrun auto [--dry-run] [--now] [--wait] [--mask]',
         'subs': [],
         'options': [
-            ('--dry-run', '只打印计划'),
+            ('--dry-run', '只打印计划；仍受业务/设备门禁约束，可能进行门禁探测'),
             ('--now', '不等待，立即尝试当前窗口'),
             ('--wait', '窗口还远也开始值守等待'),
             ('--mask', '打码显示账号 openid/userid'),
@@ -182,7 +182,8 @@ COMMANDS = [
         'group': '跑步',
         'summary': '多账号遍历执行跑步任务（每个账号等待手动切微信）',
         'usage': 'sportrun multi [run|plan] [--task 任务] [--accounts 账号] [--group 分组] [--dry-run] [--yes]',
-        'subs': [('run', '实际执行（默认；逐账号等待手动切微信）'), ('plan', '预演计划，不执行（=--dry-run）')],
+        'subs': [('run', '实际执行（默认；逐账号等待手动切微信）'),
+                 ('plan', '预演计划，不执行业务动作（=--dry-run）；仍受业务/设备门禁约束，可能进行门禁探测')],
         'options': [
             ('--task health|morning', '任务类型（默认 health）'),
             ('--accounts all|别名,...', '账号选择（all=全部，或别名/openid 逗号分隔）'),
@@ -190,7 +191,7 @@ COMMANDS = [
             ('--campus 校区', '覆盖校区'),
             ('--pace 配速', '覆盖配速'),
             ('--km 里程', '覆盖里程'),
-            ('--dry-run', '只打印计划'),
+            ('--dry-run', '不执行业务动作；仍受业务/设备门禁约束，可能进行门禁探测'),
             ('--yes', '跳过批次确认（仍需手动切微信；不能跳过切换）'),
             ('--no-restore', '执行后不恢复原账号（默认恢复）'),
         ],
@@ -204,7 +205,7 @@ COMMANDS = [
         'summary': '与服务端记录核对',
         'usage': 'sportrun verify [compare|baseline|watch]',
         'subs': [
-            ('compare', '与最近基线对比（默认）'),
+            ('compare', '与最近基线对比（必须显式指定 compare）'),
             ('baseline', '保存跑前基线'),
             ('watch 秒数', '轮询间隔，检测到有效次数变化即退出'),
         ],
@@ -230,7 +231,7 @@ COMMANDS = [
             ('set --account 别名 --field k=v', '修改账号字段/状态'),
             ('delete --account 别名', '删除账号（tombstone）'),
             ('delete --all --yes', '删除 canonical 数据库（备份后可恢复）'),
-            ('backup [--out 文件]', '导出 JSON 备份（data/db-backups/）'),
+    ('backup [--out 文件]', '原子导出可恢复的 JSON 数据库备份（data/db-backups/）'),
             ('export --out 文件', '导出 canonical 数据库'),
             ('import-json --in 文件', '导入 canonical 数据库'),
             ('query --sql "SELECT ..."', '只读 SQL 查询'),
@@ -238,7 +239,6 @@ COMMANDS = [
         ],
         'options': [
             ('--mask', 'list/show 打码显示 openid/userid（默认完整）'),
-            ('--show-secret', '兼容旧参数（默认已完整，与 --mask 同给时以 --mask 为准）'),
         ],
         'examples': ['sportrun db info', 'sportrun db list --mask', 'sportrun db show --account 别名'],
         'compat': [],
@@ -579,10 +579,11 @@ def normalize_argv(argv):
             if len(rest) < 2:
                 raise CliUsageError('%s %s 需要一个值' % (cmd, sub))
             rest = [SUBCOMMAND_VALUES[cmd][sub], rest[1]] + rest[2:]
-    # 互斥模式校验（run --check --run 等应报用法错误，而不是静默取第一个）
+    # 互斥模式校验只检查 `--` 之前的选项。
     group = MODE_GROUPS.get(cmd)
     if group:
-        selected = [flag for flag in group if flag in rest]
+        flag_region = rest[:rest.index('--')] if '--' in rest else rest
+        selected = [flag for flag in group if flag in flag_region]
         if len(selected) > 1:
             raise CliUsageError('%s 的模式只能选一个: %s' % (cmd, ' / '.join(f.replace('--', '') for f in selected)))
     # 短选项归一化（-- 之后不处理）
@@ -647,6 +648,7 @@ def print_help(stream=None):
     print('退出码: 0 成功 | 1 运行失败 | 2 用法/参数错误 | 3 命令加载失败 | 4 锁占用 | 130 已中断', file=stream)
     print('环境变量: SPORTRUN_DB_DIR（数据库目录） | SPORTRUN_ROOT（程序根目录） | PYTHONUTF8=1（管道/重定向 UTF-8）', file=stream)
     print('交互界面: 输入 -help 显示本帮助，help <命令> 查看详情，flows 查看流程，exit 退出。', file=stream)
+    print('安全提示: 真实外部操作前请确认已获授权，并核对账号、设备与代理边界。', file=stream)
     print('更多帮助: %s help <命令>    文档: docs/README.md' % BIN, file=stream)
 
 
@@ -660,11 +662,6 @@ def print_command_help(name, stream=None):
         print_help(stream)
         return 0
     parts = raw.split()
-    if len(parts) > 1 and parts[0] in COMMAND_NAMES:
-        rc = print_command_help(parts[0], stream)
-        print('', file=stream)
-        print('子命令详细参数请运行: %s %s --help' % (BIN, raw), file=stream)
-        return rc
     spec = command_spec(raw)
     if spec is None:
         print('错误: 没有找到命令 "%s"' % (name or ''), file=sys.stderr)
@@ -673,10 +670,36 @@ def print_command_help(name, stream=None):
             print('你是不是想运行: %s %s' % (BIN, hint), file=sys.stderr)
         print('输入 %s help 查看命令列表。' % BIN, file=sys.stderr)
         return 2
-    print('%s %s  —  %s' % (BIN, spec['name'], spec['summary']), file=stream)
+    sub = None
+    if len(parts) > 1:
+        for label, desc in spec.get('subs') or []:
+            if label.split() and label.split()[0] == parts[1]:
+                sub = (label, desc)
+                break
+    if len(parts) > 1 and sub is None and (spec.get('subs') or []) and not parts[1].startswith('-'):
+        print('错误: 没有找到子命令 "%s %s"' % (spec['name'], parts[1]), file=sys.stderr)
+        print('输入 %s help %s 查看可用子命令。' % (BIN, spec['name']), file=sys.stderr)
+        return 2
+    if sub is not None:
+        label, desc = sub
+        print('%s %s %s  —  %s' % (BIN, spec['name'], parts[1], desc), file=stream)
+        print('', file=stream)
+        print('用法:', file=stream)
+        print('  %s %s %s' % (BIN, spec['name'], label), file=stream)
+        print('', file=stream)
+        print('所属命令: %s %s — %s' % (BIN, spec['name'], spec['summary']), file=stream)
+    else:
+        print('%s %s  —  %s' % (BIN, spec['name'], spec['summary']), file=stream)
+    if spec['name'] in {
+        'run', 'auto', 'morning', 'multi', 'verify', 'api', 'creds', 'keys',
+        'bootstrap', 'device', 'proxy', 'privacy', 'opsec', 'trace', 'repair',
+        'detect', 'init', 'status', 'doctor', 'db', 'account', 'group',
+    }:
+        print('提示：真实外部操作前请确认授权、账号、设备与代理边界。', file=stream)
     print('', file=stream)
-    print('用法:', file=stream)
-    print('  %s' % spec['usage'], file=stream)
+    if sub is None:
+        print('用法:', file=stream)
+        print('  %s' % spec['usage'], file=stream)
     if spec['subs']:
         print('', file=stream)
         print('子命令:', file=stream)
@@ -706,15 +729,9 @@ def print_command_help(name, stream=None):
 
 
 FLOWS = [
-    ('首次使用', ['init', 'proxy setup', 'detect', 'creds sync', 'device resolve', 'run check', 'run start']),
-    ('环境重建', ['bootstrap check', 'bootstrap run', 'detect', 'repair --yes', 'detect']),
-    ('日常全自动', ['auto']),
-    ('日常健康跑', ['run check', 'run start', 'verify compare']),
-    ('换微信账号', ['creds sync', 'db list', 'db active --account 别名', 'run check', 'run start']),
-    ('多账号执行', ['db info', 'multi plan --accounts all', 'multi run --accounts all --yes', 'status', 'db show --account 别名']),
-    ('迁移/备份', ['db export --out data/backup.json', 'db import-json --in data/backup.json', 'db check']),
-    ('排错', ['status', 'detect', 'repair', 'detect', 'api smoke']),
-    ('晨跑准备', ['run check', 'morning watch']),
+    ('查看帮助', ['help', 'help db', 'flows']),
+    ('离线检查', ['status --offline', 'net test --offline']),
+    ('执行前确认', ['已获授权，且账号、设备与代理边界均已确认']),
 ]
 
 
@@ -724,5 +741,6 @@ def print_flows(stream=None):
     print('跨阶段操作流程（跨阶段 workflow；命令已按规范子命令写法）', file=stream)
     for name, steps in FLOWS:
         print('  %s: %s' % (name, ' -> '.join(steps)), file=stream)
-    print('说明: detect/repair 同时影响环境、账号、数据库；db 同时服务于迁移、换号和多人执行。', file=stream)
+    print('说明: 流程列表只做导航；真实命令的默认行为与边界见各命令帮助及文档。', file=stream)
     print('旧参数写法（如 run --check、sportrun db list --mask 之外的历史 flag）仍兼容。', file=stream)
+    print('提示: 涉及真实服务、凭据、设备或运动提交的操作前，请确认授权和账号/设备/代理边界。', file=stream)

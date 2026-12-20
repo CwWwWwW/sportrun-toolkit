@@ -225,11 +225,11 @@ def test_interactive_argparse_errors_are_friendly(monkeypatch, capsys):
 
     monkeypatch.setattr('builtins.input', fake_input)
     monkeypatch.setattr(shell, '_banner', lambda: None)
-    assert shell.main([]) == 0
+    assert shell.main([], startup=False) == 0
     cap = capsys.readouterr()
     assert '缺少必需参数' in cap.err and '取值无效' in cap.err
     assert 'python.exe' not in cap.err and 'usage:' not in cap.err
-    assert '命令返回码: 2' in cap.out
+    assert '命令返回码: 2' in cap.err
 
 def test_pick_output_encoding_matches_parent_console():
     pick = cli._pick_output_encoding

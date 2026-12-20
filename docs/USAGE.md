@@ -65,7 +65,7 @@ db init                              首次创建主库并迁移旧数据
 db info                              单库概览
 db check                             一致性检查并修复主库汇总
 db list                              账号列表（默认完整 openid/userid）
-db list --mask                       打码显示 openid/userid（--show-secret 兼容旧用法）
+db list --mask                       打码显示 openid/userid
 db show --account 别名               账号详情 + 状态 + 跑步记录（可加 --mask 打码）
 db set --account 别名 --field k=v    修改一项或多项数据
 group create 分组 / group add 账号 分组 / group move 账号 --from A --to B
@@ -76,7 +76,7 @@ db active --account 别名             切换当前账号
 
 旧版账号命令（数据库会自动同步；默认完整，`account show/list --mask` 可打码）：`account show|list|set|use|import|delete`。
 
-参数说明：账号信息默认完整显示；`db list`、`db show`、`account list/show`、`creds`、`status`、`run check`、`auto` 均可加 `--mask` 打码；`db list --show-secret` 为兼容旧参数（与 `--mask` 同给时以 `--mask` 为准）。日志与审计仍自动脱敏。
+参数说明：账号信息默认完整显示；`db list`、`db show`、`account list/show`、`creds`、`status`、`run check`、`auto` 均可加 `--mask` 打码。当前版本没有 `--show-secret` 参数，旧帮助中的兼容说明已移除。日志与审计仍自动脱敏。
 
 ## 4. 多账号跑步
 
@@ -157,7 +157,7 @@ sportrun multi run --group my-group --yes
 
 ## v0.5 补充说明
 
-- 读命令（db list/show/info/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。首次打开旧 schema 会执行一次性 v3 迁移（迁移前备份）。
+- 读命令（db list/show/info/verify/query、group list/show、account list/show、multi plan）不触发 legacy 导入/对账；主库不存在时返回空结果或错误，不自动建库。读命令不建库、不迁移；遇到旧 schema 会报错并提示先显式运行 `db init`/`db check` 或迁移命令。
 -
 
 ## 本机代理端口门禁

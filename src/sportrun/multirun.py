@@ -17,6 +17,7 @@ from . import errors
 from . import runner as R
 from .paths import ROOT
 from .config import read_json_file
+from .application import batch as _batch
 
 CFG_PATH = ROOT / 'config/sportrun.json'
 
@@ -62,19 +63,7 @@ def _accounts(group=None):
 
 
 def _find(rows, key):
-    key = (key or '').strip()
-    if not key:
-        return None
-    for row in rows:
-        if row.get('openid') == key:
-            return row
-    for field in ('alias', 'userid'):
-        hits = [row for row in rows if row.get(field) == key]
-        if len(hits) == 1:
-            return hits[0]
-        if len(hits) > 1:
-            raise ValueError('账号标识有歧义(%s): %s' % (field, key))
-    return None
+    return _batch.find_account(rows, key)
 
 
 def _select(rows):
@@ -201,13 +190,7 @@ def _wait_switch(row):
 
 
 def _validate(campus, pace, km):
-    if campus not in getattr(R, 'CAMPUS', {}):
-        return '未知校区: %s' % campus
-    if not (180 <= pace <= 480) or pace % 60 >= 60:
-        return '配速超出 3:00-8:00'
-    if not (1.5 <= km <= 10):
-        return '里程超出 1.5-10 km'
-    return ''
+    return _batch.validate_run_parameters(campus, pace, km, getattr(R, 'CAMPUS', {}))
 
 
 def _batch_lock():
