@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "purpose": "Explicit non-phone exclusions for source rows whose model names do not reliably expose device form factor.",
+  "reviewed_at": "2026-12-19",
+  "brand_exclusions": [
+    {
+      "brand": "Alldocube",
+      "reason": "tablet_oem",
+      "sample_models": ["T818", "U818", "T801", "T1021T"]
+    },
+    {
+      "brand": "Teclast",
+      "reason": "tablet_oem",
+      "sample_models": ["APEX_P10HD_PRO", "M20_4G", "M40 Pro", "M40Air_EEA"]
+    },
+    {
+      "brand": "Chuwi",
+      "reason": "tablet_or_mini_pc_oem",
+      "sample_models": ["Hi9Air", "Hi10 XPro", "Hi9Pro"]
+    },
+    {
+      "brand": "BMAX",
+      "reason": "tablet_or_mini_pc_oem",
+      "sample_models": ["10_Pro", "BMAX_I9", "I10Pro_LTE"]
+    },
+    {
+      "brand": "Cisco",
+      "reason": "enterprise_desk_phone_or_collaboration_device",
+      "sample_models": ["CP-860", "CP-860S", "CP-DX650", "CP-DX70"]
+    },
+    {
+      "brand": "SMART Technologies",
+      "reason": "interactive_display_oem",
+      "sample_models": ["AM60 series", "SMART AM60", "AMG series", "SMART Board MX Series (V5)"]
+    }
+  ],
+  "model_exclusions": [
+    {
+      "brand": "Atria Convergence Technologies",
+      "model": "B860H",
+      "reason": "set_top_box"
+    },
+    {
+      "brand": "Cogeco",
+      "model": "EPICO 4K",
+      "reason": "set_top_box"
+    }
+  ],
+  "phone_controls": [
+    {"brand": "Coolpad", "model": "8297"},
+    {"brand": "Lenovo", "model": "Lenovo PB1-770M"},
+    {"brand": "asus", "model": "PadFone"},
+    {"brand": "LG", "model": "LG-X170fTV"},
+    {"brand": "Xiaomi", "model": "25113PN0EC"}
+  ]
+}

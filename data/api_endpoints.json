@@ -1,0 +1,589 @@
+[
+ {
+  "path": "/f/api/addMessageUser",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/applyAudioModified",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/applyGymClass",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/authUser",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/casLogin",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/compelStopRun",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/createCode",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/createFeatureByFile",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/findGymClass",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/findGymStudent",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/findSchool",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/findUpdateEvidenceListByGymClass",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/findUser",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getAllTrajectory",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getAudioModifiedList",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getExerciseDetail",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getExerciseStatus",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getHisAllTrajectory",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getHome",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getImageList",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getMessageDetail",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getMessageList",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getMessageList2",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getOtherUrl",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getPersonalVenuedata",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getPersonaldata",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getPunchCard",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/getRunAiRule",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getRunAidata",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getRunCertificateList",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getRunCheckList",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getRunLine",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/getRunTime",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/getRunsituation",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getSchoolRunLine",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/getSysMessage",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getTimeStatus",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getTimeStatus2",
+  "count": 2,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/getUpdateUserWeChat",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/getVoiceprintNumber",
+  "count": 4,
+  "sources": [
+   "main",
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/getupdateEvidence",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/hisRuntermRecord",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/problemFAQ",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/problemList",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/queryDeviceMap",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/queryGymClass",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/queryHealth",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/queryPrescription",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/queryStudentInfo",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/recoveryRun",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/registerLogin",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/ruleSet",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/runPunchCard",
+  "count": 2,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/runRank",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/runScore",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/runSet",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/runtermRecord",
+  "count": 3,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/startFreeRun",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/startRun",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/startSchoolRun",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/stopCountdownRun",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/stopFreeRun",
+  "count": 3,
+  "sources": [
+   "main",
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/stopRun",
+  "count": 4,
+  "sources": [
+   "main",
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/stopSchoolRun",
+  "count": 4,
+  "sources": [
+   "main",
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/suspendRun",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/teacherRunRank",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/teacherStartRun",
+  "count": 1,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/teacherStopRun",
+  "count": 3,
+  "sources": [
+   "main",
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/teacherUpdateEvidence",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/termExerciseRule",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/updateEvidence",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/updateRunset",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/updateUser",
+  "count": 5,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/updateUserWeChat",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/uploadAudioModified",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/uploadFile",
+  "count": 6,
+  "sources": [
+   "main",
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/uploadFileByUpdateUser",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/uploadImg",
+  "count": 3,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/uploadRunEvidence",
+  "count": 3,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/api/venueCardStart",
+  "count": 2,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/api/voiceprintComparison",
+  "count": 2,
+  "sources": [
+   "module-run"
+  ]
+ },
+ {
+  "path": "/f/wx/authLogin",
+  "count": 6,
+  "sources": [
+   "main"
+  ]
+ },
+ {
+  "path": "/f/wx/getUserPhone",
+  "count": 1,
+  "sources": [
+   "main"
+  ]
+ }
+]

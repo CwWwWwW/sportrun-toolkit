@@ -1,0 +1,2068 @@
+[
+ {
+  "path": "/f/api/addMessageUser",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "messageId",
+   "openid",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/applyAudioModified",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/applyGymClass",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "applyType",
+   "gymClassNo",
+   "oldGymClassNo",
+   "openid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/authUser",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "brand",
+   "classNo",
+   "idCard",
+   "model",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userType"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "brand",
+   "classNo",
+   "idCard",
+   "model",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userType"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/casLogin",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "brand",
+   "code",
+   "model",
+   "schoolId",
+   "sign",
+   "studentNo"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "brand",
+   "code",
+   "model",
+   "schoolId",
+   "sign",
+   "studentNo"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/compelStopRun",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "endTime",
+   "openid",
+   "runType",
+   "sign"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "detailId",
+   "endTime",
+   "openid",
+   "runType",
+   "sign"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": "强制结束跑步"
+ },
+ {
+  "path": "/f/api/createCode",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": [],
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": null,
+  "danger": false,
+  "note": "openid/userid 在 URL 查询串，无签名"
+ },
+ {
+  "path": "/f/api/createFeatureByFile",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/findGymClass",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "gymClassName",
+   "gymClassNo",
+   "openid",
+   "runType",
+   "schoolId",
+   "teacherNo",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/findGymStudent",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "gymClassNo",
+   "name",
+   "openid",
+   "runType",
+   "schoolId",
+   "studentNo",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/findSchool",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "provinceNo",
+   "schoolId"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "schoolId": "",
+   "provinceNo": ""
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/findUpdateEvidenceListByGymClass",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "gymClassNo",
+   "keyWord",
+   "openid",
+   "schoolId",
+   "teacherNo"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/findUser",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "applyType",
+   "gymClassName",
+   "gymClassNo",
+   "oldGymClassNo",
+   "openid",
+   "sex",
+   "teacherNo",
+   "userName",
+   "userNo"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getAllTrajectory",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": ""
+  },
+  "verified": "999999",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getAudioModifiedList",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "openid",
+   "type",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getExerciseDetail",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": "",
+   "schoolId": ""
+  },
+  "verified": "999999",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getExerciseStatus",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": ""
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getHisAllTrajectory",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "detailId": "",
+   "schoolYear": "2026-2027",
+   "schoolTerm": 1
+  },
+  "verified": "999999",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getHome",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "brand",
+   "model",
+   "openid",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "userid",
+   "openid",
+   "brand"
+  ],
+  "defaults": {
+   "userid": "$userid",
+   "openid": "$openid",
+   "brand": "$brand",
+   "model": "$model"
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getImageList",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "imageType": 1
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getMessageDetail",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "messageId": ""
+  },
+  "verified": "999999",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getMessageList",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "pageNo": 1,
+   "pageSize": 10,
+   "messageType": "1"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getMessageList2",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getOtherUrl",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getPersonalVenuedata",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getPersonaldata",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getPunchCard",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "openid",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "userid",
+   "detailId"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getRunAiRule",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "userid"
+  ],
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getRunAidata",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "userid"
+  ],
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getRunCertificateList",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "code",
+   "sign"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "code",
+   "sign"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getRunCheckList",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "sign"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid"
+  ],
+  "defaults": {
+   "openid": "$openid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getRunLine",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "applyCount",
+   "areaNo",
+   "extendType",
+   "latitude",
+   "longitude",
+   "mileage",
+   "openid",
+   "swipeStatus"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "longitude": "$campus.shangchuan.longitude",
+   "latitude": "$campus.shangchuan.latitude",
+   "extendType": "0",
+   "applyCount": "20",
+   "areaNo": "$campus.shangchuan.areaNo",
+   "mileage": "0",
+   "swipeStatus": "0"
+  },
+  "verified": null,
+  "danger": false,
+  "note": "无签名"
+ },
+ {
+  "path": "/f/api/getRunTime",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "openid"
+  ],
+  "sign_key": null,
+  "sign_fields": [
+   "metersArray",
+   "remarks",
+   "shakeSum",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
+  "defaults": {
+   "openid": "$openid",
+   "detailId": ""
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getRunsituation",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "userid": "$userid",
+   "openid": "$openid",
+   "dateDay": ""
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getSchoolRunLine",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "applyCount",
+   "areaNo",
+   "extendType",
+   "latitude",
+   "longitude",
+   "mileage",
+   "openid",
+   "sign",
+   "swipeStatus"
+  ],
+  "sign_key": "linekey",
+  "sign_fields": [
+   "openid",
+   "longitude",
+   "latitude",
+   "areaNo"
+  ],
+  "defaults": {
+   "openid": "$openid",
+   "longitude": "$campus.shangchuan.longitude",
+   "latitude": "$campus.shangchuan.latitude",
+   "areaNo": "$campus.shangchuan.areaNo",
+   "extendType": "0",
+   "applyCount": "20",
+   "mileage": "0",
+   "swipeStatus": "0"
+  },
+  "verified": null,
+  "danger": false,
+  "note": "立信未配置学校设备，返回 999999"
+ },
+ {
+  "path": "/f/api/getSysMessage",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": [],
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": "openid/userid 在 URL 查询串，无签名"
+ },
+ {
+  "path": "/f/api/getTimeStatus",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "mobileTime": "$now",
+   "userid": "$userid",
+   "openid": "$openid",
+   "schoolId": "$schoolId",
+   "runType": "1"
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getTimeStatus2",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "mobileTime"
+  ],
+  "sign_key": null,
+  "sign_fields": [
+   "detailId",
+   "latitude",
+   "longitude",
+   "openid",
+   "seqNo",
+   "sign",
+   "suspendTime"
+  ],
+  "defaults": {
+   "mobileTime": "$now"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getUpdateUserWeChat",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "provinceNo",
+   "schoolId",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getVoiceprintNumber",
+  "sources": [
+   "main",
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "openid",
+   "type",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/getupdateEvidence",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/hisRuntermRecord",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "runType",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "runType": "1"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/problemFAQ",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/problemList",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/queryDeviceMap",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "areaNo",
+   "endview",
+   "mapCtx",
+   "openid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/queryGymClass",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "applyType",
+   "gymClassName",
+   "gymClassNo",
+   "oldGymClassNo",
+   "openid",
+   "teacherNo"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/queryHealth",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "academicYear": "",
+   "term": ""
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/queryPrescription",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "academicYear",
+   "gymClassNo",
+   "keyWord",
+   "openid",
+   "schoolId",
+   "teacherNo",
+   "term",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "schoolId": "$schoolId",
+   "academicYear": "2026-2027",
+   "term": "1",
+   "gymClassNo": "",
+   "keyWord": "",
+   "teacherNo": "",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/queryStudentInfo",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/recoveryRun",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "latitude",
+   "longitude",
+   "openid",
+   "seqNo",
+   "sign",
+   "suspendTime"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "detailId",
+   "longitude",
+   "latitude",
+   "seqNo"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/registerLogin",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "headUrl",
+   "nickName",
+   "openid",
+   "sign",
+   "source",
+   "unionid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "headUrl",
+   "nickName",
+   "openid",
+   "sign",
+   "source",
+   "unionid"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/ruleSet",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "sign",
+   "userid"
+  ],
+  "defaults": {},
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/runPunchCard",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "deviceId",
+   "latitude",
+   "longitude",
+   "openid",
+   "sign"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "detailId",
+   "deviceId"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/runRank",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "dateType",
+   "headUrl",
+   "nickName",
+   "openid",
+   "rankType",
+   "sign",
+   "source",
+   "unionid",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "dateType",
+   "openid",
+   "rankType",
+   "userid"
+  ],
+  "defaults": {
+   "dateType": "1",
+   "openid": "$openid",
+   "rankType": "1",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/runScore",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "query",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000013",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/runSet",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/runtermRecord",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "gymClassNo",
+   "name",
+   "openid",
+   "runType",
+   "schoolId",
+   "studentNo",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid",
+   "runType": "1"
+  },
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/startFreeRun",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "areaNo",
+   "batchNo",
+   "brand",
+   "latitude",
+   "longitude",
+   "model",
+   "openid",
+   "runEvidence",
+   "runSimilarity",
+   "runType",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "longitude",
+   "latitude"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/startRun",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "areaNo",
+   "batchNo",
+   "brand",
+   "latitude",
+   "lineId",
+   "longitude",
+   "model",
+   "openid",
+   "runEvidence",
+   "runSimilarity",
+   "runType",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "runType",
+   "longitude",
+   "latitude"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/startSchoolRun",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "areaNo",
+   "batchNo",
+   "brand",
+   "latitude",
+   "lineId",
+   "longitude",
+   "model",
+   "openid",
+   "runEvidence",
+   "runSimilarity",
+   "runType",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "longitude",
+   "latitude"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/stopCountdownRun",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "cdRunContinueCount",
+   "cdRunDetailId",
+   "cdRunMileage",
+   "cdRunOpenCount",
+   "cdRunPositionCount",
+   "cdRunSeqNo",
+   "cdRunTime",
+   "cdRunWxPositionCount",
+   "latitude",
+   "longitude",
+   "openid",
+   "runType",
+   "sign"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "cdRunContinueCount",
+   "cdRunDetailId",
+   "cdRunMileage",
+   "cdRunOpenCount",
+   "cdRunPositionCount",
+   "cdRunSeqNo",
+   "cdRunTime",
+   "cdRunWxPositionCount",
+   "latitude",
+   "longitude",
+   "openid",
+   "runType",
+   "sign"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/stopFreeRun",
+  "sources": [
+   "main",
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "brand",
+   "checkType",
+   "checkUpload",
+   "continueCount",
+   "detailId",
+   "endTime",
+   "extentStatus",
+   "fenceSum",
+   "latitude",
+   "longitude",
+   "metersArray",
+   "mileage",
+   "model",
+   "openid",
+   "positionCount",
+   "remarks",
+   "runType",
+   "seqNo",
+   "shakeSum",
+   "sign",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "detailId",
+   "longitude",
+   "latitude",
+   "endTime",
+   "mileage",
+   "runType"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/stopRun",
+  "sources": [
+   "main",
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "brand",
+   "checkType",
+   "checkUpload",
+   "continueCount",
+   "detailId",
+   "endTime",
+   "extentStatus",
+   "fenceSum",
+   "latitude",
+   "longitude",
+   "metersArray",
+   "mileage",
+   "model",
+   "openid",
+   "positionCount",
+   "remarks",
+   "runType",
+   "seqNo",
+   "shakeSum",
+   "sign",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "detailId",
+   "longitude",
+   "latitude",
+   "endTime",
+   "mileage",
+   "runType"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/stopSchoolRun",
+  "sources": [
+   "main",
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "brand",
+   "continueCount",
+   "detailId",
+   "endTime",
+   "extentStatus",
+   "fenceSum",
+   "latitude",
+   "longitude",
+   "metersArray",
+   "mileage",
+   "model",
+   "openid",
+   "positionCount",
+   "punchBlueNum",
+   "punchDistanceNum",
+   "remarks",
+   "runBitmap",
+   "runType",
+   "searchCard",
+   "seqNo",
+   "shakeSum",
+   "sign",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "detailId",
+   "longitude",
+   "latitude",
+   "endTime",
+   "mileage",
+   "runType"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/suspendRun",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "detailId",
+   "latitude",
+   "longitude",
+   "openid",
+   "seqNo",
+   "sign",
+   "suspendTime"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "detailId",
+   "longitude",
+   "latitude",
+   "seqNo"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": ""
+ },
+ {
+  "path": "/f/api/teacherRunRank",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "dateType",
+   "openid",
+   "rankType",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/teacherStartRun",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "areaNo",
+   "batchNo",
+   "brand",
+   "latitude",
+   "lineId",
+   "longitude",
+   "model",
+   "openid",
+   "runType",
+   "sign",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "runType",
+   "longitude",
+   "latitude"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": "教师端"
+ },
+ {
+  "path": "/f/api/teacherStopRun",
+  "sources": [
+   "main",
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "brand",
+   "checkType",
+   "checkUpload",
+   "continueCount",
+   "detailId",
+   "endTime",
+   "extentStatus",
+   "fenceSum",
+   "latitude",
+   "longitude",
+   "metersArray",
+   "mileage",
+   "model",
+   "openid",
+   "positionCount",
+   "remarks",
+   "runType",
+   "seqNo",
+   "shakeSum",
+   "sign",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "brand",
+   "checkType",
+   "checkUpload",
+   "continueCount",
+   "detailId",
+   "endTime",
+   "extentStatus",
+   "fenceSum",
+   "latitude",
+   "longitude",
+   "metersArray",
+   "mileage",
+   "model",
+   "openid",
+   "positionCount",
+   "remarks",
+   "runType",
+   "seqNo",
+   "shakeSum",
+   "sign",
+   "suspendCount",
+   "suspendTime",
+   "swipeStatus"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": true,
+  "note": "教师端"
+ },
+ {
+  "path": "/f/api/teacherUpdateEvidence",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "id",
+   "remarks",
+   "schoolId",
+   "teacherNo",
+   "updateStatus",
+   "userid"
+  ],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/termExerciseRule",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "sign",
+   "userid"
+  ],
+  "defaults": {
+   "openid": "$openid",
+   "userid": "$userid"
+  },
+  "verified": "000000",
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/updateEvidence",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "batchNo",
+   "className",
+   "collegeName",
+   "evidence",
+   "headUrl",
+   "mobileNo",
+   "openid",
+   "realName",
+   "schoolId",
+   "schoolName",
+   "sexNo",
+   "sign",
+   "studentNo",
+   "updateStatus",
+   "userType",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "batchNo",
+   "className",
+   "collegeName",
+   "evidence",
+   "headUrl",
+   "mobileNo",
+   "openid",
+   "realName",
+   "schoolId",
+   "schoolName",
+   "sexNo",
+   "sign",
+   "studentNo",
+   "updateStatus",
+   "userType",
+   "userid"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/updateRunset",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "openid",
+   "screenSwitch",
+   "sign",
+   "voiceCount",
+   "voiceSwitch"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "openid",
+   "screenSwitch",
+   "sign",
+   "voiceCount",
+   "voiceSwitch"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/updateUser",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "headUrl",
+   "mobileNo",
+   "nickName",
+   "openid",
+   "sign"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "headUrl",
+   "mobileNo",
+   "nickName",
+   "openid",
+   "sign"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/updateUserWeChat",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "applyContent",
+   "fileUrl",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "applyContent",
+   "fileUrl",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userid"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/uploadAudioModified",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/uploadFile",
+  "sources": [
+   "main",
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/uploadFileByUpdateUser",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/uploadImg",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/uploadRunEvidence",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/venueCardStart",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/api/voiceprintComparison",
+  "sources": [
+   "module-run"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": null,
+  "sign_fields": null,
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/wx/authLogin",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "brand",
+   "classNo",
+   "idCard",
+   "model",
+   "openid",
+   "realName",
+   "schoolId",
+   "sign",
+   "studentNo",
+   "userType"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ },
+ {
+  "path": "/f/wx/getUserPhone",
+  "sources": [
+   "main"
+  ],
+  "method": "POST",
+  "transport": "body",
+  "params": [
+   "code",
+   "openid",
+   "userid"
+  ],
+  "sign_key": "datakey",
+  "sign_fields": [
+   "headUrl",
+   "mobileNo",
+   "nickName",
+   "openid",
+   "sign"
+  ],
+  "defaults": {},
+  "verified": null,
+  "danger": false,
+  "note": ""
+ }
+]

@@ -1,0 +1,4 @@
+requests>=2.31
+pycryptodome>=3.20
+pefile>=2024.8.26
+capstone>=5.0
