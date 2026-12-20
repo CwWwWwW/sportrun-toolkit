@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 import requests
 
-from sportrun import bootstrap, cli, proxy_bridge, proxy_cli
+from sportrun import bootstrap, cli, config as config_mod, proxy_bridge, proxy_cli
 
 
 HASH_A = 'aaaaaaaaaaaaaaaa'
@@ -58,7 +58,7 @@ def test_network_probe_rejects_closed_port_and_same_exit(monkeypatch):
     with pytest.raises(RuntimeError, match='未监听'):
         proxy_bridge.probe_network(7897)
     monkeypatch.setattr(proxy_bridge, '_port_open', lambda _port: True)
-    monkeypatch.setattr(proxy_bridge, '_ip_hash', lambda port: HASH_A)
+    monkeypatch.setattr(proxy_bridge, '_ip_hash', lambda port, provider=None: HASH_A)
     with pytest.raises(RuntimeError, match='相同'):
         proxy_bridge.probe_network(7897)
 
@@ -433,3 +433,80 @@ def test_proxy_cli_setup_rejects_text_and_noninteractive_missing_port(capsys):
     assert proxy_cli.main(['setup', '--json']) == 2
     payload = json.loads(capsys.readouterr().out)
     assert payload['status'] == 'needs_port'
+
+
+def _providers(*ids):
+    return tuple({'id': i, 'url': 'https://example.test/' + i, 'ip_path': ['ip']} for i in ids)
+
+
+def test_probe_network_skips_blocked_provider_and_uses_next(monkeypatch):
+    monkeypatch.setattr(proxy_bridge, '_port_open', lambda _port: True)
+    monkeypatch.setattr(proxy_bridge, '_echo_providers', lambda: _providers('blocked', 'ok'))
+    def ip_hash(port, provider=None):
+        if provider and provider['id'] == 'blocked':
+            raise requests.exceptions.ConnectionError('blocked')
+        return HASH_A if port is None else HASH_B
+    monkeypatch.setattr(proxy_bridge, '_ip_hash', ip_hash)
+    result = proxy_bridge.probe_network(7897)
+    assert result == {'direct_egress_hash': HASH_A, 'proxy_egress_hash': HASH_B, 'echo_provider': 'ok'}
+
+
+def test_probe_network_rejects_all_same_exit_across_providers(monkeypatch):
+    monkeypatch.setattr(proxy_bridge, '_port_open', lambda _port: True)
+    monkeypatch.setattr(proxy_bridge, '_echo_providers', lambda: _providers('a', 'b'))
+    monkeypatch.setattr(proxy_bridge, '_ip_hash', lambda port, provider=None: HASH_A)
+    with pytest.raises(RuntimeError, match='相同'):
+        proxy_bridge.probe_network(7897)
+
+
+def test_probe_network_treats_same_exit_as_terminal(monkeypatch):
+    monkeypatch.setattr(proxy_bridge, '_port_open', lambda _port: True)
+    monkeypatch.setattr(proxy_bridge, '_echo_providers', lambda: _providers('same', 'ok'))
+    def ip_hash(port, provider=None):
+        if provider and provider['id'] == 'same':
+            return HASH_A
+        return HASH_A if port is None else HASH_B
+    monkeypatch.setattr(proxy_bridge, '_ip_hash', ip_hash)
+    with pytest.raises(RuntimeError, match='相同'):
+        proxy_bridge.probe_network(7897)
+
+
+def test_echo_providers_rejects_present_but_empty_or_invalid_config(monkeypatch):
+    monkeypatch.setattr(config_mod, 'load_strict', lambda: {'proxy_check': {'providers': []}})
+    with pytest.raises(RuntimeError, match='非空'):
+        proxy_bridge._echo_providers()
+    for empty in ({'proxy_check': {}}, {'proxy_check': {'providers': None}}):
+        monkeypatch.setattr(config_mod, 'load_strict', lambda empty=empty: empty)
+        with pytest.raises(RuntimeError, match='非空'):
+            proxy_bridge._echo_providers()
+    monkeypatch.setattr(config_mod, 'load_strict', lambda: {'proxy_check': {'providers': [
+        {'id': 'bad', 'url': 'http://example.test/ip', 'ip_path': ['ip']},
+    ]}})
+    with pytest.raises(RuntimeError, match='没有有效端点'):
+        proxy_bridge._echo_providers()
+    monkeypatch.setattr(config_mod, 'load_strict', lambda: {'proxy_check': {'providers': [
+        {'id': 'bad', 'url': 'https://example.test/ip', 'ip_path': [True]},
+    ]}})
+    with pytest.raises(RuntimeError, match='没有有效端点'):
+        proxy_bridge._echo_providers()
+
+
+def test_echo_providers_uses_defaults_without_section(monkeypatch):
+    monkeypatch.setattr(config_mod, 'load_strict', lambda: {})
+    providers = proxy_bridge._echo_providers()
+    assert [p['id'] for p in providers[:2]] == ['ipify', 'ipwho']
+
+
+def test_ip_hash_plain_text_whitespace_is_empty_ip_error(monkeypatch):
+    class FakeResponse:
+        status_code = 200
+        content = b'   '
+        text = '   '
+    class FakeSession:
+        def get(self, *args, **kwargs):
+            return FakeResponse()
+        def close(self):
+            pass
+    monkeypatch.setattr(proxy_bridge, '_new_session', lambda port: FakeSession())
+    with pytest.raises(RuntimeError, match='空 IP 或非法 IP'):
+        proxy_bridge._ip_hash(None, {'id': 'text', 'url': 'https://example.test/ip', 'ip_path': []})

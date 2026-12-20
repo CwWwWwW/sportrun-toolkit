@@ -478,7 +478,7 @@
   },
   "form_factor_overrides": {
     "path": "data/device_catalog/form_factor_overrides.json",
-    "sha256": "7a5f1c226e24a0b5ff4fab2ea60da36bb03f32111fe1bd2fb3dfac2bc60e6487",
+    "sha256": "d1df2cd0ea7e868546c14304a6b129cead56854dc8946b02cb6765f2c7f4c96d",
     "schema_version": 1,
     "reviewed_at": "2026-12-19",
     "removed_count": 353,

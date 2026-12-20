@@ -21,7 +21,13 @@ from .paths import ROOT
 
 HOST = '127.0.0.1'
 BINDING_PATH = ROOT / 'work' / 'proxy_binding.json'
-IP_ECHO_URL = 'https://api.ipify.org?format=json'
+DEFAULT_ECHO_PROVIDERS = (
+    {'id': 'ipify', 'url': 'https://api.ipify.org?format=json', 'ip_path': ['ip']},
+    {'id': 'ipwho', 'url': 'https://ipwho.is/', 'ip_path': ['ip']},
+    {'id': 'ifconfig', 'url': 'https://ifconfig.me/all.json', 'ip_path': ['ip_addr']},
+    {'id': 'ipinfo', 'url': 'https://ipinfo.io/json', 'ip_path': ['ip']},
+    {'id': 'ipsb', 'url': 'https://api.ip.sb/geoip', 'ip_path': ['ip']},
+)
 LEASE_SECONDS = 30 * 60
 SCHEMA_VERSION = 1
 PROBE_TIMEOUT = 20
@@ -87,17 +93,93 @@ def _new_session(port: int | None) -> requests.Session:
     return session
 
 
-def _ip_hash(port: int | None) -> str:
+def _echo_providers() -> tuple[dict, ...]:
+    """Load ordered IP-echo providers from config, falling back to built-ins.
+
+    Config shape (config/sportrun.example.json / sportrun.json):
+        "proxy_check": {
+            "providers": [
+                {"id": "ipify", "url": "https://api.ipify.org?format=json", "ip_path": ["ip"]},
+                {"id": "ifconfig", "url": "https://ifconfig.me/all.json", "ip_path": ["ip_addr"]}
+            ]
+        }
+    No proxy_check section means built-in defaults. A present section/list with
+    zero valid providers fails closed instead of silently using public defaults.
+    A provider with no ip_path returns a plain-text IP body (e.g. https://icanhazip.com).
+    Only HTTPS is accepted; credentials in URL are rejected.
+    """
+    try:
+        from . import config as config_mod
+        data = config_mod.load_strict() or {}
+    except Exception as exc:
+        raise RuntimeError('出口检查配置读取失败') from exc
+    section = data.get('proxy_check') if isinstance(data, dict) else None
+    if section is None:
+        raw = list(DEFAULT_ECHO_PROVIDERS)
+    else:
+        if not isinstance(section, dict):
+            raise RuntimeError('proxy_check 配置必须是对象')
+        providers = section.get('providers')
+        if not isinstance(providers, list) or not providers:
+            raise RuntimeError('proxy_check.providers 必须是非空数组')
+        raw = providers
+    if not isinstance(raw, list):
+        raise RuntimeError('proxy_check.providers 必须是数组')
+    out = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        pid = str(item.get('id') or '').strip()
+        url = str(item.get('url') or '').strip()
+        if not pid or not url or pid in seen:
+            continue
+        try:
+            parsed = requests.utils.urlparse(url)
+        except Exception:
+            continue
+        if parsed.scheme.lower() != 'https' or not parsed.hostname or parsed.username or parsed.password:
+            continue
+        path = item.get('ip_path')
+        if path is None:
+            path = []
+        if isinstance(path, str):
+            path = [path]
+        if not isinstance(path, list) or any(not isinstance(x, (str, int)) or isinstance(x, bool) for x in path):
+            continue
+        seen.add(pid)
+        out.append({'id': pid, 'url': url, 'ip_path': [str(x) for x in path]})
+    if not out:
+        raise RuntimeError('proxy_check.providers 没有有效端点（仅接受 HTTPS URL 与字符串/整数 ip_path）')
+    return tuple(out)
+
+def _ip_hash(port: int | None, provider: dict | None = None) -> str:
+    provider = provider or _echo_providers()[0]
     session = _new_session(port)
     try:
-        response = session.get(IP_ECHO_URL, timeout=PROBE_TIMEOUT, allow_redirects=False)
+        response = session.get(provider['url'], timeout=PROBE_TIMEOUT, allow_redirects=False)
         if response.status_code != 200:
             raise RuntimeError('出口检查 HTTP %s' % response.status_code)
-        try:
-            payload = response.json()
-        except Exception as exc:
-            raise RuntimeError('出口检查返回非 JSON') from exc
-        raw_ip = str((payload or {}).get('ip') or '').strip() if isinstance(payload, dict) else ''
+        if len(response.content or b'') > 16384:
+            raise RuntimeError('出口检查响应过大')
+        raw_ip = ''
+        path = provider.get('ip_path') or []
+        if path:
+            try:
+                payload = response.json()
+            except Exception as exc:
+                raise RuntimeError('出口检查返回非 JSON') from exc
+            cur = payload
+            for key in path:
+                if not isinstance(cur, dict) or key not in cur:
+                    cur = None
+                    break
+                cur = cur[key]
+            raw_ip = str(cur or '').strip()
+        else:
+            text = str(response.text or '').strip()
+            lines = text.splitlines()
+            raw_ip = lines[0].strip() if lines else ''
         try:
             ip = str(ipaddress.ip_address(raw_ip))
         except ValueError as exc:
@@ -108,21 +190,35 @@ def _ip_hash(port: int | None) -> str:
 
 
 def probe_network(port: int) -> dict[str, str]:
-    """Prove that loopback HTTP proxy works and changes the visible exit."""
+    """Prove that loopback HTTP proxy works and changes the visible exit.
+
+    Tries each configured echo provider with BOTH direct and loopback paths.
+    A provider only counts if both paths succeed and their IP hashes differ;
+    this avoids failing merely because one public echo service is blocked in
+    a particular network, without ever falling back to a direct SportRun path.
+    """
     port = validate_port(port)
     if not _port_open(port):
         raise RuntimeError('本机代理端口未监听: %s:%d' % (HOST, port))
-    try:
-        proxy_hash = _ip_hash(port)
-    except Exception as exc:
-        raise RuntimeError('经本机端口访问 HTTPS 代理检查失败: %s' % _safe_exception(exc)) from exc
-    try:
-        direct_hash = _ip_hash(None)
-    except Exception as exc:
-        raise RuntimeError('普通路径出口检查失败: %s' % _safe_exception(exc)) from exc
-    if proxy_hash == direct_hash:
-        raise RuntimeError('经端口的出口与普通路径相同，无法证明代理生效')
-    return {'direct_egress_hash': direct_hash, 'proxy_egress_hash': proxy_hash}
+    errors = []
+    for provider in _echo_providers():
+        pid = provider['id']
+        try:
+            proxy_hash = _ip_hash(port, provider)
+        except Exception as exc:
+            errors.append('%s(代理): %s' % (pid, _safe_exception(exc)))
+            continue
+        try:
+            direct_hash = _ip_hash(None, provider)
+        except Exception as exc:
+            errors.append('%s(普通): %s' % (pid, _safe_exception(exc)))
+            continue
+        if proxy_hash == direct_hash:
+            # Same exit is terminal: never look for a friendlier provider to pass.
+            raise RuntimeError('经端口的出口与普通路径相同，无法证明代理生效')
+        return {'direct_egress_hash': direct_hash, 'proxy_egress_hash': proxy_hash,
+                'echo_provider': pid}
+    raise RuntimeError('所有出口检查端点均失败: %s' % '; '.join(errors[:6]))
 
 
 def _safe_exception(exc: Exception) -> str:

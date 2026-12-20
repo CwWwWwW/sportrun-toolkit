@@ -1704,6 +1704,94 @@ def _infer_owner(detail_id, run_date, artifact, candidates):
     return '', 'unattributed'
 
 
+def _legacy_config_device(cfg):
+    """Return the legacy config device as migration input, or None if invalid."""
+    try:
+        from . import device as device_mod
+        profile = device_mod.from_config(cfg)
+    except Exception:
+        return None
+    return {'brand': profile.brand, 'model': profile.model, 'ua': profile.user_agent}
+
+
+def _apply_config_legacy_device_state(openid, legacy_device):
+    """Align config-imported accounts with the existing device setup gate.
+
+    A config account with no verified profile and no legacy override cannot run
+    business commands without device resolution, so mark it explicitly and keep
+    the config device as legacy migration input. Existing legacy accounts keep
+    their current semantics; verified profiles are never reset.
+    """
+    def mutate(extra):
+        raw_rows = extra.get('device_profiles')
+        rows = [] if raw_rows is None else raw_rows
+        corrupt = not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows)
+        verified = []
+        valid_verified = []
+        if not corrupt:
+            verified = [row for row in rows if str(row.get('status') or '') == 'verified']
+            for row in verified:
+                ua = row.get('ua') or row.get('user_agent')
+                if (str(row.get('brand') or '').strip() and str(row.get('model') or '').strip()
+                        and str(ua or '').strip()):
+                    valid_verified.append(row)
+            if verified and len(valid_verified) != len(verified):
+                # A malformed verified row would make from_verified_profiles() fall
+                # through to global config; mark setup required to fail closed.
+                corrupt = True
+        if corrupt:
+            # Corrupt state must fail closed, not fall back to global config.
+            extra['device_setup_required'] = True
+            if not extra.get('device_setup_reason'):
+                extra['device_setup_reason'] = 'legacy-config-import-corrupt'
+                extra['device_setup_marked_at'] = _now()
+            return extra
+        if valid_verified:
+            return extra
+
+        existing = extra.get('device') if isinstance(extra.get('device'), dict) else None
+        if existing and not extra.get('device_setup_required'):
+            # Already has a legacy override as an old account: preserve semantics.
+            return extra
+
+        if not extra.get('device_setup_required'):
+            extra['device_setup_reason'] = 'legacy-config-import'
+            extra['device_setup_marked_at'] = _now()
+        extra['device_setup_required'] = True
+        if legacy_device and extra.get('device') in (None, {}, ''):
+            extra['device'] = dict(legacy_device)
+        return extra
+
+    update_account_extra(openid, mutate)
+
+
+LEGACY_DEVICE_STATE_VERSION = '1'
+
+
+def _apply_config_import_device_state():
+    """Apply the config-account setup migration even when legacy sources match."""
+    cfg_path = ROOT / 'config/sportrun.json'
+    if not cfg_path.exists():
+        return False
+    from .config import read_json_file
+    cfg = read_json_file(cfg_path)
+    openid = str(cfg.get('openid') or '')
+    if not openid or _tombstoned(openid) or not get_account(openid):
+        return False
+    _apply_config_legacy_device_state(openid, _legacy_config_device(cfg))
+    return True
+
+
+def _mark_legacy_device_state_version():
+    m = _master()
+    try:
+        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_device_state_version',?)",
+                  (LEGACY_DEVICE_STATE_VERSION,))
+        m.commit()
+    finally:
+        m.close()
+
+
 def _import_legacy():
     # 一次性/增量迁移：config + accounts.json + 今日 state + legacy state + run artifact
     source_hash = _legacy_sources_hash()
@@ -1711,12 +1799,20 @@ def _import_legacy():
     try:
         disabled = m.execute("SELECT value FROM meta WHERE key='legacy_import_disabled'").fetchone()
         done = m.execute("SELECT value FROM meta WHERE key='legacy_sources_hash'").fetchone()
+        state_marker = m.execute("SELECT value FROM meta WHERE key='legacy_device_state_version'").fetchone()
     finally:
         m.close()
     if disabled and str(disabled['value']) == '1':
         return {'skipped': True, 'reason': 'legacy import disabled after database delete'}
     if done and done['value'] == source_hash:
-        return {'skipped': True, 'reason': 'sources unchanged'}
+        if state_marker and str(state_marker['value']) == LEGACY_DEVICE_STATE_VERSION:
+            return {'skipped': True, 'reason': 'sources unchanged'}
+        try:
+            migrated = _apply_config_import_device_state()
+        except Exception as e:
+            return {'skipped': True, 'reason': 'sources unchanged', 'error_device_state': str(e)}
+        _mark_legacy_device_state_version()
+        return {'skipped': True, 'reason': 'sources unchanged', 'device_state_migrated': bool(migrated)}
     out = {'accounts_json': 0, 'config_account': False, 'state_runs': 0,
            'artifacts': 0, 'orphans': 0}
     imported_details = set()
@@ -1750,6 +1846,7 @@ def _import_legacy():
                 out['config_account'] = bool(created)
                 if not created.get('skipped'):
                     set_active(openid)
+                    _apply_config_legacy_device_state(openid, _legacy_config_device(cfg))
         except Exception as e:
             out['error_config'] = str(e)
     # 当前 state
@@ -1842,6 +1939,8 @@ def _import_legacy():
         m = _master()
         try:
             m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_sources_hash',?)", (source_hash,))
+            m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_device_state_version',?)",
+                      (LEGACY_DEVICE_STATE_VERSION,))
             m.commit()
         finally:
             m.close()
@@ -2134,7 +2233,7 @@ def main(argv=None):
             ensure_master()
             m = _master()
             try:
-                m.execute("DELETE FROM meta WHERE key IN ('legacy_import_disabled','legacy_sources_hash')")
+                m.execute("DELETE FROM meta WHERE key IN ('legacy_import_disabled','legacy_sources_hash','legacy_device_state_version')")
                 m.commit()
             finally:
                 m.close()

@@ -67,7 +67,7 @@ db info/list/show/verify/query、group list/show、account list/show、multi pla
 
 - canonical 账号设备档案存于 `accounts.extra.device_profiles`，每项记录 profile-id、精确 brand/model、UA、平台分类、目录条目、选项路径、硬件标识/地区、来源和验证时间；`active_device_profile_id` 指向当前条目。
 - `accounts.extra.device` 仅保留为活动档案投影和旧账号迁移输入。运行时优先级为已验证活动档案 → legacy 覆盖 → 全局配置；新账号有 `device_setup_required=true` 时，`device.resolve_profile()` 在优先级之前直接阻止。
-- WMPF/`creds sync`、`account discover`、`account set/import` 的新入库路径都标记固定解析；切换账号允许先切换，但业务命令守卫在解析前失败关闭。账户 extra 非法 JSON 不会被当成“未设置”，也不会回退到全局设备。
+- WMPF/`creds sync`、`account discover`、`account set/import` 的新入库路径都标记固定解析；`db init` 以及 `db check --import-legacy`/`repair` 的 config 导入路径，对既无 verified 也无 legacy override 的账号同样标记固定解析，并保留 config 设备为 `legacy_device`（不自动生成 verified 档案）；已有 legacy override 的旧账号保持原语义。升级旧库时通过 `meta.legacy_device_state_version` 一次性补做该状态迁移，即使 legacy 源哈希未变也会执行。`device_profiles` 结构损坏或 verified 行缺字段时按 corrupt 状态 fail closed（标记 setup 必填），不会回退全局设备；切换账号允许先切换，但业务命令守卫在解析前失败关闭。账户 extra 非法 JSON 不会被当成“未设置”，也不会回退到全局设备。
 - `device resolve` 只接受目录选项树并调用只读 `getHome`。`000000` 保存并清除 setup 标志；`000017` 才继续下一候选，最多 4 个；`000016`/其他业务码/非 JSON/5xx 立即停止，网络异常最多重试一次。
 - `device use` 只能激活已存在的 verified 档案，不能手工创建或编辑字段。两个已验证设备后仍可只读验证，但结果会提示第三设备可能被服务端拒绝；删除本地条目不代表服务端槽位已重置。
 - API 与 runner 都在网络请求前解析同一账号有效档案。账号或 DB 设备状态损坏时失败关闭，不能静默退回旧账号或全局设备快照。

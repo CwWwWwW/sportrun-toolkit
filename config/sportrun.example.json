@@ -24,5 +24,44 @@
   "campus_default": "shangchuan",
   "pace": "6:00",
   "km": 1.52,
-  "stealth": true
+  "stealth": true,
+  "proxy_check": {
+    "providers": [
+      {
+        "id": "ipify",
+        "url": "https://api.ipify.org?format=json",
+        "ip_path": [
+          "ip"
+        ]
+      },
+      {
+        "id": "ipwho",
+        "url": "https://ipwho.is/",
+        "ip_path": [
+          "ip"
+        ]
+      },
+      {
+        "id": "ifconfig",
+        "url": "https://ifconfig.me/all.json",
+        "ip_path": [
+          "ip_addr"
+        ]
+      },
+      {
+        "id": "ipinfo",
+        "url": "https://ipinfo.io/json",
+        "ip_path": [
+          "ip"
+        ]
+      },
+      {
+        "id": "ipsb",
+        "url": "https://api.ip.sb/geoip",
+        "ip_path": [
+          "ip"
+        ]
+      }
+    ]
+  }
 }

@@ -281,3 +281,121 @@ def test_device_cli_list_and_use_activate_profiles(tmp_path, monkeypatch, capsys
     used = json.loads(capsys.readouterr().out)
     assert used['status'] == 'activated'
     assert device_profiles.get_state(openid)['active_device_profile_id'] == records[0]['profile_id']
+
+
+def _config_legacy_fixture(tmp_path, monkeypatch, *, with_device=True):
+    monkeypatch.setattr(db, 'ROOT', tmp_path)
+    monkeypatch.setattr(db, 'DB_DIR', tmp_path / 'db')
+    monkeypatch.setattr(db, 'MASTER_PATH', tmp_path / 'db' / 'master.sqlite3')
+    monkeypatch.setattr(db, 'BACKUP_DIR', tmp_path / 'db-backups')
+    cfg_path = tmp_path / 'config' / 'sportrun.json'
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg = {'openid': 'oriCONFIGLEGACY00000000000001', 'userid': 'U1', 'schoolId': 'SH001005'}
+    if with_device:
+        cfg.update({
+            'brand': 'Xiaomi',
+            'model': 'M2012K11AC',
+            'ua': 'Mozilla/5.0 (Linux; Android 13; M2012K11AC Build/TKQ1.220829.002; wv) '
+                  'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 '
+                  'Mobile Safari/537.36 MicroMessenger/8.0.47.2560(0x28002F30) WeChat/arm64 '
+                  'Weixin NetType/WIFI Language/zh_CN ABI/arm64 MiniProgramEnv/android',
+        })
+    cfg_path.write_text(json.dumps(cfg), encoding='utf-8')
+    db.ensure_master()
+    return cfg, cfg_path
+
+
+def test_config_import_marks_setup_required_and_preserves_legacy_device(tmp_path, monkeypatch):
+    cfg, _cfg_path = _config_legacy_fixture(tmp_path, monkeypatch)
+    db.check_consistency(fix=True, import_legacy=True)
+    openid = cfg['openid']
+    state = device_profiles.get_state(openid)
+    assert state['device_setup_required'] is True
+    assert state['device_setup_reason'] == 'legacy-config-import'
+    assert state['profiles'] == []
+    assert state['legacy_device'] == {'brand': cfg['brand'], 'model': cfg['model'], 'ua': cfg['ua']}
+    with pytest.raises(device.DeviceSetupRequiredError):
+        device.resolve_profile({'brand': 'X', 'model': 'Y', 'ua': 'other'}, db.get_account(openid))
+
+
+def test_config_import_keeps_existing_legacy_account_semantics(tmp_path, monkeypatch):
+    cfg, _cfg_path = _config_legacy_fixture(tmp_path, monkeypatch)
+    openid = cfg['openid']
+    legacy = device.build_profile('Xiaomi', 'LEGACY_OLD', cfg['ua'].replace('M2012K11AC', 'LEGACY_OLD'))
+    db.register_account({'openid': openid, 'userid': cfg['userid'], 'schoolId': cfg['schoolId']})
+    db.set_account(openid, {'extra': {'device': legacy.as_dict()}})
+    before = device_profiles.get_state(openid)
+    assert before['device_setup_required'] is False
+
+    db.check_consistency(fix=True, import_legacy=True)
+    after = device_profiles.get_state(openid)
+    assert after['device_setup_required'] is False
+    assert after['legacy_device']['brand'] == 'Xiaomi'
+    assert after['legacy_device']['model'] == 'LEGACY_OLD'
+
+
+def test_config_import_does_not_reset_verified_profile_or_override(tmp_path, monkeypatch):
+    cfg, _cfg_path = _config_legacy_fixture(tmp_path, monkeypatch)
+    openid = cfg['openid']
+    db.register_account({'openid': openid, 'userid': cfg['userid'], 'schoolId': cfg['schoolId']})
+    entry = next(e for e in device_catalog.load_catalog().entries if e.brand == 'Xiaomi' and e.native_model == '25113PN0EC')
+    record = device_profiles.save_verified_profile(openid, _catalog_candidate(entry, 'android'))
+    db.check_consistency(fix=True, import_legacy=True)
+    state = device_profiles.get_state(openid)
+    assert state['device_setup_required'] is False
+    assert state['active_device_profile_id'] == record['profile_id']
+    assert any(p.get('profile_id') == record['profile_id'] for p in state['profiles'])
+
+
+def test_config_import_without_valid_device_still_requires_setup(tmp_path, monkeypatch):
+    cfg, _cfg_path = _config_legacy_fixture(tmp_path, monkeypatch, with_device=False)
+    db.check_consistency(fix=True, import_legacy=True)
+    state = device_profiles.get_state(cfg['openid'])
+    assert state['device_setup_required'] is True
+    assert state['device_setup_reason'] == 'legacy-config-import'
+    assert state['legacy_device'] is None
+
+
+def test_legacy_import_upgrades_old_db_even_when_sources_unchanged(tmp_path, monkeypatch):
+    cfg, _cfg_path = _config_legacy_fixture(tmp_path, monkeypatch)
+    openid = cfg['openid']
+    db.register_account({'openid': openid, 'userid': cfg['userid'], 'schoolId': cfg['schoolId']})
+    db.set_active(openid)
+    m = db._master()
+    try:
+        m.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('legacy_sources_hash',?)",
+                  (db._legacy_sources_hash(),))
+        m.commit()
+    finally:
+        m.close()
+    assert device_profiles.get_state(openid)['device_setup_required'] is False
+
+    report = db.check_consistency(fix=True, import_legacy=True)
+    assert report['legacy'].get('device_state_migrated') is True
+    state = device_profiles.get_state(openid)
+    assert state['device_setup_required'] is True
+    assert state['device_setup_reason'] == 'legacy-config-import'
+    assert state['legacy_device']['model'] == cfg['model']
+
+    again = db.check_consistency(fix=True, import_legacy=True)
+    assert again['legacy'].get('skipped') is True
+    assert 'device_state_migrated' not in again['legacy']
+
+
+@pytest.mark.parametrize('extra', [
+    {'device_profiles': 'oops'},
+    {'device_profiles': {}},
+    {'device_profiles': [{'profile_id': 'bad', 'status': 'verified'}],
+     'active_device_profile_id': 'bad'},
+])
+def test_config_import_corrupt_device_state_fails_closed(tmp_path, monkeypatch, extra):
+    cfg, _cfg_path = _config_legacy_fixture(tmp_path, monkeypatch)
+    openid = cfg['openid']
+    db.register_account({'openid': openid, 'userid': cfg['userid'], 'schoolId': cfg['schoolId']})
+    db.set_account(openid, {'extra': extra})
+    report = db.check_consistency(fix=True, import_legacy=True)
+    assert 'error_config' not in report['legacy']
+    account = db.get_account(openid)
+    assert device.is_device_setup_required(account) is True
+    with pytest.raises(device.DeviceSetupRequiredError):
+        device.resolve_profile({'brand': 'X', 'model': 'Y', 'ua': 'other'}, account)

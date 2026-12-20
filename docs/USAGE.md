@@ -173,11 +173,12 @@ sportrun proxy status --json
 - 新账号没有已验证设备时，端口检查只产生临时设备权限；原 `device resolve` 目录候选返回 `000000` 后，才同时完成设备解析和业务网络验证。临时权限不能运行跑步、上传或其他业务命令。
 - 验证状态在 gitignored `work/proxy_binding.json`，保存端口、时间、出口指纹和服务结果，不保存原始 IP、openid/userid 或签名。租约 30 分钟，不自动续期；每次命令前复核，端口停止、出口变化或状态损坏均阻断。
 - 失败时不提供直连、配置代理或环境代理回退。重新启动、过期或失败后运行 `sportrun proxy test`；更换端口运行 `sportrun proxy setup --port 新端口`。
+- 出口检查端点不再写死单个服务：`config/sportrun.json`（或 example）的 `proxy_check.providers` 可配置有序列表（每项 `id`/`url`/`ip_path`，默认包含 ipify、ipwho、ifconfig、ipinfo、ipsb）。仅接受 HTTPS 且拒绝 URL 内凭据；`ip_path` 为空时按纯文本 IP 解析。**同一个端点**必须直连和经端口都成功且出口指纹不同才通过；某个端点两边出口相同会立即失败，不会换下一个端点“凑通过”；只有单个端点被网络屏蔽时才尝试下一个，全部失败保持 fail-closed。该段存在但为空/无有效端点时也直接失败，不静默回退公网默认列表。
 - 项目证明请求进入指定回环端口且该链路可访问出口检查与 `getHome`；上游代理软件的节点、域名规则和代理组由用户自行保证，项目不读取或修改这些配置。
 
 ## 设备配置与 000017
 
-- 新账号由 WMPF/`creds sync` 或 `account discover` 录入；系统自动写入 `device_setup_required=true`。交互终端固定进入 `sportrun device resolve --account <别名>`，非交互终端只返回下一步提示。
+- 新账号由 WMPF/`creds sync` 或 `account discover` 录入；系统自动写入 `device_setup_required=true`。交互终端固定进入 `sportrun device resolve --account <别名>`，非交互终端只返回下一步提示。 `db init`、`db check --import-legacy`/`repair` 的 config 导入路径，对无 verified/legacy 的账号也标记固定解析（旧库通过 `legacy_device_state_version` 一次性补迁移）；config 设备只保存为 `legacy_device` 迁移输入，不自动视为已验证。
 - 解析只使用版本化目录选项：平台 → 品牌 → 系列 → 营销机型 → 地区/版本 → 精确字段。没有品牌、型号、UA 自由文本，也没有 HAR/API 导入或未知设备恢复分支。
 - iOS：`brand=iPhone`；普通硬件标识从“营销名<硬件标识>”开始，命中微信 28 项 `unknown<硬件标识>` 映射时先验证映射后的营销名，最终最多 4 个候选。iPhone Air (`iPhone18,4`) 的顺序是 `iPhone Air<iPhone18,4>`、`iPhone Air`、`iPhone18,4`、`unknown<iPhone18,4>`。
 - Android：`model` 使用来源中的精确型号代码，营销名不会替代 `Build.MODEL`。MobileModels 的厂商归属和 Google 的零售品牌都不是运行时属性抓包，因此目录保存 1–4 个有证据边界的 `Build.BRAND` 候选，并由只读 `getHome` 确认；超过 4 个或无法形成有限候选时不可选。目录显示来源状态、地区/版本和精确型号，实际候选不超过 4 个时提供按目录顺序自动只读验证。HUAWEI/HONOR 的 Android 行明确标为“仅 Android 兼容路径”，不会冒充已验证的 HarmonyOS 原生 bridge 字段。
