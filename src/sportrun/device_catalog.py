@@ -171,9 +171,11 @@ class DeviceCatalog:
         if len(self.by_id) != len(entries):
             raise CatalogError('设备目录存在重复 option_id')
         self._by_platform = defaultdict(list)
+        self._by_brand = defaultdict(list)
         for entry in entries:
             if entry.resolution_eligible:
                 self._by_platform[entry.platform_family].append(entry)
+                self._by_brand[(entry.platform_family, entry.brand)].append(entry)
 
     def entries_for(self, platform: str) -> list[CatalogEntry]:
         return list(self._by_platform.get(platform, []))
@@ -189,20 +191,20 @@ class DeviceCatalog:
         return sorted(counts, key=lambda b: (-counts[b], b.lower()))
 
     def series(self, platform: str, brand: str) -> list[str]:
-        vals = {e.series or '其他已收录机型' for e in self.entries_for(platform) if e.brand == brand}
+        vals = {e.series or '其他已收录机型' for e in self._by_brand.get((platform, brand), ())}
         return sorted(vals, key=lambda s: (s == 'Google Play 已认证设备', s == '其他已收录机型', s.lower()))
 
     def models(self, platform: str, brand: str, series: str | None = None) -> list[str]:
         vals = {
-            e.marketing_name for e in self.entries_for(platform)
-            if e.brand == brand and (series is None or (e.series or '其他已收录机型') == series)
+            e.marketing_name for e in self._by_brand.get((platform, brand), ())
+            if (series is None or (e.series or '其他已收录机型') == series)
         }
         return sorted(vals, key=str.lower)
 
     def variants(self, platform: str, brand: str, marketing_name: str, series: str | None = None) -> list[CatalogEntry]:
         rows = [
-            e for e in self.entries_for(platform)
-            if e.brand == brand and e.marketing_name == marketing_name
+            e for e in self._by_brand.get((platform, brand), ())
+            if e.marketing_name == marketing_name
             and (series is None or (e.series or '其他已收录机型') == series)
         ]
         # Prefer source-backed region variants before anonymous Play aliases.
