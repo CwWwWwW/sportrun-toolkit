@@ -17,7 +17,7 @@ def _run(cmd):
 
 
 def _decode(raw):
-    for enc in ('utf-8', 'mbcs', 'gbk'):
+    for enc in ('utf-8', 'gbk', 'mbcs'):
         try:
             return raw.decode(enc)
         except Exception:
