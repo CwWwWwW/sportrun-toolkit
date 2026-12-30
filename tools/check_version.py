@@ -30,9 +30,9 @@ def main():
     print('pyproject     :', pyproject)
     print('release_notes :', notes)
     if len({init, pyproject, notes}) != 1:
-        print('版本不一致，请同步后重试。', file=sys.stderr)
+        print('version mismatch; sync versions and retry', file=sys.stderr)
         return 1
-    print('版本一致:', init)
+    print('version_ok:', init)
     return 0
 
 

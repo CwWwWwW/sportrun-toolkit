@@ -451,6 +451,10 @@ try:
     import msvcrt as _msvcrt
 except Exception:  # pragma: no cover - 非 Windows
     _msvcrt = None
+try:
+    import fcntl as _fcntl
+except Exception:  # pragma: no cover - 非 POSIX
+    _fcntl = None
 
 
 def _port_open(port):
@@ -475,6 +479,8 @@ def acquire_run_lock(timeout=5):
             if _msvcrt is not None:
                 f.seek(0)
                 _msvcrt.locking(f.fileno(), _msvcrt.LK_NBLCK, 1)
+            elif _fcntl is not None:
+                _fcntl.flock(f.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
             return f
         except OSError:
             if time.time() >= deadline:
@@ -493,6 +499,8 @@ def release_run_lock(handle):
         if _msvcrt is not None:
             handle.seek(0)
             _msvcrt.locking(handle.fileno(), _msvcrt.LK_UNLCK, 1)
+        elif _fcntl is not None:
+            _fcntl.flock(handle.fileno(), _fcntl.LOCK_UN)
     except Exception:
         pass
     try:

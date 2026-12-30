@@ -46,6 +46,11 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _sha256_lf(path: Path) -> str:
+    """Hash text content with LF endings so Windows CRLF checkouts match CI."""
+    return hashlib.sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+
+
 def _load_generator():
     path = ROOT / 'tools' / 'generate_device_catalog.py'
     spec = importlib.util.spec_from_file_location('sportrun_generate_device_catalog', path)
@@ -278,8 +283,8 @@ def run_audit(mobilemodels_dir: str = '', google_csv: str = '') -> dict:
     override_meta = meta.get('form_factor_overrides') or {}
     audit.check(
         'form_factor_override_hash_match',
-        override_meta.get('sha256') == _sha256(override_path),
-        'recorded=%s actual=%s' % (override_meta.get('sha256'), _sha256(override_path)),
+        override_meta.get('sha256') == _sha256_lf(override_path),
+        'recorded=%s actual=%s' % (override_meta.get('sha256'), _sha256_lf(override_path)),
     )
     override_models = {e.native_model for e in entries if e.platform_family == 'android'}
     override_phone_controls = {
