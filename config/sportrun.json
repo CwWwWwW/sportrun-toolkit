@@ -1,0 +1,23 @@
+{
+  "api": "https://go.sportoa.com",
+  "brand": "iPhone",
+  "model": "iPhone Air<iPhone18,4>",
+  "schoolId": "SH001005",
+  "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.81(0x1800512c) NetType/4G Language/zh_CN",
+  "campus": {
+    "wenxiang": {
+      "areaNo": "SH00100501",
+      "latitude": "31.048057",
+      "longitude": "121.196976"
+    },
+    "shangchuan": {
+      "areaNo": "SH00100502",
+      "latitude": "31.280848",
+      "longitude": "121.656922"
+    }
+  },
+  "campus_default": "shangchuan",
+  "pace": "6:00",
+  "km": 1.52,
+  "stealth": true
+}
